@@ -29,6 +29,7 @@ type Player = {
   email: string;
   role: "dm" | "player";
   active: number;
+  site_admin: number;
   password_salt: string;
   password_hash: string;
   data: string;
@@ -142,7 +143,10 @@ async function account(db: D1Database, player: Player) {
     ),
   ]);
   return {
-    currentPlayer: publicPlayer(player),
+    currentPlayer: {
+      ...publicPlayer(player),
+      isSiteAdmin: player.site_admin === 1,
+    },
     players: players.map(publicPlayer),
     characters: characters.map((row) => publicCharacter(row, dm)),
   };
@@ -906,6 +910,20 @@ async function dispatch(request: Request, env: Env, input: Data) {
     input.sessionToken,
     action !== "backend.status",
   );
+  if (!read && action === "auth.session") {
+    return {
+      ok: true,
+      currentPlayer: {
+        ...publicPlayer(player),
+        isSiteAdmin: player.site_admin === 1,
+      },
+    };
+  }
+  if (!read && action === "site.admin.check") {
+    if (player.site_admin !== 1)
+      throw new ApiError(403, "Site administrator access required.");
+    return { ok: true };
+  }
   if (read && action === "backend.status") {
     requireDm(player);
     return backendStatus(db);
@@ -1110,6 +1128,8 @@ const knownActions = new Set([
   "auth.options",
   "auth.login",
   "auth.logout",
+  "auth.session",
+  "site.admin.check",
   "auth.register",
   "auth.password.change",
   "auth.recovery.question",

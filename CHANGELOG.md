@@ -33,6 +33,28 @@ can be recorded under **Unreleased** without changing the displayed app version.
 - Added this version history and repository instructions for maintaining it with
   future updates.
 
+## v1.3.1 — 2026-12-03
+
+### Validate website administration access
+
+- Return the site administrator flag for the authenticated account at login and
+  provide a session validation action for the website.
+- Add a server-side administrator access check independent of the DM/player
+  campaign role; changes to the flag take effect on the next request.
+- No user accounts are promoted and no user-management actions are added.
+- Stabilize existing demo-wallet tests by fixing their date, so later recurring
+  wages do not change the expected starting balance.
+
+**Deployment:** Prepared locally; not deployed. Deploy the API after committing
+and validating this change. Migration 0007 must be applied first; it was already
+applied to the society database. No workbook import is required.
+
+**Validation:** All 66 D1 tests passed, including independent site-admin and
+DM permissions, session validation, and immediate revocation checks. Worker and
+frontend TypeScript checks, repository formatting checks, and all 167 frontend
+tests passed. The Wrangler API dry run passed; no separate staging deployment
+was performed.
+
 ## v1.3.0 — 2026-12-03
 
 ### Prepare website administrator accounts

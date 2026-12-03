@@ -116,6 +116,50 @@ async function signin(id = "player") {
   );
   return result.data.sessionToken as string;
 }
+it("validates site admin status independently of campaign role on each request", async () => {
+  const playerToken = await signin("player");
+  const dmToken = await signin("dm");
+  expect(
+    (await call("auth.session", { sessionToken: playerToken })).data
+      .currentPlayer.isSiteAdmin,
+  ).toBe(false);
+  expect(
+    (await call("site.admin.check", { sessionToken: playerToken })).status,
+  ).toBe(403);
+  expect(
+    (await call("site.admin.check", { sessionToken: dmToken })).status,
+  ).toBe(403);
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id=?").run("player");
+  const session = await call("auth.session", { sessionToken: playerToken });
+  expect(session.data.currentPlayer).toMatchObject({
+    role: "player",
+    isSiteAdmin: true,
+  });
+  expect(
+    (await call("site.admin.check", { sessionToken: playerToken })).status,
+  ).toBe(200);
+  const login = await call("auth.login", {
+    email: "player@example.test",
+    password: "local-test-password",
+  });
+  expect(login.data.currentPlayer.isSiteAdmin).toBe(true);
+  sqlite.prepare("UPDATE players SET site_admin=0 WHERE id=?").run("player");
+  expect(
+    (await call("site.admin.check", { sessionToken: playerToken })).status,
+  ).toBe(403);
+  expect(
+    (await call("auth.session", { sessionToken: playerToken })).data
+      .currentPlayer.isSiteAdmin,
+  ).toBe(false);
+  await call("auth.logout", { sessionToken: playerToken });
+  expect(
+    (await call("auth.session", { sessionToken: playerToken })).status,
+  ).toBe(401);
+  expect(
+    (await call("site.admin.check", { sessionToken: playerToken })).status,
+  ).toBe(401);
+});
+
 it("identifies active accounts by normalized email and keeps legacy account checks", async () => {
   const result = await call("auth.login", {
     email: "  PLAYER@EXAMPLE.TEST ",

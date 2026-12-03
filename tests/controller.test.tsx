@@ -1,11 +1,17 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppController } from "../src/app/useAppController";
 import { loadRetainerDraft } from "../src/app/retainerStorage";
 import { loadTerritoryDraft } from "../src/app/territoryStorage";
 import { loadLocalWalletState } from "../src/app/wallet";
 
 describe("local-first character data", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-15T12:00:00Z"));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it("boots from fixtures and switches characters without network requests", async () => {
     const network = vi
       .spyOn(globalThis, "fetch")
