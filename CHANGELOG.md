@@ -45,15 +45,16 @@ can be recorded under **Unreleased** without changing the displayed app version.
 - Stabilize existing demo-wallet tests by fixing their date, so later recurring
   wages do not change the expected starting balance.
 
-**Deployment:** Prepared locally; not deployed. Deploy the API after committing
-and validating this change. Migration 0007 must be applied first; it was already
-applied to the society database. No workbook import is required.
+**Deployment:** API revision `d2fe31d` was deployed to the society Cloudflare
+account on 2026-12-03. Migration 0007 had already been applied. No UI deployment
+or workbook import was required.
 
 **Validation:** All 66 D1 tests passed, including independent site-admin and
 DM permissions, session validation, and immediate revocation checks. Worker and
 frontend TypeScript checks, repository formatting checks, and all 167 frontend
 tests passed. The Wrangler API dry run passed; no separate staging deployment
-was performed.
+was performed. After deployment, the health endpoint responded successfully and
+the administrator check rejected a request without a session.
 
 ## v1.3.0 — 2026-12-03
 
