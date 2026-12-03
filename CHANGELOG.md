@@ -42,16 +42,18 @@ can be recorded under **Unreleased** without changing the displayed app version.
 - This schema change alone does not enable administration or grant API permissions.
   Server-side authorization and administrator management still need implementation.
 
-**Deployment:** Prepared locally; not deployed. Apply migration 0007 after a verified
-backup and staging validation. No workbook import is required. No API or UI behavior
-changes are included in this migration.
+**Deployment:** Migration 0007 was applied to the society D1 database on
+2026-12-03 after a verified backup and local restored-backup rehearsal. No
+workbook import was required. No API or UI behavior changes are included, and
+no API or UI deployment was performed.
 
 **Validation:** All 65 D1 tests passed, including migration coverage for existing
 and new accounts, role independence, and the allowed flag values. Worker and
 frontend TypeScript checks and repository formatting checks passed. Wrangler
 also applied all migrations to an isolated local D1 database. A verified live
 backup was restored in memory and migration 0007 passed integrity and role
-preservation checks against that copy; the live database was not modified.
+preservation checks against that copy. After migration, the live database reported
+no pending migrations and no accounts with administrator access.
 
 ## v1.2.4 — 2026-10-30
 
