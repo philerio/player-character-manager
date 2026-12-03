@@ -33,6 +33,18 @@ can be recorded under **Unreleased** without changing the displayed app version.
 - Added this version history and repository instructions for maintaining it with
   future updates.
 
+## v1.3.2 — 2026-12-03
+
+### Allow the society website to access the API
+
+- Add the society website origin to the API allowlist, preserving existing
+  player manager and local development origins.
+- No database migration or import is required. Deploy the API for the change
+  to take effect; the player manager UI does not need deployment.
+
+**Validation:** All 66 API tests, API and frontend TypeScript checks, and
+repository formatting checks passed. No Cloudflare deployment was performed.
+
 ## v1.3.1 — 2026-12-03
 
 ### Validate website administration access
