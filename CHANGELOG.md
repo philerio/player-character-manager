@@ -33,6 +33,26 @@ can be recorded under **Unreleased** without changing the displayed app version.
 - Added this version history and repository instructions for maintaining it with
   future updates.
 
+## v1.3.0 — 2026-12-03
+
+### Prepare website administrator accounts
+
+- Add a site administrator flag independently of existing DM/player campaign roles.
+  Existing and new accounts default to non-administrator; no account is promoted.
+- This schema change alone does not enable administration or grant API permissions.
+  Server-side authorization and administrator management still need implementation.
+
+**Deployment:** Prepared locally; not deployed. Apply migration 0007 after a verified
+backup and staging validation. No workbook import is required. No API or UI behavior
+changes are included in this migration.
+
+**Validation:** All 65 D1 tests passed, including migration coverage for existing
+and new accounts, role independence, and the allowed flag values. Worker and
+frontend TypeScript checks and repository formatting checks passed. Wrangler
+also applied all migrations to an isolated local D1 database. A verified live
+backup was restored in memory and migration 0007 passed integrity and role
+preservation checks against that copy; the live database was not modified.
+
 ## v1.2.4 — 2026-10-30
 
 ### Stop repeated checks for pending DM drafts
