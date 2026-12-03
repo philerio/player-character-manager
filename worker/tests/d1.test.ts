@@ -2439,3 +2439,48 @@ it("bounds scheduled notification work within the Free query budget", async () =
       .get()!.n,
   ).toBe(2);
 });
+
+it("restricts club document uploads to site admins and reads to authenticated members", async () => {
+  const playerToken = await signin("player");
+  const dmToken = await signin("dm");
+  const document = {
+    title: "Club Rules",
+    filename: "rules.pdf",
+    base64: btoa("%PDF-1.4\nexample"),
+  };
+  expect((await call("documents.list")).status).toBe(401);
+  expect(
+    (await call("documents.upload", { ...document, sessionToken: dmToken }))
+      .status,
+  ).toBe(403);
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id=?").run("dm");
+  expect(
+    (
+      await call("documents.upload", {
+        ...document,
+        base64: btoa("not a PDF"),
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(400);
+  const uploaded = await call("documents.upload", {
+    ...document,
+    sessionToken: dmToken,
+  });
+  expect(uploaded.status).toBe(200);
+  const id = uploaded.data.document.id;
+  expect(
+    (await call("documents.list", { sessionToken: playerToken })).data
+      .documents,
+  ).toEqual([expect.objectContaining({ id, title: "Club Rules" })]);
+  expect((await call("documents.read", { id })).status).toBe(401);
+  expect(
+    (await call("documents.read", { id, sessionToken: playerToken })).data
+      .document.encoded_data,
+  ).toBe(document.base64);
+  sqlite.prepare("UPDATE players SET site_admin=0 WHERE id=?").run("dm");
+  expect(
+    (await call("documents.upload", { ...document, sessionToken: dmToken }))
+      .status,
+  ).toBe(403);
+});

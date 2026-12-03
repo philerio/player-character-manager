@@ -33,6 +33,18 @@ can be recorded under **Unreleased** without changing the displayed app version.
 - Added this version history and repository instructions for maintaining it with
   future updates.
 
+## v1.4.0 — 2026-12-03
+
+### Member-only club documents
+
+- Add private PDF document storage with member-only reads and site-admin-only
+  uploads. Limit PDFs to 1 MiB and total encoded document storage to 32 MiB.
+- Requires database migration 0008. Existing game data and permissions are
+  unchanged.
+
+**Validation:** Formatting, API TypeScript checks, all 67 API tests, and all
+three backup tooling tests passed.
+
 ## v1.3.2 — 2026-12-03
 
 ### Allow the society website to access the API

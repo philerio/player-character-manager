@@ -1,3 +1,4 @@
+import { documentAction, documentActions } from "./documents";
 import {
   RecordFieldError,
   canonicalJSON,
@@ -919,6 +920,8 @@ async function dispatch(request: Request, env: Env, input: Data) {
       },
     };
   }
+  if (!read && documentActions.has(action))
+    return documentAction(db, player, input, action);
   if (!read && action === "site.admin.check") {
     if (player.site_admin !== 1)
       throw new ApiError(403, "Site administrator access required.");
@@ -1122,6 +1125,7 @@ const knownActions = new Set([
   ...migratedGameActions,
   ...adminActions,
   ...mediaActions,
+  ...documentActions,
   "journal.discord.send",
   "health",
   "backend.status",
