@@ -112,23 +112,27 @@ export async function accountAction(
       setup = text(input.setupPassword);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw new ApiError(400, "Enter a valid email address.");
-    if (!env.REGISTRATION_PLAYER_KEY && !env.REGISTRATION_DM_KEY)
-      throw new ApiError(
-        503,
-        "Registration is not configured. Ask the campaign administrator to set the registration secrets.",
-      );
-    const role =
+    const setupHash = await tokenHash(setup);
+    const legacyRole =
       env.REGISTRATION_DM_KEY &&
-      equal(await tokenHash(setup), await tokenHash(env.REGISTRATION_DM_KEY))
+      equal(setupHash, await tokenHash(env.REGISTRATION_DM_KEY))
         ? "dm"
         : env.REGISTRATION_PLAYER_KEY &&
-            equal(
-              await tokenHash(setup),
-              await tokenHash(env.REGISTRATION_PLAYER_KEY),
-            )
+            equal(setupHash, await tokenHash(env.REGISTRATION_PLAYER_KEY))
           ? "player"
           : "";
-    if (!role) throw new ApiError(400, "The shared setup password is invalid.");
+    const now = new Date().toISOString();
+    const managed = legacyRole
+      ? null
+      : await db
+          .prepare(
+            "SELECT id FROM member_setup_keys WHERE key_hash=? AND expires_at>? AND used_at IS NULL AND revoked_at IS NULL",
+          )
+          .bind(setupHash, now)
+          .first<{ id: string }>();
+    if (!legacyRole && !managed)
+      throw new ApiError(400, "The setup key is invalid or expired.");
+    const role = legacyRole || "player";
     const id = "player-" + crypto.randomUUID(),
       salt = token(),
       hash = await passwordHash(setup, salt);
@@ -144,22 +148,42 @@ export async function accountAction(
       createdAt: new Date().toISOString(),
     };
     const change = token();
-    try {
-      await db.batch([
+    const guard = token();
+    const statements: D1PreparedStatement[] = [];
+    if (managed)
+      statements.push(
         db
           .prepare(
-            "INSERT INTO players(id,email,role,active,password_salt,password_hash,data) VALUES(?,?,?,1,?,?,?)",
+            "INSERT INTO transaction_guards(id,valid) VALUES(?,CASE WHEN EXISTS(SELECT 1 FROM member_setup_keys WHERE id=? AND key_hash=? AND expires_at>strftime('%Y-%m-%dT%H:%M:%fZ','now') AND used_at IS NULL AND revoked_at IS NULL) THEN 1 ELSE 0 END)",
           )
-          .bind(id, email, role, salt, hash, JSON.stringify(data)),
+          .bind(guard, managed.id, setupHash),
+      );
+    statements.push(
+      db
+        .prepare(
+          "INSERT INTO players(id,email,role,active,password_salt,password_hash,data) VALUES(?,?,?,1,?,?,?)",
+        )
+        .bind(id, email, role, salt, hash, JSON.stringify(data)),
+      db
+        .prepare("INSERT INTO auth_challenges VALUES(?,?,?,?)")
+        .bind(
+          await tokenHash(change),
+          id,
+          hash,
+          new Date(Date.now() + 15 * 60000).toISOString(),
+        ),
+    );
+    if (managed)
+      statements.push(
         db
-          .prepare("INSERT INTO auth_challenges VALUES(?,?,?,?)")
-          .bind(
-            await tokenHash(change),
-            id,
-            hash,
-            new Date(Date.now() + 15 * 60000).toISOString(),
-          ),
-      ]);
+          .prepare(
+            "UPDATE member_setup_keys SET used_at=?,used_by=? WHERE id=?",
+          )
+          .bind(new Date().toISOString(), id, managed.id),
+        db.prepare("DELETE FROM transaction_guards WHERE id=?").bind(guard),
+      );
+    try {
+      await db.batch(statements);
     } catch (error) {
       if (
         await db
@@ -171,6 +195,16 @@ export async function accountAction(
           409,
           "That email is already registered. Sign in with that email or use password recovery.",
         );
+      if (
+        managed &&
+        !(await db
+          .prepare(
+            "SELECT id FROM member_setup_keys WHERE id=? AND expires_at>? AND used_at IS NULL AND revoked_at IS NULL",
+          )
+          .bind(managed.id, new Date().toISOString())
+          .first())
+      )
+        throw new ApiError(400, "The setup key is invalid or expired.");
       throw error;
     }
     return { ok: true, mustChangePassword: true, passwordChangeToken: change };

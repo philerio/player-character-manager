@@ -18,6 +18,7 @@ export const documentActions = new Set([
   "documents.list",
   "documents.read",
   "documents.upload",
+  "documents.delete",
 ]);
 
 export async function documentAction(
@@ -72,6 +73,16 @@ export async function documentAction(
   }
   if (player.site_admin !== 1)
     throw new ApiError(403, "Site administrator access required.");
+  if (action === "documents.delete") {
+    const id = typeof input.id === "string" ? input.id : "";
+    if (!id) throw new ApiError(400, "Document ID is required.");
+    const result = await db
+      .prepare("DELETE FROM club_documents WHERE id=?")
+      .bind(id)
+      .run();
+    if (!result.meta.changes) throw new ApiError(404, "Document not found.");
+    return { ok: true };
+  }
   const title = typeof input.title === "string" ? input.title.trim() : "";
   const filename =
     typeof input.filename === "string" ? input.filename.trim() : "";

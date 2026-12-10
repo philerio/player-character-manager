@@ -2560,3 +2560,348 @@ it("rejects documents larger than 5 MiB", async () => {
     ).status,
   ).toBe(400);
 });
+
+it("allows only site admins to delete documents and releases their stored parts", async () => {
+  const admin = await signin("dm");
+  const member = await signin("player");
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id=?").run("dm");
+  const uploaded = await call("documents.upload", {
+    sessionToken: admin,
+    title: "Rules",
+    filename: "rules.pdf",
+    base64: Buffer.from("%PDF-1.4 document").toString("base64"),
+  });
+  const id = uploaded.data.document.id;
+  expect((await call("documents.delete", { id })).status).toBe(401);
+  expect(
+    (await call("documents.delete", { id, sessionToken: member })).status,
+  ).toBe(403);
+  expect(
+    (await call("documents.read", { id, sessionToken: member })).status,
+  ).toBe(200);
+  expect(
+    (await call("documents.delete", { id, sessionToken: admin })).status,
+  ).toBe(200);
+  expect(
+    sqlite
+      .prepare(
+        "SELECT count(*) AS n FROM club_document_parts WHERE document_id=?",
+      )
+      .get(id)!.n,
+  ).toBe(0);
+  expect(
+    (await call("documents.read", { id, sessionToken: member })).status,
+  ).toBe(404);
+  expect(
+    (await call("documents.delete", { id, sessionToken: admin })).status,
+  ).toBe(404);
+  sqlite.prepare("UPDATE players SET site_admin=0 WHERE id=?").run("dm");
+  expect(
+    (await call("documents.delete", { id, sessionToken: admin })).status,
+  ).toBe(403);
+});
+
+it("updates only the authenticated member profile after password verification", async () => {
+  const token = await signin("player");
+  const fields = {
+    displayName: "Updated Player",
+    email: "NEW@example.test",
+    currentPassword: "local-test-password",
+  };
+  expect((await call("auth.profile.update", fields)).status).toBe(401);
+  expect(
+    (
+      await call("auth.profile.update", {
+        ...fields,
+        sessionToken: token,
+        currentPassword: "wrong",
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await call("auth.profile.update", {
+        ...fields,
+        sessionToken: token,
+        email: "bad",
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await call("auth.profile.update", {
+        ...fields,
+        sessionToken: token,
+        email: "dm@example.test",
+      })
+    ).status,
+  ).toBe(409);
+  const result = await call("auth.profile.update", {
+    ...fields,
+    sessionToken: token,
+    playerId: "dm",
+  });
+  expect(result.status).toBe(200);
+  expect(result.data.currentPlayer).toMatchObject({
+    displayName: "Updated Player",
+    email: "new@example.test",
+  });
+  const current = await call("auth.session", { sessionToken: token });
+  expect(current.data.currentPlayer).toMatchObject({
+    displayName: "Updated Player",
+    email: "new@example.test",
+  });
+  expect(
+    (
+      await call("auth.login", {
+        email: "new@example.test",
+        password: "local-test-password",
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await call("auth.login", {
+        email: "player@example.test",
+        password: "local-test-password",
+      })
+    ).status,
+  ).toBe(400);
+});
+
+it("restricts site role management to site administrators and keeps campaign roles separate", async () => {
+  const playerToken = await signin("player");
+  const dmToken = await signin("dm");
+  for (const token of [playerToken, dmToken]) {
+    expect(
+      (await call("site.users.list", { sessionToken: token })).status,
+    ).toBe(403);
+    expect(
+      (
+        await call("site.users.update", {
+          sessionToken: token,
+          userId: "player",
+          isSiteAdmin: true,
+          isReferee: true,
+          clubRole: "officer",
+        })
+      ).status,
+    ).toBe(403);
+  }
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id='dm'").run();
+  const list = await call("site.users.list", { sessionToken: dmToken });
+  expect(list.status).toBe(200);
+  expect(
+    list.data.users.find((user: any) => user.id === "player"),
+  ).toMatchObject({
+    isSiteAdmin: false,
+    isReferee: false,
+    clubRole: "player",
+    campaignRole: "player",
+  });
+  expect(JSON.stringify(list.data)).not.toMatch(
+    /password_salt|password_hash|recoveryAnswer/,
+  );
+  expect(
+    (
+      await call("site.users.update", {
+        sessionToken: dmToken,
+        userId: "dm",
+        isSiteAdmin: false,
+        isReferee: false,
+        clubRole: "player",
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await call("site.users.update", {
+        sessionToken: dmToken,
+        userId: "player",
+        isSiteAdmin: false,
+        isReferee: "true",
+        clubRole: "player",
+      })
+    ).status,
+  ).toBe(400);
+  const changed = await call("site.users.update", {
+    sessionToken: dmToken,
+    userId: "player",
+    isSiteAdmin: false,
+    isReferee: true,
+    clubRole: "officer",
+  });
+  expect(changed.status).toBe(200);
+  expect(changed.data.user).toMatchObject({
+    isReferee: true,
+    clubRole: "officer",
+    campaignRole: "player",
+  });
+  const session = await call("auth.session", { sessionToken: playerToken });
+  expect(session.data.currentPlayer).toMatchObject({
+    role: "player",
+    isReferee: true,
+  });
+  expect(
+    (
+      await call("campaign.update", {
+        sessionToken: playerToken,
+        campaignName: "No",
+      })
+    ).status,
+  ).toBe(403);
+  const granted = await call("site.users.update", {
+    sessionToken: dmToken,
+    userId: "player",
+    isSiteAdmin: true,
+    isReferee: true,
+    clubRole: "player",
+  });
+  expect(granted.status).toBe(200);
+  expect(
+    (await call("site.users.list", { sessionToken: playerToken })).status,
+  ).toBe(200);
+  sqlite.prepare("UPDATE players SET site_admin=0 WHERE id='player'").run();
+  expect(
+    (await call("site.users.list", { sessionToken: playerToken })).status,
+  ).toBe(403);
+});
+
+it("allows admins to create, use once, and revoke expiring setup keys", async () => {
+  const playerToken = await signin("player");
+  const adminToken = await signin("dm");
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id='dm'").run();
+  const expiresAt = new Date(Date.now() + 86400000).toISOString();
+  expect(
+    (await call("site.keys.list", { sessionToken: playerToken })).status,
+  ).toBe(403);
+  expect(
+    (await call("site.keys.create", { sessionToken: playerToken, expiresAt }))
+      .status,
+  ).toBe(403);
+  expect(
+    (
+      await call("site.keys.create", {
+        sessionToken: adminToken,
+        expiresAt: new Date(Date.now() - 1000).toISOString(),
+      })
+    ).status,
+  ).toBe(400);
+  const created = await call("site.keys.create", {
+    sessionToken: adminToken,
+    expiresAt,
+  });
+  expect(created.status).toBe(200);
+  const secret = created.data.secret as string;
+  expect(secret.length).toBeGreaterThanOrEqual(32);
+  const stored = sqlite
+    .prepare("SELECT * FROM member_setup_keys WHERE id=?")
+    .get(created.data.key.id) as any;
+  expect(JSON.stringify(stored)).not.toContain(secret);
+  const listed = await call("site.keys.list", { sessionToken: adminToken });
+  expect(listed.data.keys).toHaveLength(1);
+  expect(JSON.stringify(listed.data)).not.toContain(secret);
+  const duplicate = await call("auth.register", {
+    displayName: "Member",
+    email: "player@example.test",
+    setupPassword: secret,
+  });
+  expect(duplicate.status).toBe(409);
+  const registered = await call("auth.register", {
+    displayName: "Member",
+    email: "new-member@example.test",
+    setupPassword: secret,
+  });
+  expect(registered.status).toBe(200);
+  expect(registered.data.mustChangePassword).toBe(true);
+  expect(
+    (
+      await call("auth.register", {
+        displayName: "Other",
+        email: "other-new@example.test",
+        setupPassword: secret,
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (await call("site.keys.list", { sessionToken: adminToken })).data.keys.find(
+      (key: any) => key.id === created.data.key.id,
+    ).status,
+  ).toBe("used");
+  const expired = await call("site.keys.create", {
+    sessionToken: adminToken,
+    expiresAt,
+  });
+  sqlite
+    .prepare("UPDATE member_setup_keys SET expires_at=? WHERE id=?")
+    .run(new Date(Date.now() - 1000).toISOString(), expired.data.key.id);
+  expect(
+    (
+      await call("auth.register", {
+        displayName: "Expired",
+        email: "expired@example.test",
+        setupPassword: expired.data.secret,
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (await call("site.keys.list", { sessionToken: adminToken })).data.keys.find(
+      (key: any) => key.id === expired.data.key.id,
+    ).status,
+  ).toBe("expired");
+  const second = await call("site.keys.create", {
+    sessionToken: adminToken,
+    expiresAt,
+  });
+  expect(
+    (
+      await call("site.keys.revoke", {
+        sessionToken: playerToken,
+        keyId: second.data.key.id,
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await call("site.keys.revoke", {
+        sessionToken: adminToken,
+        keyId: second.data.key.id,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await call("auth.register", {
+        displayName: "Revoked",
+        email: "revoked@example.test",
+        setupPassword: second.data.secret,
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (await call("site.keys.list", { sessionToken: adminToken })).data.keys.find(
+      (key: any) => key.id === second.data.key.id,
+    ).status,
+  ).toBe("revoked");
+  expect(
+    (
+      await call("site.keys.delete", {
+        sessionToken: playerToken,
+        keyId: second.data.key.id,
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await call("site.keys.delete", {
+        sessionToken: adminToken,
+        keyId: second.data.key.id,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (await call("site.keys.list", { sessionToken: adminToken })).data.keys.some(
+      (key: any) => key.id === second.data.key.id,
+    ),
+  ).toBe(false);
+});

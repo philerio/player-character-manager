@@ -1,4 +1,6 @@
 import { documentAction, documentActions } from "./documents";
+import { siteUsersAction } from "./siteUsers";
+import { setupKeysAction } from "./setupKeys";
 import {
   RecordFieldError,
   canonicalJSON,
@@ -8,6 +10,7 @@ import { ApiError } from "./errors";
 import { gameMutation, migratedGameActions } from "./game";
 import {
   accountAction,
+  authRateLimit,
   createPasswordChallenge,
   passwordHash,
   passwordMatches,
@@ -31,6 +34,7 @@ type Player = {
   role: "dm" | "player";
   active: number;
   site_admin: number;
+  is_referee: number;
   password_salt: string;
   password_hash: string;
   data: string;
@@ -147,6 +151,7 @@ async function account(db: D1Database, player: Player) {
     currentPlayer: {
       ...publicPlayer(player),
       isSiteAdmin: player.site_admin === 1,
+      isReferee: player.is_referee === 1,
     },
     players: players.map(publicPlayer),
     characters: characters.map((row) => publicCharacter(row, dm)),
@@ -911,15 +916,84 @@ async function dispatch(request: Request, env: Env, input: Data) {
     input.sessionToken,
     action !== "backend.status",
   );
+  if (!read && action === "auth.profile.update") {
+    const displayName = required(input.displayName, 80);
+    const email = required(input.email, 254).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      throw new ApiError(400, "Enter a valid email address.");
+    if (
+      typeof input.currentPassword !== "string" ||
+      !input.currentPassword ||
+      input.currentPassword.length > 1024
+    )
+      throw new ApiError(400, "Enter your current password.");
+    const password = input.currentPassword;
+    await authRateLimit(
+      db,
+      request.headers.get("CF-Connecting-IP") || "local",
+      "auth.profile.update:" + player.id,
+    );
+    if (
+      !(await passwordMatches(
+        password,
+        player.password_salt,
+        player.password_hash,
+      ))
+    )
+      throw new ApiError(400, "Current password is incorrect.");
+    try {
+      const result = await db
+        .prepare(
+          "UPDATE players SET email=?, data=json_set(data, '$.email', ?, '$.displayName', ?) WHERE id=? AND active=1 AND password_hash=?",
+        )
+        .bind(email, email, displayName, player.id, player.password_hash)
+        .run();
+      if (!result.meta.changes)
+        throw new ApiError(401, "Your session has expired. Sign in again.");
+    } catch (error) {
+      if (
+        await db
+          .prepare(
+            "SELECT id FROM players WHERE email=? COLLATE NOCASE AND id<>?",
+          )
+          .bind(email, player.id)
+          .first()
+      )
+        throw new ApiError(409, "That email is already registered.");
+      throw error;
+    }
+    return {
+      ok: true,
+      currentPlayer: {
+        displayName,
+        email,
+        isSiteAdmin: player.site_admin === 1,
+        isReferee: player.is_referee === 1,
+      },
+    };
+  }
   if (!read && action === "auth.session") {
     return {
       ok: true,
       currentPlayer: {
         ...publicPlayer(player),
         isSiteAdmin: player.site_admin === 1,
+        isReferee: player.is_referee === 1,
       },
     };
   }
+  if (
+    !read &&
+    [
+      "site.keys.list",
+      "site.keys.create",
+      "site.keys.revoke",
+      "site.keys.delete",
+    ].includes(action)
+  )
+    return setupKeysAction(db, player, action, input);
+  if (!read && ["site.users.list", "site.users.update"].includes(action))
+    return siteUsersAction(db, player, action, input);
   if (!read && documentActions.has(action))
     return documentAction(db, player, input, action);
   if (!read && action === "site.admin.check") {
@@ -1133,7 +1207,14 @@ const knownActions = new Set([
   "auth.login",
   "auth.logout",
   "auth.session",
+  "auth.profile.update",
   "site.admin.check",
+  "site.keys.list",
+  "site.keys.create",
+  "site.keys.revoke",
+  "site.keys.delete",
+  "site.users.list",
+  "site.users.update",
   "auth.register",
   "auth.password.change",
   "auth.recovery.question",

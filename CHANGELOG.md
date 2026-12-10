@@ -33,6 +33,34 @@ can be recorded under **Unreleased** without changing the displayed app version.
 - Added this version history and repository instructions for maintaining it with
   future updates.
 
+## v1.6.0 — 2026-12-10
+
+### Site user roles and setup keys
+
+- Add site administrator, club membership role, and independent referee management for existing active accounts.
+- Add administrator-managed, hashed, single-use expiring member setup keys with retained status and a separate permanent deletion action. Existing configured shared setup keys remain supported.
+- Requires database migrations 0010 and 0011 and the updated API. Existing users default to player, and existing campaign DMs receive the independent referee assignment. Campaign roles and data are preserved.
+
+**Validation:** D1 tests (75), D1 TypeScript checks, and formatting checks passed.
+
+## v1.5.2 — 2026-12-09
+
+### Member profile updates
+
+- Add an authenticated profile update for display name and login email, requiring the current password. Existing sessions and player data remain compatible; no database migration is required. The API must be deployed for website profile editing.
+
+**Validation:** D1 tests (72), D1 TypeScript checks, and formatting checks passed.
+
+## v1.5.1 — 2026-12-09
+
+### Delete club documents
+
+- Allow site administrators to delete club documents and their stored parts.
+  Member and campaign permissions remain unchanged; no migration is needed.
+
+**Validation:** Formatting and API TypeScript checks, all 71 API tests, four
+backup tests, and a Worker deployment dry run passed.
+
 ## v1.5.0 — 2026-12-09
 
 ### Larger club documents
