@@ -2484,3 +2484,79 @@ it("restricts club document uploads to site admins and reads to authenticated me
       .status,
   ).toBe(403);
 });
+
+it("stores larger PDFs in parts and preserves legacy documents", async () => {
+  const adminToken = await signin("dm");
+  const memberToken = await signin("player");
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id=?").run("dm");
+  const bytes = Buffer.alloc(2_300_000, 65);
+  bytes.write("%PDF-1.4");
+  const encoded = bytes.toString("base64");
+  const upload = await call("documents.upload", {
+    sessionToken: adminToken,
+    title: "Club pamphlet",
+    filename: "pamphlet.pdf",
+    base64: encoded,
+  });
+  expect(upload.status).toBe(200);
+  const id = upload.data.document.id;
+  expect(
+    sqlite
+      .prepare(
+        "SELECT count(*) AS count FROM club_document_parts WHERE document_id=?",
+      )
+      .get(id)!.count,
+  ).toBeGreaterThan(1);
+  const read = await call("documents.read", { sessionToken: memberToken, id });
+  expect(read.data.document.encoded_data).toBe(encoded);
+  const legacy = Buffer.from("%PDF-old").toString("base64");
+  sqlite
+    .prepare(
+      "INSERT INTO club_documents(id,title,filename,encoded_data,created_at,created_by) VALUES(?,?,?,?,?,?)",
+    )
+    .run("legacy", "Old rules", "old.pdf", legacy, "2026-01-01", "dm");
+  expect(
+    (await call("documents.read", { sessionToken: memberToken, id: "legacy" }))
+      .data.document.encoded_data,
+  ).toBe(legacy);
+  sqlite
+    .prepare("DELETE FROM club_document_parts WHERE document_id=? AND part=0")
+    .run(id);
+  expect(
+    (await call("documents.read", { sessionToken: memberToken, id })).status,
+  ).toBe(500);
+});
+
+it("rejects documents larger than 5 MiB", async () => {
+  const token = await signin("dm");
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id=?").run("dm");
+  const exact = Buffer.alloc(5 * 1024 * 1024, 65);
+  exact.write("%PDF-1.4");
+  const maxUpload = await call("documents.upload", {
+    sessionToken: token,
+    title: "Maximum",
+    filename: "max.pdf",
+    base64: exact.toString("base64"),
+  });
+  expect(maxUpload.status).toBe(200);
+  expect(
+    (
+      await call("documents.read", {
+        sessionToken: token,
+        id: maxUpload.data.document.id,
+      })
+    ).data.document.encoded_data,
+  ).toBe(exact.toString("base64"));
+  const bytes = Buffer.alloc(5 * 1024 * 1024 + 1, 65);
+  bytes.write("%PDF-1.4");
+  expect(
+    (
+      await call("documents.upload", {
+        sessionToken: token,
+        title: "Oversize",
+        filename: "large.pdf",
+        base64: bytes.toString("base64"),
+      })
+    ).status,
+  ).toBe(400);
+});

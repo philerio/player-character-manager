@@ -150,6 +150,29 @@ test("rejects incomplete files and broken relationships without a verification m
     rmSync(dir, { recursive: true, force: true });
   }
 });
+test("rejects incomplete club document parts", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pcm-backup-test-")),
+    db = fixture();
+  try {
+    db.prepare(
+      "INSERT INTO club_documents(id,title,filename,encoded_data,created_at,created_by,part_count,encoded_length) VALUES(?,?,?,'',?,?,?,?)",
+    ).run("doc", "Rules", "rules.pdf", "2026-12-09", "dm", 2, 8);
+    db.prepare("INSERT INTO club_document_parts VALUES(?,?,?)").run(
+      "doc",
+      0,
+      "AAAA",
+    );
+    const file = join(dir, "bad-document.sql");
+    writeFileSync(file, dump(db));
+    assert.throws(
+      () => verifyBackup(file, join(dir, "verified")),
+      /missing or incomplete content parts/,
+    );
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 test("requires explicit backup target and rejects ambiguous or unknown options", () => {
   assert.throws(() => parseArgs(["create"]), /explicitly/);
   assert.throws(

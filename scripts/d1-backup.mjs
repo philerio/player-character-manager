@@ -98,6 +98,28 @@ function validate(db) {
     )
       throw Error(`File ${file.id} failed its integrity check.`);
   }
+  if (names.has("club_documents") && names.has("club_document_parts")) {
+    for (const document of db
+      .prepare(
+        "SELECT id,part_count,encoded_length FROM club_documents WHERE part_count>0",
+      )
+      .iterate()) {
+      const parts = db
+        .prepare(
+          "SELECT part,data FROM club_document_parts WHERE document_id=? ORDER BY part",
+        )
+        .all(document.id);
+      if (
+        parts.length !== document.part_count ||
+        parts.some((part, index) => part.part !== index) ||
+        parts.reduce((total, part) => total + part.data.length, 0) !==
+          document.encoded_length
+      )
+        throw Error(
+          `Club document ${document.id} has missing or incomplete content parts.`,
+        );
+    }
+  }
   for (const table of ["characters", "territories"]) {
     for (const row of db
       .prepare(

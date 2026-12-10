@@ -1,5 +1,5 @@
 import { ApiError } from "./errors";
-import { decodeFile } from "./fileStorage";
+import { decodeFile, FILE_PART_SIZE } from "./fileStorage";
 
 type Input = Record<string, unknown>;
 type DocumentRow = {
@@ -8,8 +8,10 @@ type DocumentRow = {
   filename: string;
   created_at: string;
   encoded_data: string;
+  part_count: number;
+  encoded_length: number;
 };
-const maxBytes = 1024 * 1024;
+const maxBytes = 5 * 1024 * 1024;
 const storageLimit = 32 * 1024 * 1024;
 
 export const documentActions = new Set([
@@ -36,12 +38,37 @@ export async function documentAction(
     const id = typeof input.id === "string" ? input.id : "";
     const document = await db
       .prepare(
-        "SELECT id, title, filename, created_at, encoded_data FROM club_documents WHERE id=?",
+        "SELECT id, title, filename, created_at, encoded_data, part_count, encoded_length FROM club_documents WHERE id=?",
       )
       .bind(id)
       .first<DocumentRow>();
     if (!document) throw new ApiError(404, "Document not found.");
-    return { ok: true, document };
+    if (document.part_count > 0) {
+      const parts = await db
+        .prepare(
+          "SELECT part,data FROM club_document_parts WHERE document_id=? ORDER BY part",
+        )
+        .bind(id)
+        .all<{ part: number; data: string }>();
+      if (
+        parts.results.length !== document.part_count ||
+        parts.results.some((part, index) => part.part !== index)
+      )
+        throw new ApiError(500, "The saved document is incomplete.");
+      document.encoded_data = parts.results.map((part) => part.data).join("");
+      if (document.encoded_data.length !== document.encoded_length)
+        throw new ApiError(500, "The saved document is incomplete.");
+    }
+    return {
+      ok: true,
+      document: {
+        id: document.id,
+        title: document.title,
+        filename: document.filename,
+        created_at: document.created_at,
+        encoded_data: document.encoded_data,
+      },
+    };
   }
   if (player.site_admin !== 1)
     throw new ApiError(403, "Site administrator access required.");
@@ -60,11 +87,12 @@ export async function documentAction(
   if (
     !encoded ||
     encoded.length > Math.ceil(maxBytes / 3) * 4 ||
-    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-      encoded,
-    )
+    encoded.length % 4 !== 0 ||
+    /[^A-Za-z0-9+/=]/.test(encoded) ||
+    /=/.test(encoded.slice(0, -2)) ||
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded.slice(-4))
   )
-    throw new ApiError(400, "Choose a PDF file no larger than 1 MiB.");
+    throw new ApiError(400, "Choose a PDF file no larger than 5 MiB.");
   let bytes: Uint8Array;
   try {
     bytes = decodeFile(encoded);
@@ -75,25 +103,37 @@ export async function documentAction(
     bytes.length > maxBytes ||
     new TextDecoder().decode(bytes.slice(0, 5)) !== "%PDF-"
   )
-    throw new ApiError(400, "Choose a valid PDF file no larger than 1 MiB.");
+    throw new ApiError(400, "Choose a valid PDF file no larger than 5 MiB.");
   const id = crypto.randomUUID();
   const created = new Date().toISOString();
-  const result = await db
-    .prepare(
-      "INSERT INTO club_documents (id,title,filename,encoded_data,created_at,created_by) SELECT ?,?,?,?,?,? WHERE (SELECT COALESCE(SUM(length(encoded_data)),0) FROM club_documents)+?<=?",
-    )
-    .bind(
-      id,
-      title,
-      filename,
-      encoded,
-      created,
-      player.id,
-      encoded.length,
-      storageLimit,
-    )
-    .run();
-  if (!result.meta.changes)
+  const parts: string[] = [];
+  for (let offset = 0; offset < encoded.length; offset += FILE_PART_SIZE)
+    parts.push(encoded.slice(offset, offset + FILE_PART_SIZE));
+  const results = await db.batch([
+    db
+      .prepare(
+        "INSERT INTO club_documents (id,title,filename,encoded_data,created_at,created_by,part_count,encoded_length) SELECT ?,?,?,'',?,?,?,? WHERE (SELECT COALESCE(SUM(length(encoded_data)),0) FROM club_documents)+(SELECT COALESCE(SUM(length(data)),0) FROM club_document_parts)+?<=?",
+      )
+      .bind(
+        id,
+        title,
+        filename,
+        created,
+        player.id,
+        parts.length,
+        encoded.length,
+        encoded.length,
+        storageLimit,
+      ),
+    ...parts.map((part, index) =>
+      db
+        .prepare(
+          "INSERT INTO club_document_parts (document_id,part,data) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM club_documents WHERE id=?)",
+        )
+        .bind(id, index, part, id),
+    ),
+  ]);
+  if (!results[0].meta.changes)
     throw new ApiError(413, "Club document storage is full.");
   return { ok: true, document: { id, title, filename, created_at: created } };
 }

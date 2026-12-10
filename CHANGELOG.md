@@ -33,6 +33,17 @@ can be recorded under **Unreleased** without changing the displayed app version.
 - Added this version history and repository instructions for maintaining it with
   future updates.
 
+## v1.5.0 — 2026-12-09
+
+### Larger club documents
+
+- Support PDF documents up to 5 MiB using chunked storage, while keeping existing
+  documents readable and retaining the 32 MiB total encoded storage limit.
+- Database migration 0009 is required; existing player and campaign data remain compatible.
+
+**Validation:** API TypeScript and formatting checks, all 70 API tests, four
+backup tests, the local D1 migrations, and a Worker deployment dry run passed.
+
 ## v1.4.0 — 2026-12-03
 
 ### Member-only club documents
