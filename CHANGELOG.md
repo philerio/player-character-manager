@@ -19,19 +19,18 @@ can be recorded under **Unreleased** without changing the displayed app version.
 
 ## Unreleased
 
-- Added repository memory and a mandatory clean, committed Git checkout rule for
-  Cloudflare releases, with guarded UI/API deployment commands. UI deployment
-  rebuilds the committed source and verifies Git again before publishing.
-  TypeScript build caches now write to the ignored dependency cache so a build
-  does not dirty tracked cache files. This workflow update does not change the
-  app version or database schema.
-- Deployment workflow validation: six Git guard tests, both deployment entry
-  points refusing the uncommitted checkout before build/upload, TypeScript checks,
-  JavaScript syntax checks, and formatting checks passed. No Cloudflare deployment
-  was performed.
+## v1.7.0 — 2026-12-15
 
-- Added this version history and repository instructions for maintaining it with
-  future updates.
+### Club games and attendance
+
+- Store club games, capacity, member sign-ups, and attendance in D1. Referees and administrators can manage games, add members or named guests, and correct attendance; sign-ups default to attended.
+- Support reusable, revocable guest keys with optional expiration, bound to one guest on first use. Administrators can correct a guest's name, and referees and administrators can remove mistaken sign-ups.
+- Return guest key identifiers and hints only to schedule managers for attendance reporting; full keys remain private. Schedule signup dates use Eastern time.
+- Store an optional last name in profile data without clearing it when older clients omit the field. Existing accounts require no migration for this field.
+- Requires the updated API and database migrations 0012–0014. Existing campaign data and the legacy schedule remain unchanged; old games are not imported automatically.
+- Document the existing requirement for a clean committed checkout when publishing to Cloudflare.
+
+**Validation:** D1 tests (86), D1 TypeScript checks, formatting, four backup tests, and six deployment guard tests passed.
 
 ## v1.6.0 — 2026-12-10
 

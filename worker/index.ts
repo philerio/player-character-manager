@@ -1,3 +1,5 @@
+import { guestKeysAction, guestScheduleAction } from "./guestKeys";
+import { clubScheduleAction, listClubGames } from "./clubSchedule";
 import { documentAction, documentActions } from "./documents";
 import { siteUsersAction } from "./siteUsers";
 import { setupKeysAction } from "./setupKeys";
@@ -150,6 +152,10 @@ async function account(db: D1Database, player: Player) {
   return {
     currentPlayer: {
       ...publicPlayer(player),
+      lastName:
+        typeof JSON.parse(player.data).lastName === "string"
+          ? JSON.parse(player.data).lastName
+          : "",
       isSiteAdmin: player.site_admin === 1,
       isReferee: player.is_referee === 1,
     },
@@ -863,6 +869,7 @@ async function dispatch(request: Request, env: Env, input: Data) {
       service: "Player Character Manager D1",
       stage: "migration",
     };
+  if (read && action === "club.schedule.list") return listClubGames(db);
   if (read && action === "auth.options") {
     const rows = await all<Player>(
       db,
@@ -876,6 +883,16 @@ async function dispatch(request: Request, env: Env, input: Data) {
       })),
     };
   }
+  if (
+    !read &&
+    ["guest.schedule.signup", "guest.schedule.withdraw"].includes(action)
+  )
+    return guestScheduleAction(
+      db,
+      action,
+      input,
+      request.headers.get("CF-Connecting-IP") || "local",
+    );
   if (!read && action === "auth.login")
     return login(db, input, request.headers.get("CF-Connecting-IP") || "local");
   if (!read && action === "auth.logout") {
@@ -916,8 +933,27 @@ async function dispatch(request: Request, env: Env, input: Data) {
     input.sessionToken,
     action !== "backend.status",
   );
+  if (
+    !read &&
+    [
+      "site.guestKeys.list",
+      "site.guestKeys.create",
+      "site.guestKeys.revoke",
+      "site.guestKeys.updateName",
+    ].includes(action)
+  )
+    return guestKeysAction(db, player, action, input);
+  if (!read && action.startsWith("club.schedule."))
+    return clubScheduleAction(db, player, action, input);
   if (!read && action === "auth.profile.update") {
     const displayName = required(input.displayName, 80);
+    if (
+      input.lastName !== undefined &&
+      (typeof input.lastName !== "string" || input.lastName.trim().length > 80)
+    )
+      throw new ApiError(400, "Enter a valid last name.");
+    const lastName =
+      typeof input.lastName === "string" ? input.lastName.trim() : null;
     const email = required(input.email, 254).toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       throw new ApiError(400, "Enter a valid email address.");
@@ -944,9 +980,16 @@ async function dispatch(request: Request, env: Env, input: Data) {
     try {
       const result = await db
         .prepare(
-          "UPDATE players SET email=?, data=json_set(data, '$.email', ?, '$.displayName', ?) WHERE id=? AND active=1 AND password_hash=?",
+          "UPDATE players SET email=?, data=json_set(data, '$.email', ?, '$.displayName', ?, '$.lastName', COALESCE(?, json_extract(data, '$.lastName'), '')) WHERE id=? AND active=1 AND password_hash=?",
         )
-        .bind(email, email, displayName, player.id, player.password_hash)
+        .bind(
+          email,
+          email,
+          displayName,
+          lastName,
+          player.id,
+          player.password_hash,
+        )
         .run();
       if (!result.meta.changes)
         throw new ApiError(401, "Your session has expired. Sign in again.");
@@ -966,6 +1009,11 @@ async function dispatch(request: Request, env: Env, input: Data) {
       ok: true,
       currentPlayer: {
         displayName,
+        lastName:
+          lastName ??
+          (typeof JSON.parse(player.data).lastName === "string"
+            ? JSON.parse(player.data).lastName
+            : ""),
         email,
         isSiteAdmin: player.site_admin === 1,
         isReferee: player.is_referee === 1,
@@ -977,6 +1025,10 @@ async function dispatch(request: Request, env: Env, input: Data) {
       ok: true,
       currentPlayer: {
         ...publicPlayer(player),
+        lastName:
+          typeof JSON.parse(player.data).lastName === "string"
+            ? JSON.parse(player.data).lastName
+            : "",
         isSiteAdmin: player.site_admin === 1,
         isReferee: player.is_referee === 1,
       },
@@ -1213,6 +1265,22 @@ const knownActions = new Set([
   "site.keys.create",
   "site.keys.revoke",
   "site.keys.delete",
+  "guest.schedule.signup",
+  "guest.schedule.withdraw",
+  "site.guestKeys.list",
+  "site.guestKeys.create",
+  "site.guestKeys.revoke",
+  "site.guestKeys.updateName",
+  "club.schedule.list",
+  "club.schedule.create",
+  "club.schedule.update",
+  "club.schedule.delete",
+  "club.schedule.signup",
+  "club.schedule.withdraw",
+  "club.schedule.attendance",
+  "club.schedule.addPlayer",
+  "club.schedule.addGuest",
+  "club.schedule.removePlayer",
   "site.users.list",
   "site.users.update",
   "auth.register",

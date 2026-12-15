@@ -2905,3 +2905,675 @@ it("allows admins to create, use once, and revoke expiring setup keys", async ()
     ),
   ).toBe(false);
 });
+
+it("enforces schedule permissions, capacity, and attendance separately from sign-ups", async () => {
+  const playerToken = await signin("player");
+  const dmToken = await signin("dm");
+  sqlite.prepare("UPDATE players SET is_referee=1 WHERE id='dm'").run();
+  const game = {
+    sessionDate: "2099-01-01",
+    startingTime: "18:30",
+    ruleSystem: "AD&D 1e",
+    referee: "DM",
+    venue: "Club",
+    maxPlayers: 1,
+  };
+  expect(
+    (await call("club.schedule.create", { ...game, sessionToken: playerToken }))
+      .status,
+  ).toBe(403);
+  const created = await call("club.schedule.create", {
+    ...game,
+    sessionToken: dmToken,
+  });
+  expect(created.status).toBe(200);
+  const gameId = created.data.id;
+  expect(
+    (await call("club.schedule.signup", { gameId, sessionToken: playerToken }))
+      .status,
+  ).toBe(200);
+  expect(
+    (await call("club.schedule.list", { sessionToken: dmToken })).data.games[0]
+      .players[0].attended,
+  ).toBe(true);
+  expect(
+    (
+      await call("club.schedule.attendance", {
+        gameId,
+        playerId: "player",
+        attended: false,
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (await call("club.schedule.list", { sessionToken: dmToken })).data.games[0]
+      .players[0].attended,
+  ).toBe(false);
+
+  expect(
+    (await call("club.schedule.signup", { gameId, sessionToken: dmToken }))
+      .status,
+  ).toBe(409);
+  expect(
+    (
+      await call("club.schedule.update", {
+        ...game,
+        gameId,
+        maxPlayers: 0,
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await call("club.schedule.attendance", {
+        gameId,
+        playerId: "player",
+        attended: true,
+        sessionToken: playerToken,
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await call("club.schedule.attendance", {
+        gameId,
+        playerId: "player",
+        attended: true,
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(200);
+  const managerList = await call("club.schedule.list", {
+    sessionToken: dmToken,
+  });
+  expect(managerList.data.games[0].players[0].attended).toBe(true);
+  const publicList = await call("club.schedule.list", {}, true);
+  expect(publicList.data.games[0]).toMatchObject({
+    signupCount: 1,
+    players: [],
+  });
+  expect(
+    (
+      await call("club.schedule.withdraw", {
+        gameId,
+        sessionToken: playerToken,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (await call("club.schedule.signup", { gameId, sessionToken: dmToken }))
+      .status,
+  ).toBe(200);
+  expect(
+    (await call("club.schedule.delete", { gameId, sessionToken: playerToken }))
+      .status,
+  ).toBe(403);
+  expect(
+    (await call("club.schedule.delete", { gameId, sessionToken: dmToken }))
+      .status,
+  ).toBe(200);
+});
+
+it("lets only referees and administrators add active members to games", async () => {
+  const playerToken = await signin("player");
+  const dmToken = await signin("dm");
+  sqlite.prepare("UPDATE players SET is_referee=1 WHERE id='dm'").run();
+  const created = await call("club.schedule.create", {
+    sessionToken: dmToken,
+    sessionDate: "2099-01-01",
+    startingTime: "18:30",
+    ruleSystem: "AD&D 1e",
+    referee: "DM",
+    venue: "Club",
+    maxPlayers: 1,
+  });
+  const gameId = created.data.id;
+  expect(
+    (
+      await call("club.schedule.addPlayer", {
+        gameId,
+        playerId: "player",
+        sessionToken: playerToken,
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (await call("club.schedule.list", { sessionToken: playerToken })).data
+      .members,
+  ).toBeUndefined();
+  const roster = await call("club.schedule.list", { sessionToken: dmToken });
+  expect(
+    roster.data.members.find((member: any) => member.id === "player"),
+  ).toBeTruthy();
+  expect(roster.data.members[0].email).toBeUndefined();
+  expect(
+    (
+      await call("club.schedule.addPlayer", {
+        gameId,
+        playerId: "player",
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await call("club.schedule.addPlayer", {
+        gameId,
+        playerId: "dm",
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await call("club.schedule.update", {
+        gameId,
+        sessionToken: dmToken,
+        sessionDate: "2099-01-01",
+        startingTime: "19:00",
+        ruleSystem: "AD&D 1e",
+        referee: "DM",
+        venue: "Club",
+        maxPlayers: 1,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await call("club.schedule.addPlayer", {
+        gameId,
+        playerId: "player",
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(409);
+  sqlite
+    .prepare("UPDATE club_games SET session_date='2000-01-01' WHERE id=?")
+    .run(gameId);
+  expect(
+    (
+      await call("club.schedule.addPlayer", {
+        gameId,
+        playerId: "dm",
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(409);
+  const past = await call("club.schedule.list", { sessionToken: dmToken });
+  expect(past.data.games[0].players).toHaveLength(2);
+  expect(
+    past.data.games[0].players.every((member: any) => member.attended),
+  ).toBe(true);
+});
+
+it("records named guests separately and includes them in attendance and capacity", async () => {
+  const playerToken = await signin("player");
+  const dmToken = await signin("dm");
+  sqlite.prepare("UPDATE players SET is_referee=1 WHERE id='dm'").run();
+  const created = await call("club.schedule.create", {
+    sessionToken: dmToken,
+    sessionDate: "2099-01-01",
+    startingTime: "18:30",
+    ruleSystem: "AD&D 1e",
+    referee: "DM",
+    venue: "Club",
+    maxPlayers: 1,
+  });
+  const gameId = created.data.id;
+  expect(
+    (
+      await call("club.schedule.addGuest", {
+        gameId,
+        firstName: "Pat",
+        lastName: "Smith",
+        sessionToken: playerToken,
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await call("club.schedule.addGuest", {
+        gameId,
+        firstName: "Pat",
+        lastName: " ",
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(400);
+  expect(
+    (
+      await call("club.schedule.addGuest", {
+        gameId,
+        firstName: "Pat",
+        lastName: "Smith",
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(200);
+  const list = await call("club.schedule.list", { sessionToken: dmToken });
+  expect(list.data.games[0].signupCount).toBe(1);
+  expect(list.data.games[0].players[0]).toMatchObject({
+    name: "Pat Smith",
+    isGuest: true,
+    attended: true,
+  });
+  const guestId = list.data.games[0].players[0].id;
+  expect(
+    (await call("club.schedule.signup", { gameId, sessionToken: playerToken }))
+      .status,
+  ).toBe(409);
+  expect(
+    (
+      await call("club.schedule.attendance", {
+        gameId,
+        guestId,
+        attended: false,
+        sessionToken: playerToken,
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await call("club.schedule.attendance", {
+        gameId,
+        guestId,
+        attended: false,
+        sessionToken: dmToken,
+      })
+    ).status,
+  ).toBe(200);
+  const updated = await call("club.schedule.list", { sessionToken: dmToken });
+  expect(updated.data.games[0].players[0].attended).toBe(false);
+  expect(
+    sqlite
+      .prepare("SELECT COUNT(*) AS total FROM players WHERE id=?")
+      .get(guestId),
+  ).toMatchObject({ total: 0 });
+});
+
+it("manages guest keys and binds each reusable key to one guest", async () => {
+  const playerToken = await signin("player");
+  const adminToken = await signin("dm");
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id='dm'").run();
+  expect(
+    (
+      await call("site.guestKeys.create", {
+        expiresAt: null,
+        sessionToken: playerToken,
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await call("site.guestKeys.create", {
+        expiresAt: "2000-01-01T00:00:00.000Z",
+        sessionToken: adminToken,
+      })
+    ).status,
+  ).toBe(400);
+  const created = await call("site.guestKeys.create", {
+    expiresAt: null,
+    sessionToken: adminToken,
+  });
+  expect(created.status).toBe(200);
+  const secret = created.data.secret,
+    keyId = created.data.key.id;
+  const gameFields = {
+    sessionDate: "2099-05-01",
+    startingTime: "18:00",
+    ruleSystem: "AD&D 1e",
+    referee: "DM",
+    venue: "Club",
+    maxPlayers: 2,
+    sessionToken: adminToken,
+  };
+  const firstGame = (await call("club.schedule.create", gameFields)).data.id;
+  const secondGame = (
+    await call("club.schedule.create", {
+      ...gameFields,
+      sessionDate: "2099-05-02",
+    })
+  ).data.id;
+  const first = {
+    guestKey: secret,
+    firstName: "Pat",
+    lastName: "Smith",
+    gameId: firstGame,
+  };
+  expect((await call("guest.schedule.signup", first)).status).toBe(200);
+  expect((await call("guest.schedule.signup", first)).status).toBe(409);
+  expect(
+    (
+      await call("guest.schedule.signup", {
+        ...first,
+        gameId: secondGame,
+        firstName: "Other",
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (await call("guest.schedule.signup", { ...first, gameId: secondGame }))
+      .status,
+  ).toBe(200);
+  const keys = await call("site.guestKeys.list", { sessionToken: adminToken });
+  expect(keys.data.keys[0]).toMatchObject({
+    id: keyId,
+    firstName: "Pat",
+    lastName: "Smith",
+    expiresAt: null,
+    status: "active",
+  });
+  expect(JSON.stringify(keys.data)).not.toContain(secret);
+  expect(
+    (
+      await call("guest.schedule.withdraw", {
+        guestKey: secret,
+        gameId: firstGame,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (await call("site.guestKeys.revoke", { keyId, sessionToken: adminToken }))
+      .status,
+  ).toBe(200);
+  expect((await call("guest.schedule.signup", first)).status).toBe(409);
+  expect(
+    (
+      await call("guest.schedule.withdraw", {
+        guestKey: secret,
+        gameId: secondGame,
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (await call("club.schedule.list", {}, true)).data.games.find(
+      (game: any) => game.id === secondGame,
+    ).signupCount,
+  ).toBe(1);
+});
+
+it("corrects a guest name and lets a referee remove a signup while protecting admin actions", async () => {
+  const admin = await signin("dm");
+  const member = await signin("player");
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id='dm'").run();
+  const key = await call("site.guestKeys.create", {
+    sessionToken: admin,
+    expiresAt: null,
+  });
+  const game = await call("club.schedule.create", {
+    sessionToken: admin,
+    sessionDate: "2099-06-01",
+    startingTime: "18:00",
+    ruleSystem: "AD&D 1e",
+    referee: "DM",
+    venue: "Club",
+    maxPlayers: 1,
+  });
+  const signup = {
+    guestKey: key.data.secret,
+    gameId: game.data.id,
+    firstName: "Pat",
+    lastName: "Smth",
+  };
+  expect((await call("guest.schedule.signup", signup)).status).toBe(200);
+  const update = {
+    sessionToken: member,
+    keyId: key.data.key.id,
+    firstName: "Pat",
+    lastName: "Smith",
+  };
+  expect((await call("site.guestKeys.updateName", update)).status).toBe(403);
+  expect(
+    (
+      await call("site.guestKeys.updateName", {
+        ...update,
+        sessionToken: admin,
+      })
+    ).status,
+  ).toBe(200);
+  const list = await call("club.schedule.list", { sessionToken: admin });
+  const guest = list.data.games.find((item: any) => item.id === game.data.id)
+    .players[0];
+  expect(guest.name).toBe("Pat Smith");
+  expect(
+    (
+      await call("club.schedule.removePlayer", {
+        sessionToken: member,
+        gameId: game.data.id,
+        guestId: guest.id,
+      })
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await call("club.schedule.removePlayer", {
+        sessionToken: admin,
+        gameId: game.data.id,
+        guestId: guest.id,
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (await call("guest.schedule.signup", { ...signup, lastName: "Smith" }))
+      .status,
+  ).toBe(200);
+});
+
+it("does not bind a key when a game is full and rejects expired keys", async () => {
+  const admin = await signin("dm");
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id='dm'").run();
+  const key = await call("site.guestKeys.create", {
+    sessionToken: admin,
+    expiresAt: null,
+  });
+  const game = await call("club.schedule.create", {
+    sessionToken: admin,
+    sessionDate: "2099-06-01",
+    startingTime: "18:00",
+    ruleSystem: "AD&D 1e",
+    referee: "DM",
+    venue: "Club",
+    maxPlayers: 1,
+  });
+  await call("club.schedule.addGuest", {
+    sessionToken: admin,
+    gameId: game.data.id,
+    firstName: "Other",
+    lastName: "Guest",
+  });
+  const signup = {
+    guestKey: key.data.secret,
+    gameId: game.data.id,
+    firstName: "Pat",
+    lastName: "Smith",
+  };
+  expect((await call("guest.schedule.signup", signup)).status).toBe(409);
+  expect(
+    sqlite
+      .prepare("SELECT first_name FROM guest_access_keys WHERE id=?")
+      .get(key.data.key.id),
+  ).toMatchObject({ first_name: null });
+  sqlite
+    .prepare(
+      "UPDATE guest_access_keys SET expires_at='2000-01-01T00:00:00.000Z' WHERE id=?",
+    )
+    .run(key.data.key.id);
+  sqlite
+    .prepare("DELETE FROM club_game_guests WHERE game_id=?")
+    .run(game.data.id);
+  expect((await call("guest.schedule.signup", signup)).status).toBe(409);
+});
+
+it("uses the Eastern calendar date for games near midnight UTC", async () => {
+  const { clubToday } = await import("../clubSchedule");
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-12-15T02:00:00.000Z"));
+    expect(clubToday()).toBe("2026-12-14");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("allows more than ten guest actions from a shared network", async () => {
+  for (let index = 0; index < 11; index++) {
+    const response = await call("guest.schedule.signup", {
+      guestKey: "invalid",
+      gameId: "game",
+    });
+    expect(response.status).toBe(400);
+  }
+});
+
+it("saves a profile last name while older clients preserve it", async () => {
+  const sessionToken = await signin("player");
+  const fields = {
+    sessionToken,
+    displayName: "Pat",
+    email: "player@example.test",
+    currentPassword: "local-test-password",
+  };
+  const saved = await call("auth.profile.update", {
+    ...fields,
+    lastName: "  Smith  ",
+  });
+  expect(saved.status).toBe(200);
+  expect(saved.data.currentPlayer.lastName).toBe("Smith");
+  expect(
+    (await call("auth.session", { sessionToken })).data.currentPlayer.lastName,
+  ).toBe("Smith");
+  expect(
+    (await call("auth.profile.update", { ...fields, lastName: "x".repeat(81) }))
+      .status,
+  ).toBe(400);
+  expect(
+    (await call("auth.profile.update", fields)).data.currentPlayer.lastName,
+  ).toBe("Smith");
+  expect(
+    (await call("auth.profile.update", { ...fields, lastName: "" })).data
+      .currentPlayer.lastName,
+  ).toBe("");
+});
+
+it("only reveals profile last names in schedule details to managers", async () => {
+  const admin = await signin("dm");
+  const member = await signin("player");
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id='dm'").run();
+  expect(
+    (
+      await call("auth.profile.update", {
+        sessionToken: member,
+        displayName: "Pat",
+        lastName: "Smith",
+        email: "player@example.test",
+        currentPassword: "local-test-password",
+      })
+    ).status,
+  ).toBe(200);
+  const game = await call("club.schedule.create", {
+    sessionToken: admin,
+    sessionDate: "2099-06-01",
+    startingTime: "18:00",
+    ruleSystem: "AD&D 1e",
+    referee: "DM",
+    venue: "Club",
+    maxPlayers: 3,
+  });
+  await call("club.schedule.signup", {
+    sessionToken: member,
+    gameId: game.data.id,
+  });
+  const managerList = await call("club.schedule.list", { sessionToken: admin });
+  const memberList = await call("club.schedule.list", { sessionToken: member });
+  expect(
+    managerList.data.games.find((item: any) => item.id === game.data.id)
+      .players[0].lastName,
+  ).toBe("Smith");
+  expect(
+    memberList.data.games.find((item: any) => item.id === game.data.id)
+      .players[0].lastName,
+  ).toBeUndefined();
+});
+
+it("shows guest key hints only to schedule managers and distinguishes manual signups", async () => {
+  const admin = await signin("dm");
+  const member = await signin("player");
+  sqlite.prepare("UPDATE players SET site_admin=1 WHERE id='dm'").run();
+  const permanent = await call("site.guestKeys.create", {
+    sessionToken: admin,
+    expiresAt: null,
+  });
+  const temporary = await call("site.guestKeys.create", {
+    sessionToken: admin,
+    expiresAt: "2099-01-01T00:00:00.000Z",
+  });
+  const game = await call("club.schedule.create", {
+    sessionToken: admin,
+    sessionDate: "2099-06-01",
+    startingTime: "18:00",
+    ruleSystem: "AD&D 1e",
+    referee: "DM",
+    venue: "Club",
+    maxPlayers: 5,
+  });
+  expect(
+    (
+      await call("guest.schedule.signup", {
+        guestKey: permanent.data.secret,
+        gameId: game.data.id,
+        firstName: "Pat",
+        lastName: "Smith",
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await call("guest.schedule.signup", {
+        guestKey: temporary.data.secret,
+        gameId: game.data.id,
+        firstName: "Sam",
+        lastName: "Jones",
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await call("club.schedule.addGuest", {
+        sessionToken: admin,
+        gameId: game.data.id,
+        firstName: "Manual",
+        lastName: "Guest",
+      })
+    ).status,
+  ).toBe(200);
+  const adminList = await call("club.schedule.list", { sessionToken: admin });
+  const guests = adminList.data.games.find(
+    (item: any) => item.id === game.data.id,
+  ).players;
+  expect(
+    guests.find((item: any) => item.name === "Pat Smith").guestKey,
+  ).toEqual({
+    id: permanent.data.key.id,
+    hint: permanent.data.secret.slice(-4),
+    permanent: true,
+  });
+  expect(
+    guests.find((item: any) => item.name === "Sam Jones").guestKey,
+  ).toEqual({
+    id: temporary.data.key.id,
+    hint: temporary.data.secret.slice(-4),
+    permanent: false,
+  });
+  expect(
+    guests.find((item: any) => item.name === "Manual Guest").guestKey,
+  ).toBeNull();
+  expect(JSON.stringify(adminList.data)).not.toContain(permanent.data.secret);
+  const memberList = await call("club.schedule.list", { sessionToken: member });
+  expect(
+    memberList.data.games
+      .find((item: any) => item.id === game.data.id)
+      .players.every((item: any) => item.guestKey === undefined),
+  ).toBe(true);
+});

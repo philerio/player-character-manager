@@ -55,7 +55,12 @@ export async function passwordMatches(
       : await tokenHash(`${salt}:${password}`),
   );
 }
-export async function authRateLimit(db: D1Database, ip: string, scope: string) {
+export async function authRateLimit(
+  db: D1Database,
+  ip: string,
+  scope: string,
+  limit = 10,
+) {
   const now = new Date().toISOString(),
     key = await tokenHash(`${ip}:${scope}`);
   const result = await db
@@ -64,7 +69,7 @@ export async function authRateLimit(db: D1Database, ip: string, scope: string) {
     )
     .bind(key, new Date(Date.now() + 15 * 60000).toISOString(), now, now)
     .first<{ attempts: number }>();
-  if (result!.attempts > 10)
+  if (result!.attempts > limit)
     throw new ApiError(
       429,
       "Too many account requests. Wait 15 minutes before trying again.",

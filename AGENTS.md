@@ -7,11 +7,11 @@ making app changes in this repository.
   increment the first number, database releases increment the middle number,
   and bug fixes/enhancements increment the last number. Reset lower numbers when
   incrementing a higher number. The middle number is not a migration-file count.
-- For a new app update, increment the appropriate version in `package.json` and
-  keep both root version fields in `package-lock.json` synchronized. The UI reads
-  this version automatically. Group related work into one update rather than
-  incrementing for each edited file.
-- Add a dated entry to `CHANGELOG.md`, newest first. Explain what changed for
+- Keep ongoing app changes under Unreleased without increasing the version.
+  When preparing changes for a Git push, increment the appropriate version in
+  `package.json`, synchronize both root version fields in `package-lock.json`,
+  and group related work into one release. The UI reads this version automatically.
+- When preparing a push, add a dated entry to `CHANGELOG.md`, newest first. Explain what changed for
   users, any data/compatibility impact, which components must be deployed, whether
   a database migration/import is needed, and validation actually completed.
 - Documentation-only changes do not require an app version bump; record useful
