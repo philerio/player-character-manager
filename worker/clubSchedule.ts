@@ -1,3 +1,4 @@
+import type { SessionAccess } from "./permissions";
 import { ApiError } from "./errors";
 
 type Actor = { id: string; site_admin: number; is_referee: number };
@@ -28,10 +29,6 @@ const text = (value: unknown, max: number, optional = false): string => {
   )
     throw new ApiError(400, "Check the game details and try again.");
   return value.trim();
-};
-const manager = (actor: Actor) => {
-  if (actor.site_admin !== 1 && actor.is_referee !== 1)
-    throw new ApiError(403, "Referee or administrator access required.");
 };
 export const clubToday = () =>
   new Intl.DateTimeFormat("en-CA", {
@@ -132,18 +129,20 @@ export const listClubGames = async (db: D1Database, actor?: Actor) => {
 
 export const clubScheduleAction = async (
   db: D1Database,
-  actor: Actor,
+  access: SessionAccess,
   action: string,
   input: Input,
 ) => {
+  const actor = access.player;
   if (action === "club.schedule.list") return listClubGames(db, actor);
   if (action === "club.schedule.signup") {
-    const row = await db
-      .prepare(
-        "INSERT INTO club_game_signups(game_id,player_id,attended) SELECT id, ?, 1 FROM club_games WHERE id=? AND ((SELECT COUNT(*) FROM club_game_signups WHERE game_id=club_games.id)+(SELECT COUNT(*) FROM club_game_guests WHERE game_id=club_games.id))<max_players AND session_date>=? ON CONFLICT(game_id,player_id) DO NOTHING RETURNING game_id",
-      )
-      .bind(actor.id, gameId(input), clubToday())
-      .first();
+    const row = await access.first(
+      db
+        .prepare(
+          "INSERT INTO club_game_signups(game_id,player_id,attended) SELECT id, ?, 1 FROM club_games WHERE id=? AND ((SELECT COUNT(*) FROM club_game_signups WHERE game_id=club_games.id)+(SELECT COUNT(*) FROM club_game_guests WHERE game_id=club_games.id))<max_players AND session_date>=? ON CONFLICT(game_id,player_id) DO NOTHING RETURNING game_id",
+        )
+        .bind(actor.id, gameId(input), clubToday()),
+    );
     if (!row)
       throw new ApiError(
         409,
@@ -152,17 +151,18 @@ export const clubScheduleAction = async (
     return { ok: true };
   }
   if (action === "club.schedule.withdraw") {
-    const result = await db
-      .prepare(
-        "DELETE FROM club_game_signups WHERE game_id=? AND player_id=? AND EXISTS (SELECT 1 FROM club_games WHERE id=? AND session_date>=?)",
-      )
-      .bind(gameId(input), actor.id, gameId(input), clubToday())
-      .run();
+    const result = await access.run(
+      db
+        .prepare(
+          "DELETE FROM club_game_signups WHERE game_id=? AND player_id=? AND EXISTS (SELECT 1 FROM club_games WHERE id=? AND session_date>=?)",
+        )
+        .bind(gameId(input), actor.id, gameId(input), clubToday()),
+    );
     if (!result.meta.changes)
       throw new ApiError(409, "Unable to withdraw from this game.");
     return { ok: true };
   }
-  manager(actor);
+
   if (action === "club.schedule.removePlayer") {
     if (
       (typeof input.guestId === "string") ===
@@ -170,24 +170,26 @@ export const clubScheduleAction = async (
     )
       throw new ApiError(400, "Choose a player or guest.");
     const guest = typeof input.guestId === "string";
-    const result = await db
-      .prepare(
-        guest
-          ? "DELETE FROM club_game_guests WHERE game_id=? AND id=?"
-          : "DELETE FROM club_game_signups WHERE game_id=? AND player_id=?",
-      )
-      .bind(gameId(input), text(guest ? input.guestId : input.playerId, 100))
-      .run();
+    const result = await access.run(
+      db
+        .prepare(
+          guest
+            ? "DELETE FROM club_game_guests WHERE game_id=? AND id=?"
+            : "DELETE FROM club_game_signups WHERE game_id=? AND player_id=?",
+        )
+        .bind(gameId(input), text(guest ? input.guestId : input.playerId, 100)),
+    );
     if (!result.meta.changes) throw new ApiError(404, "Sign-up not found.");
     return { ok: true };
   }
   if (action === "club.schedule.addPlayer") {
-    const row = await db
-      .prepare(
-        "INSERT INTO club_game_signups(game_id,player_id,attended) SELECT g.id, p.id, 1 FROM club_games g JOIN players p ON p.id=? AND p.active=1 WHERE g.id=? ON CONFLICT(game_id,player_id) DO NOTHING RETURNING game_id",
-      )
-      .bind(text(input.playerId, 100), gameId(input))
-      .first();
+    const row = await access.first(
+      db
+        .prepare(
+          "INSERT INTO club_game_signups(game_id,player_id,attended) SELECT g.id, p.id, 1 FROM club_games g JOIN players p ON p.id=? AND p.active=1 WHERE g.id=? ON CONFLICT(game_id,player_id) DO NOTHING RETURNING game_id",
+        )
+        .bind(text(input.playerId, 100), gameId(input)),
+    );
     if (!row)
       throw new ApiError(
         409,
@@ -198,12 +200,13 @@ export const clubScheduleAction = async (
   if (action === "club.schedule.addGuest") {
     const firstName = text(input.firstName, 80);
     const lastName = text(input.lastName, 80);
-    const row = await db
-      .prepare(
-        "INSERT INTO club_game_guests(id,game_id,first_name,last_name) SELECT ?,id,?,? FROM club_games WHERE id=? RETURNING id",
-      )
-      .bind(crypto.randomUUID(), firstName, lastName, gameId(input))
-      .first();
+    const row = await access.first(
+      db
+        .prepare(
+          "INSERT INTO club_game_guests(id,game_id,first_name,last_name) SELECT ?,id,?,? FROM club_games WHERE id=? RETURNING id",
+        )
+        .bind(crypto.randomUUID(), firstName, lastName, gameId(input)),
+    );
     if (!row) throw new ApiError(404, "Game not found.");
     return { ok: true };
   }
@@ -216,26 +219,26 @@ export const clubScheduleAction = async (
     )
       throw new ApiError(400, "Choose a player or guest.");
     const guest = typeof input.guestId === "string";
-    const result = await db
-      .prepare(
-        guest
-          ? "UPDATE club_game_guests SET attended=? WHERE game_id=? AND id=?"
-          : "UPDATE club_game_signups SET attended=? WHERE game_id=? AND player_id=?",
-      )
-      .bind(
-        Number(input.attended),
-        gameId(input),
-        text(guest ? input.guestId : input.playerId, 100),
-      )
-      .run();
+    const result = await access.run(
+      db
+        .prepare(
+          guest
+            ? "UPDATE club_game_guests SET attended=? WHERE game_id=? AND id=?"
+            : "UPDATE club_game_signups SET attended=? WHERE game_id=? AND player_id=?",
+        )
+        .bind(
+          Number(input.attended),
+          gameId(input),
+          text(guest ? input.guestId : input.playerId, 100),
+        ),
+    );
     if (!result.meta.changes) throw new ApiError(404, "Sign-up not found.");
     return { ok: true };
   }
   if (action === "club.schedule.delete") {
-    const result = await db
-      .prepare("DELETE FROM club_games WHERE id=?")
-      .bind(gameId(input))
-      .run();
+    const result = await access.run(
+      db.prepare("DELETE FROM club_games WHERE id=?").bind(gameId(input)),
+    );
     if (!result.meta.changes) throw new ApiError(404, "Game not found.");
     return { ok: true };
   }
@@ -266,25 +269,27 @@ export const clubScheduleAction = async (
   ];
   if (action === "club.schedule.create") {
     const id = crypto.randomUUID();
-    await db
-      .prepare(
-        "INSERT INTO club_games(id,session_date,starting_time,rule_system,referee,venue,max_players,created_by) VALUES(?,?,?,?,?,?,?,?)",
-      )
-      .bind(id, ...values, actor.id)
-      .run();
+    await access.run(
+      db
+        .prepare(
+          "INSERT INTO club_games(id,session_date,starting_time,rule_system,referee,venue,max_players,created_by) VALUES(?,?,?,?,?,?,?,?)",
+        )
+        .bind(id, ...values, actor.id),
+    );
     return { ok: true, id };
   }
-  const result = await db
-    .prepare(
-      "UPDATE club_games SET session_date=?,starting_time=?,rule_system=?,referee=?,venue=?,max_players=? WHERE id=? AND (max_players=? OR ((SELECT COUNT(*) FROM club_game_signups WHERE game_id=club_games.id)+(SELECT COUNT(*) FROM club_game_guests WHERE game_id=club_games.id))<=?)",
-    )
-    .bind(
-      ...values,
-      gameId(input),
-      Number(input.maxPlayers),
-      Number(input.maxPlayers),
-    )
-    .run();
+  const result = await access.run(
+    db
+      .prepare(
+        "UPDATE club_games SET session_date=?,starting_time=?,rule_system=?,referee=?,venue=?,max_players=? WHERE id=? AND (max_players=? OR ((SELECT COUNT(*) FROM club_game_signups WHERE game_id=club_games.id)+(SELECT COUNT(*) FROM club_game_guests WHERE game_id=club_games.id))<=?)",
+      )
+      .bind(
+        ...values,
+        gameId(input),
+        Number(input.maxPlayers),
+        Number(input.maxPlayers),
+      ),
+  );
   if (!result.meta.changes)
     throw new ApiError(
       409,

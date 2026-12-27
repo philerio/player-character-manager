@@ -1,0 +1,75 @@
+.chat-body.scene-conversation {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(96dvh - 60px);
+}
+.scene-conversation > * {
+  flex-shrink: 0;
+}
+.scene-conversation > .chat-stream {
+  flex: 1 1 auto;
+  min-height: 120px;
+}
+.scene-conversation .chat-form:has(.scene-instruction) {
+  gap: 6px;
+}
+.scene-conversation .chat-form:has(.scene-instruction) textarea {
+  min-height: 64px;
+}
+.scene-instruction {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.95rem;
+  padding: 6px 0;
+  color: #295039;
+}
+.scene-instruction input {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin: 0;
+  accent-color: #235039;
+}
+.scene-tracker small {
+  display: block;
+  padding-block: 4px;
+}
+.scene-conversation .chat-intro span {
+  white-space: nowrap;
+}
+.scene-tracker {
+  background: #e5eedf;
+  color: #20472e;
+  border-block: 1px solid #b7c8a7;
+  font-size: 14px;
+}
+.scene-tracker summary {
+  font-weight: 650;
+  cursor: pointer;
+  padding: 11px 16px;
+}
+.scene-tracker > div {
+  max-height: 22dvh;
+  overflow: auto;
+  padding: 0 16px 10px;
+}
+.chat-panel .scene-tracker p {
+  margin: 3px 0 5px;
+  font-weight: 650;
+}
+.scene-overdue {
+  color: #8b1527;
+  font-weight: 700;
+}
+.scene-tracker:has(.scene-overdue) {
+  background: #ffead7;
+  border-color: #c89265;
+}
+.chat-stream article[data-mode="ask"],
+.chat-stream article[data-mode="rule"] {
+  border-left: 4px solid #39714e;
+}
+.chat-stream article[data-mode="rule"] {
+  border-left-color: #af731e;
+}

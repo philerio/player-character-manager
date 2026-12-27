@@ -1,0 +1,113 @@
+.income-statement {
+  min-width: 0;
+  color: var(--walnut, #36261d);
+  margin: 0 0 1.2rem;
+  container-type: inline-size;
+}
+.income-statement header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.income-statement header h3 {
+  margin: 0;
+  font: bold 1.35rem/1.25 var(--font-heading, Georgia);
+}
+.income-statement header span,
+.income-statement > small {
+  font-size: 0.87rem;
+  color: var(--muted, #635341);
+}
+.income-statement table {
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  margin-bottom: 0.55rem;
+}
+.income-statement :is(td, th) {
+  padding: 10px 14px;
+}
+.income-statement thead th {
+  background: #efe6d5;
+  font-size: 0.94em;
+  vertical-align: bottom;
+}
+.income-statement thead th:first-child {
+  width: 41%;
+}
+.income-statement th > small {
+  margin-top: 0.2rem;
+  font-size: 0.9em;
+}
+.income-statement .statement-total {
+  position: relative;
+  cursor: pointer;
+  font-weight: bold;
+}
+.income-statement .statement-total th {
+  padding-block: 0;
+}
+.income-statement .statement-total button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--oxblood, #751126);
+  font: inherit;
+  cursor: pointer;
+  min-height: 48px;
+}
+.statement-total button::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.statement-total button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.income-statement .statement-total:is(:hover, :focus-within) {
+  background: #f5ecdd;
+}
+.income-statement .statement-line :is(th, td) {
+  font-weight: 400;
+  font-size: 0.92em;
+  color: var(--muted, #635341);
+}
+.income-statement .statement-line th {
+  padding-inline-start: 36px;
+}
+.income-statement .statement-line td[colspan] {
+  text-align: left;
+}
+.income-statement .statement-net {
+  color: #214f38;
+  font-weight: bold;
+  font-size: 1.06em;
+  background: #e9eddf;
+}
+.income-statement .statement-net > * {
+  border-block: 1px solid #adb699;
+  padding-block: 14px;
+}
+@container (max-width: 465px) {
+  .income-statement table {
+    font-size: 0.9rem;
+  }
+  .income-statement :is(td, th) {
+    padding-inline: 4px;
+  }
+  .income-statement .statement-line th {
+    padding-inline-start: 15px;
+  }
+  .income-statement .statement-total button {
+    gap: 2px;
+  }
+  .income-statement thead th:first-child {
+    width: 37%;
+  }
+}

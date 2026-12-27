@@ -162,9 +162,10 @@ it("does not fetch auth.options or send a player ID from the D1 login page", asy
     );
   const { default: App } = await import("../src/App");
   render(<App />);
+  const email = await screen.findByLabelText("Email");
   expect(network).not.toHaveBeenCalled();
   expect(screen.queryByRole("combobox")).toBeNull();
-  fireEvent.change(screen.getByLabelText("Email"), {
+  fireEvent.change(email, {
     target: { value: "player@example.test" },
   });
   fireEvent.change(screen.getByLabelText("Password"), {

@@ -28,6 +28,7 @@ async function setup() {
     wallet = await import("../src/app/wallet");
   storage.appStorage.setItem("pcm-session-token", "recovery-session");
   api.saveSharedRosterCache(fixture);
+  api.rememberCharacter(characterId);
   const calls: Array<{ action: string; body: any }> = [];
   let backup: () => Promise<Response> = async () =>
     Response.json(

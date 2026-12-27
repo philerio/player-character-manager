@@ -10,7 +10,6 @@ import {
   saveJournalEntry,
   backupLocalWallet,
   loadLocalWalletBackup,
-  markTabAuthoritative,
   loadTabSyncRevisions,
 } from "../src/google-sheets-api";
 
@@ -60,6 +59,14 @@ describe("demo fixtures and isolation", () => {
       playerName: "Demo",
       name: "New Hero",
       className: "Fighter",
+      scores: {
+        strength: 17,
+        intelligence: 10,
+        wisdom: 12,
+        dexterity: 13,
+        constitution: 16,
+        charisma: 11,
+      },
       level: 1,
     });
     expect(
@@ -82,10 +89,7 @@ describe("demo fixtures and isolation", () => {
     expect(
       (await loadLocalWalletBackup(created.characterId)).transactions,
     ).toEqual([]);
-    await markTabAuthoritative({
-      characterId: created.characterId,
-      tab: "journal",
-    });
+
     expect((await loadTabSyncRevisions(created.characterId)).journal).toBe(1);
     expect(network).not.toHaveBeenCalled();
   });
@@ -124,6 +128,14 @@ it("can recreate a character after deleting the entire demo roster", async () =>
     playerName: "Demo",
     name: "Fresh Hero",
     className: "Fighter",
+    scores: {
+      strength: 17,
+      intelligence: 10,
+      wisdom: 12,
+      dexterity: 13,
+      constitution: 16,
+      charisma: 11,
+    },
     level: 1,
   });
   expect(getDemoBootstrap().characters[0].characterId).toBe(

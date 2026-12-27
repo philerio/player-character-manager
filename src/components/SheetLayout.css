@@ -1,0 +1,594 @@
+.character-record > [hidden] {
+  display: none !important;
+}
+.pc-roster.active-sheet {
+  position: relative;
+  margin: 0 auto;
+  max-width: 1140px;
+  container: sheet / inline-size;
+}
+.active-sheet .roster-editor .sheet-body.character-record {
+  background: none;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.record-sr,
+.character-record .identity-details > div > span {
+  position: absolute;
+  clip-path: inset(50%);
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  white-space: nowrap;
+}
+.character-record {
+  --heading: bold 1.45rem/1.24 var(--font-heading);
+  --column-gap: clamp(18px, 3cqi, 42px);
+  font: 1rem/1.45 var(--font-body);
+}
+.character-record > header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.character-record > header h3 {
+  font: bold clamp(1.48rem, 4cqi, 2.1rem)/1.2 var(--font-heading);
+  color: var(--ink);
+  margin: 0 0 4px;
+}
+.character-record .sheet-identity,
+.character-record .identity-details,
+.character-record .identity-details .record-value {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: 0.96rem/1.5 var(--font-body);
+  color: var(--ink);
+}
+.character-record .identity-details > div {
+  display: inline;
+}
+.identity-details > div:before {
+  content: " · ";
+}
+.record-revision {
+  display: block;
+  font: 600 0.84rem/1.5 var(--font-body);
+  color: var(--green);
+  margin-top: 4px;
+}
+.active-sheet .roster-back,
+.character-record .record-commands .print-trigger,
+.character-record .record-commands .record-mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  background: transparent;
+  color: var(--oxblood);
+  font: 600 0.94rem var(--font-body);
+  border: 0;
+  padding: 6px 2px;
+}
+.active-sheet .roster-back {
+  margin: 0 0 10px;
+}
+.active-sheet .character-record .record-commands .print-trigger {
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.character-record .record-commands .record-mode {
+  border: 1px solid var(--control-border);
+  background: var(--paper);
+  padding-inline: 14px;
+}
+.character-record > header .record-commands {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 35%;
+  gap: 5px;
+}
+.character-record .sheet-pages {
+  display: flex;
+  flex-wrap: wrap;
+  row-gap: 0;
+  gap: 0 20px;
+  margin: 16px 0 22px;
+  border-bottom: 1px solid var(--rule);
+}
+.character-record .sheet-pages button {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  min-height: 46px;
+  padding: 7px 12px;
+  color: var(--ink);
+  font: 600 1.04rem var(--font-body);
+}
+.character-record .sheet-pages [aria-current] {
+  color: var(--oxblood);
+  border-bottom-color: currentColor;
+}
+.sheet-overview,
+.character-record .sheet-gear,
+.character-record .combat-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+  column-gap: var(--column-gap);
+}
+:is(.sheet-overview, .sheet-gear, .combat-grid) > :nth-child(2) {
+  border-left: 1px solid var(--rule);
+  padding-left: var(--column-gap);
+  min-width: 0;
+}
+.sheet-overview > div,
+.gear-load {
+  min-width: 0;
+}
+.character-record .quick-stats,
+.character-record .gear-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--paper-deep);
+  border: 0;
+  border-radius: 6px;
+  gap: 0;
+  padding: 14px 0;
+  margin: 0;
+}
+.quick-stats > div,
+.character-record .gear-summary > div {
+  text-align: center;
+  min-width: 0;
+  padding: 0 5px;
+  background: none;
+  font: 0.9rem/1.4 var(--font-body);
+  color: var(--muted);
+  border: 0;
+}
+.quick-stats > div + div,
+.character-record .gear-summary > div + div {
+  border-left: 1px solid var(--rule);
+}
+.quick-stats > div > span,
+.gear-summary > div > span {
+  font-weight: 600;
+}
+.character-record .quick-stats .record-value,
+.character-record .quick-movement,
+.character-record .gear-summary strong {
+  font: bold 1.4rem/1.25 var(--font-heading);
+  color: var(--ink);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  margin: 2px 0 0;
+}
+.character-record .quick-stats:has(.hp-edit) {
+  grid-template-columns: 1fr 1fr;
+}
+.quick-stats > div:has(.hp-edit) {
+  padding-bottom: 12px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+.quick-stats .hp-edit {
+  justify-content: center;
+}
+.quick-stats:has(.hp-edit) > div:nth-child(2) {
+  border: 0;
+}
+.character-record .sheet-overview .record-abilities {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8%;
+  margin: 18px 2px;
+}
+.character-record .sheet-overview .record-abilities > div {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  background: none;
+  border: none;
+  text-align: left;
+  font: 600 0.9rem var(--font-body);
+}
+.record-abilities small {
+  grid-column: 1/-1;
+}
+.sheet-overview .record-abilities .record-value {
+  margin: 0;
+  font-size: 1.22rem;
+}
+.sheet-shortcuts {
+  border-top: 1px solid var(--rule);
+}
+.sheet-shortcuts button,
+.character-record .gear-list button.gear-line,
+.character-record .condition-summary {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  justify-items: start;
+  gap: 13px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--rule);
+  min-height: 62px;
+  padding: 12px 4px;
+  color: var(--ink);
+  text-align: left;
+  font: 500 1.03rem var(--font-body);
+}
+.sheet-shortcuts svg,
+.gear-line svg,
+.condition-summary svg {
+  color: var(--oxblood);
+}
+.sheet-shortcuts small,
+.gear-line small {
+  display: block;
+  color: var(--muted);
+  font: normal 0.9rem/1.5 var(--font-body);
+}
+.sheet-measurements {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 18px;
+  color: var(--muted);
+}
+.sheet-measurements .record-value {
+  display: inline;
+  margin-left: 6px;
+}
+.character-record .condition-summary {
+  grid-template-columns: 1fr auto;
+  color: var(--oxblood);
+}
+.character-record .record-workflows:empty {
+  display: none;
+}
+.character-record .record-fold {
+  border-bottom: 1px solid var(--rule);
+}
+.character-record .record-fold summary {
+  color: var(--ink);
+  font: 500 1rem var(--font-body);
+  padding: 13px 3px;
+}
+.character-record .sheet-gear,
+.character-record .sheet-xp {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.character-record :is(.sheet-gear, .sheet-xp, .sheet-combat) h4 {
+  margin: 0;
+  color: var(--ink);
+  font: var(--heading);
+}
+.character-record .gear-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 12px;
+}
+.character-record .gear-refresh {
+  border: 0;
+  background: none;
+  color: var(--oxblood);
+}
+.character-record .gear-list > .gear-actions .gear-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: 600 0.94rem var(--font-body);
+}
+.character-record .gear-list button.gear-line {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  border: 0;
+  font: normal 0.98rem var(--font-body);
+}
+.gear-line > span:nth-child(3) {
+  text-align: right;
+  max-width: 8em;
+  font-variant-numeric: tabular-nums;
+}
+.character-record .gear-list button.gear-purse {
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.character-record .gear-load :is(p, summary) {
+  font: normal 0.95rem/1.5 var(--font-body);
+}
+.character-record .gear-load summary {
+  color: var(--ink);
+  font-weight: 600;
+  min-height: 44px;
+  padding: 12px 0;
+}
+.gear-load svg {
+  vertical-align: middle;
+  margin-right: 5px;
+}
+.gear-load .gear-warning svg {
+  color: #995409;
+}
+.gear-load details {
+  border-block: 1px solid var(--rule);
+}
+.character-record .sheet-combat .attack-tools {
+  display: block;
+}
+.character-record .sheet-combat .attack-tools h5,
+.character-record .combat-attack .sheet-conditions {
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.character-record .sheet-combat button.combat-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  width: 100%;
+  min-height: 48px;
+  background: none;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--rule);
+  margin: 0;
+  color: var(--ink);
+  font: 1rem var(--font-body);
+}
+.sheet-combat button.combat-line b {
+  font: bold 1.08rem var(--font-heading);
+  margin-left: auto;
+}
+.combat-line svg {
+  color: var(--oxblood);
+  margin-left: auto;
+}
+.combat-line b + svg,
+.combat-line small + svg {
+  margin-left: 0;
+}
+.combat-line[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.character-record .sheet-combat .combat-line:enabled:hover {
+  background: var(--paper-deep);
+  box-shadow: none;
+}
+.character-record .sheet-combat .attack-bonuses {
+  color: var(--muted);
+  margin-top: 10px;
+}
+.character-record .combat-grid > .combat-attack {
+  border: 0;
+}
+.character-record .sheet-combat .sheet-targets {
+  text-align: left;
+  gap: 0;
+}
+.sheet-targets > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  border-bottom: 1px solid var(--rule);
+  font: 1rem var(--font-body);
+}
+.sheet-targets dd {
+  margin: 0;
+  font: bold 1.2rem var(--font-heading);
+}
+.character-record
+  :is(.sheet-pages, .sheet-shortcuts, .gear-list)
+  button:enabled:hover {
+  background: var(--paper-deep);
+  box-shadow: none;
+}
+.gear-load summary {
+  list-style: none;
+}
+.gear-load summary::-webkit-details-marker {
+  display: none;
+}
+.gear-load summary::after {
+  content: "";
+  float: right;
+  margin: 5px;
+  border: solid var(--oxblood);
+  border-width: 0 2px 2px 0;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+}
+.gear-load details[open] summary::after {
+  transform: rotate(225deg);
+}
+.gear-list .gear-secondary {
+  display: none;
+}
+.character-record .gear-list > .gear-actions .gear-add {
+  background: none;
+  color: var(--oxblood);
+  border: 0;
+  padding-inline: 0;
+}
+.gear-list > .gear-actions {
+  margin-bottom: 0;
+}
+.gear-list .gear-items {
+  margin-top: 0;
+}
+.cal-availability {
+  display: block;
+  max-width: 48ch;
+}
+@container (max-width:760px) {
+  .sheet-overview,
+  .character-record .sheet-gear,
+  .character-record .combat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  :is(.sheet-overview, .sheet-gear, .combat-grid) > :nth-child(2) {
+    border-left: 0;
+    padding-left: 0;
+  }
+  .sheet-destinations {
+    border-top: 0;
+  }
+  .gear-list {
+    margin-top: 18px;
+  }
+}
+@container (max-width:540px) {
+  .character-record {
+    --heading: bold 1.25rem/1.2 var(--font-heading);
+  }
+  .character-record > header {
+    gap: 7px;
+    display: flex;
+  }
+  .character-record > header img {
+    width: 45px;
+    height: 54px;
+  }
+  .character-record .record-commands .record-mode {
+    padding-inline: 10px;
+  }
+  .character-record .sheet-identity,
+  .character-record .identity-details .record-value {
+    font-size: 0.86rem;
+  }
+  .character-record .sheet-pages {
+    justify-content: space-evenly;
+    gap: 0 12px;
+    margin: 10px 0 16px;
+  }
+  .character-record .sheet-pages button {
+    padding: 6px 1px;
+    font-size: clamp(0.76rem, 4cqi, 0.93rem);
+  }
+  .quick-stats > div,
+  .character-record .gear-summary > div {
+    font-size: 0.77rem;
+    padding: 0 3px;
+  }
+  .character-record .quick-stats .record-value,
+  .character-record .quick-movement,
+  .character-record .gear-summary strong {
+    font-size: 1.1rem;
+  }
+  .character-record .gear-summary strong {
+    min-height: 34px;
+  }
+  .character-record .sheet-overview .record-abilities {
+    gap: 3px 6%;
+  }
+  .character-record .sheet-overview .record-abilities > div {
+    font-size: 0.77rem;
+  }
+  .sheet-overview .record-abilities .record-value {
+    font-size: 1.06rem;
+  }
+  .sheet-shortcuts button,
+  .character-record .gear-list button.gear-line {
+    gap: 9px;
+    min-height: 52px;
+    font-size: 0.95rem;
+  }
+  .gear-line > span:nth-child(3) {
+    max-width: 5em;
+  }
+}
+
+@container (max-width:540px) {
+  .sheet-pages .vehicle-label {
+    display: none;
+  }
+  .character-record .sheet-pages {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .character-record .sheet-pages button {
+    font-size: clamp(11px, 3.65cqi, 15px);
+  }
+}
+
+.character-record > header input[hidden] {
+  display: none;
+}
+.character-record > header button.sheet-portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 84px;
+  min-height: 0;
+  aspect-ratio: 4/5;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #bf9f7c;
+  background: #f3eadb;
+  color: #703821;
+  border-radius: 6px;
+  cursor: pointer;
+  font: 600 12px/1.2 var(--font-body);
+}
+.character-record > header button.sheet-portrait:hover {
+  border-color: #7e1931;
+  color: #7e1931;
+  background: #f9efde;
+}
+.sheet-portrait span {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.character-record > header button.sheet-portrait img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  border: 0;
+  border-radius: 0;
+}
+.sheet-portrait img + span {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  color: #fff;
+  background: #362012db;
+  padding: 4px;
+  border-radius: 5px 0 0;
+}
+@container (max-width:540px) {
+  .character-record > header button.sheet-portrait {
+    width: 59px;
+    font-size: 11px;
+  }
+  .character-record > header .sheet-portrait + div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}

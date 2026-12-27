@@ -1,0 +1,213 @@
+.dm-home.chronicle {
+  width: 100%;
+  max-width: 950px;
+  margin-inline: auto;
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.chronicle :is(h1, h2, h3) {
+  font-family: Georgia, serif;
+  margin: 0.5em 0;
+}
+.chronicle .chronicle-header,
+.chronicle .chronicle-actions,
+.chronicle .chronicle-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 0.7rem 0;
+}
+.chronicle .chronicle-header {
+  justify-content: space-between;
+}
+.chronicle .chronicle-line > * {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+.chronicle :is(button, input, select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font: inherit;
+  color: var(--ink);
+  border-radius: 4px;
+  background: #fffaf1;
+  border: 1px solid #877664;
+  box-sizing: border-box;
+  padding: 8px 12px;
+}
+.chronicle button {
+  cursor: pointer;
+  font-weight: 600;
+}
+.chronicle button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.chronicle button.chronicle-primary {
+  background: #6e1823;
+  color: #fffaf1;
+  border-color: #58131c;
+}
+.chronicle .chronicle-hint,
+.chronicle .chronicle-empty,
+.chronicle small {
+  color: #5f4a3b;
+}
+.bot-access button[role="switch"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.bot-access button[role="switch"] span {
+  width: 42px;
+  height: 24px;
+  border-radius: 12px;
+  background: #766453;
+}
+.bot-access button[role="switch"] span::before {
+  display: block;
+  content: "";
+  width: 18px;
+  height: 18px;
+  margin: 3px;
+  border-radius: 50%;
+  background: white;
+}
+.bot-access button[aria-checked="true"] span {
+  background: #305125;
+}
+.bot-access button[aria-checked="true"] span::before {
+  transform: translateX(18px);
+}
+.bot-health .bot-progress {
+  background: #f6ede1;
+  border-left: 3px solid #917455;
+  padding: 12px 16px;
+}
+.bot-health dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 46%), 1fr));
+  gap: 10px 14px;
+}
+.bot-health dl div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  border-top: 1px solid #cdbbad;
+  padding-top: 6px;
+}
+.bot-health dt {
+  color: #5f4a3b;
+  font-size: 0.94em;
+}
+.bot-health dd {
+  margin: 0;
+  font:
+    bold 1.5em Georgia,
+    serif;
+}
+.bot-health button {
+  margin-bottom: 14px;
+}
+.bot-health ol {
+  padding: 0;
+}
+.bot-health li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 7px 0;
+  border-top: 1px solid #d6c8b9;
+}
+.bot-health li time {
+  color: #5f4a3b;
+  font-size: 0.94em;
+}
+.chronicle .chronicle-row {
+  border-top: 1px solid #a8937e;
+  padding: 0 0 6px;
+}
+.chronicle .chronicle-row summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 12px 0;
+  min-height: 44px;
+}
+.chronicle .chronicle-row summary::before {
+  content: "▸";
+  color: #69212a;
+}
+.chronicle .chronicle-row[open] summary::before {
+  content: "▾";
+}
+.chronicle .chronicle-row summary strong {
+  font:
+    700 20px/1.25 Georgia,
+    serif;
+}
+.chronicle .chronicle-row small {
+  display: block;
+  margin-top: 4px;
+}
+.chronicle .chronicle-copy,
+.chronicle .chronicle-preview,
+.chronicle .chronicle-picker {
+  padding: 12px 16px;
+  background: #f6ede1;
+  border-left: 3px solid #917455;
+}
+.chronicle :is(.chronicle-copy, .chronicle-preview) p {
+  white-space: pre-wrap;
+  margin: 0.35em 0 1em;
+}
+.chronicle fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.chronicle label {
+  display: block;
+  margin: 0.7rem 0;
+  font-weight: 600;
+}
+.chronicle label :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+  font-weight: 400;
+}
+.chronicle .chronicle-hit {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 5px 0;
+}
+.chronicle [role="alert"] {
+  color: #85182b;
+}
+.chronicle [role="status"] {
+  color: #305125;
+}
+@media (max-width: 540px) {
+  .chronicle .chronicle-actions > * {
+    flex: 1 1 auto;
+  }
+  .chronicle .chronicle-line {
+    gap: 4px;
+  }
+  .chronicle .chronicle-line label {
+    margin: 0.25rem 0;
+  }
+  .chronicle .chronicle-row summary strong {
+    font-size: 18px;
+  }
+}

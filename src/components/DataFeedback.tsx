@@ -1,9 +1,7 @@
+import { databaseWallet } from "../app/runtime";
 import { useEffect, useState } from "react";
-import {
-  downloadWorkingCopy,
-  hasStorageFailure,
-  retryStorage,
-} from "../app/storage";
+import { hasStorageFailure, retryStorage } from "../app/storage";
+import { downloadWorkingCopy } from "../app/workingCopy";
 import { errorMessage, type SyncProgress } from "../app/errors";
 import type { ResourceState } from "../app/useBackgroundSync";
 
@@ -120,7 +118,7 @@ export function WorkflowStatus({
   phase,
   error,
   pending,
-  dm,
+  held = false,
   progress,
   refresh,
 }: {
@@ -132,7 +130,7 @@ export function WorkflowStatus({
   phase: string;
   error: string;
   pending: boolean;
-  dm: boolean;
+  held?: boolean;
   progress: SyncProgress | null;
   refresh: () => Promise<void>;
 }) {
@@ -160,9 +158,9 @@ export function WorkflowStatus({
                 : visiblyBusy
                   ? phase || "Synchronizing…"
                   : pending
-                    ? dm
-                      ? "Saved locally · DM changes await Push to Sheet"
-                      : "Saved locally · Waiting to sync"
+                    ? held
+                      ? "Earlier DM edits need review"
+                      : "On this device · Waiting to save automatically"
                     : confirmed
                       ? "Campaign changes confirmed"
                       : "Showing saved working copy"}
@@ -175,7 +173,7 @@ export function WorkflowStatus({
               : {})}
           />
         )}
-        {progress && visiblyBusy && <span>{progress.label}</span>}
+        {progress && visiblyBusy && !compact && <span>{progress.label}</span>}
         {error && <p>{error}</p>}
         {!online && (
           <p>
@@ -184,8 +182,9 @@ export function WorkflowStatus({
           </p>
         )}
         <small>
-          The wallet ledger stays on this device; campaign backup and restore
-          remain explicit.
+          {databaseWallet
+            ? "Confirmed wallet entries are stored in the campaign database."
+            : "This wallet ledger stays on this device."}
         </small>
       </div>
       {(pending || error) && (

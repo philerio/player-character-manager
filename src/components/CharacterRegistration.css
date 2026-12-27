@@ -1,0 +1,172 @@
+.modal.registration-modal {
+  width: min(536px, 100%);
+  padding: 28px 34px;
+  overscroll-behavior: contain;
+}
+.registration-modal h2 {
+  font-size: 30px;
+  margin: 0 32px 16px 0;
+}
+.registration-modal form,
+.registration-modal fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.registration-modal label {
+  min-width: 0;
+  gap: 5px;
+  color: #574335;
+  font:
+    600 13px/1.25 Arial,
+    sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.registration-modal input,
+.registration-modal select {
+  padding: 8px 10px;
+  min-width: 0;
+  min-height: 42px;
+}
+.registration-modal .character-fields {
+  grid-template-columns: minmax(0, 1fr) 112px;
+}
+.registration-modal .sheet-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.registration-modal .sheet-actions {
+  gap: 8px;
+}
+.registration-modal .sheet-actions button {
+  font-size: 15px;
+  padding: 8px 10px;
+}
+.registration-scores {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 12px;
+}
+.registration-scores strong,
+.registration-success strong {
+  font-size: 19px;
+}
+.registration-scores p,
+.registration-modal small,
+.registration-success p {
+  margin: 4px 0 0;
+  font:
+    14px/1.4 Arial,
+    sans-serif;
+  color: #604b3d;
+}
+.registration-modal small {
+  font-size: 13px;
+  margin: 0;
+  text-align: center;
+}
+.registration-modal .form-error {
+  margin: 0;
+}
+.registration-matches,
+.registration-success {
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  background: var(--paper);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.registration-matches {
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+}
+.registration-matches div,
+.registration-matches label,
+.registration-success {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.registration-matches div {
+  flex-wrap: wrap;
+}
+.registration-matches button {
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 4px 0;
+  color: var(--oxblood);
+}
+.registration-matches input {
+  flex: none;
+  width: 20px;
+  min-height: 20px;
+  accent-color: var(--oxblood);
+  margin: 0;
+}
+.registration-success {
+  margin-bottom: 16px;
+  gap: 12px;
+  padding: 16px;
+  border-left: 4px solid var(--green);
+}
+.registration-success div {
+  flex: 1;
+  min-width: 0;
+}
+.registration-success button {
+  cursor: pointer;
+  border: 1px solid var(--line-soft);
+  background: var(--paper-deep);
+  padding: 10px;
+  border-radius: 5px;
+  color: var(--oxblood);
+}
+.registration-success button:last-child {
+  display: grid;
+  padding: 8px;
+  background: none;
+  border: 0;
+}
+@media (max-width: 620px) {
+  .modal.registration-modal {
+    padding: 24px 18px;
+    max-height: calc(100dvh - 28px);
+  }
+  .registration-modal h2 {
+    font-size: 24px;
+  }
+  .registration-modal .sheet-grid {
+    gap: 9px;
+  }
+  .registration-modal label {
+    font-size: 12px;
+  }
+  .registration-modal .character-fields {
+    grid-template-columns: minmax(0, 1fr) 98px;
+    gap: 8px;
+  }
+  .registration-success {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .registration-success button:last-child {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+  }
+  .registration-success button:first-of-type {
+    grid-column: 1/-1;
+  }
+}
+@media (max-width: 349px) {
+  .registration-modal .sheet-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

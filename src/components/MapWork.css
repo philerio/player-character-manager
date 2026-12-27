@@ -1,0 +1,51 @@
+.map-work {
+  pointer-events: none;
+}
+.work-details {
+  background: #f5ebda;
+  border-left: 3px solid #966121;
+  padding: 6px 10px;
+  margin: 8px 0;
+}
+.work-details > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 4px 0;
+}
+.work-details p {
+  margin: 3px 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .work-selected .work-swing {
+    transform-origin: -8px 8px;
+    animation: work-strike 2.3s ease-in-out infinite;
+  }
+  .work-selected .work-grain {
+    transform-origin: 0 10px;
+    animation: work-sway 2.8s ease-in-out infinite;
+  }
+}
+@keyframes work-strike {
+  0%,
+  36%,
+  100% {
+    transform: rotate(0deg);
+  }
+  14% {
+    transform: rotate(-26deg);
+  }
+  23% {
+    transform: rotate(17deg);
+  }
+}
+@keyframes work-sway {
+  0%,
+  100% {
+    transform: rotate(-7deg);
+  }
+  50% {
+    transform: rotate(9deg);
+  }
+}

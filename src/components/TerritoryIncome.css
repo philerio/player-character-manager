@@ -1,0 +1,212 @@
+.mine-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 5px;
+  font:
+    bold 0.9rem/1.2 system-ui,
+    sans-serif;
+  vertical-align: middle;
+}
+.mine-status.stopped {
+  color: #82251a;
+  background: #f9dfcb;
+}
+.mine-status.working {
+  color: #174e32;
+  background: #e0efd6;
+}
+.mine-accounts h4,
+.mine-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.mine-actions {
+  margin: 0.55rem 0;
+  font-size: 0.9rem;
+}
+.mine-reason {
+  border-left: 3px solid #9c4927;
+  padding-left: 0.6rem;
+}
+.mine-preview {
+  flex-basis: 100%;
+}
+.rent-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.rent-card .territory-income-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+}
+.rent-card .territory-income-grid div {
+  display: grid;
+  align-content: space-between;
+  gap: 5px;
+}
+.rent-card .territory-income-grid strong {
+  font-size: 1.18rem;
+  color: #214e37;
+}
+.rent-card .rent-mix {
+  margin: 12px 0;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+.rent-card .rent-mix span {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.9rem;
+}
+.rent-card .rent-share {
+  margin: 12px 0;
+  background: #f6f0df;
+  border-left: 3px solid #365d3e;
+  padding: 12px;
+}
+.rent-card .rent-setting,
+.rent-card .rent-setting label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-weight: 700;
+}
+.rent-card .rent-setting select {
+  padding: 7px 9px;
+  margin: 0;
+  width: auto;
+  max-width: 100%;
+  min-height: 42px;
+}
+.rent-card .rent-setting button {
+  min-height: 42px;
+  padding: 8px 15px;
+  width: auto;
+}
+.rent-card details {
+  border-top: 1px solid #d4c3a8;
+  padding: 8px 0;
+}
+.rent-card summary {
+  cursor: pointer;
+  color: #214e37;
+  font-weight: bold;
+  padding: 6px 0;
+}
+.rent-card details p,
+.rent-card .rent-share p {
+  font-size: 0.9rem;
+  margin: 7px 0 0;
+  line-height: 1.45;
+}
+.rent-card table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.rent-card td,
+.rent-card th {
+  text-align: right;
+  padding: 8px 3px;
+  border-bottom: 1px solid #d4c3a8;
+}
+.rent-card tr th:first-child {
+  text-align: left;
+}
+.rent-card th small {
+  display: block;
+  font-weight: 400;
+}
+.upkeep h4 {
+  font-size: 1.05rem;
+  margin: 1rem 0 0.4rem;
+}
+.upkeep .unpaid,
+.upkeep .territory-income-grid strong.unpaid {
+  color: #8c1821;
+  font-weight: 700;
+}
+.upkeep-row,
+.upkeep form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid #d4c3a8;
+}
+.upkeep-row {
+  align-items: center;
+  justify-content: space-between;
+}
+.upkeep-row span {
+  display: block;
+}
+.upkeep form label,
+.seat-value label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-weight: bold;
+}
+.upkeep form label:first-child {
+  flex: 1 1 225px;
+}
+.upkeep form label:nth-child(2) {
+  flex: 1 1 90px;
+  max-width: 130px;
+}
+.upkeep .mine-reserve label:nth-child(2) {
+  flex: 1 1 175px;
+  max-width: none;
+}
+.mine-reserve .mine-preview {
+  border-left: 3px solid #52744a;
+  padding-left: 0.65rem;
+  line-height: 1.45;
+}
+.upkeep form :is(input, select),
+.seat-value input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: 9px;
+  margin: 0;
+  min-height: 44px;
+}
+.upkeep button,
+.seat-value button {
+  min-height: 44px;
+  padding: 8px 12px;
+  width: auto;
+}
+.upkeep p,
+.seat-value p {
+  line-height: 1.45;
+  margin: 8px 0 12px;
+}
+.seat-value {
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.seat-value summary {
+  color: #821923;
+  cursor: pointer;
+  padding: 9px 0;
+  font-weight: bold;
+}
+.seat-value form {
+  background: #f1eadc;
+  padding: 12px;
+  border-left: 3px solid #875128;
+}
+.seat-value button {
+  width: 100%;
+  margin-bottom: 6px;
+}

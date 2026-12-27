@@ -1,0 +1,301 @@
+.settlement-view.visiting {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(1100px, 94vw);
+  max-width: none;
+  max-height: none;
+  height: min(94dvh, 980px);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 6px 25px #27100535;
+}
+.settlement-view.visiting::backdrop {
+  background: #251a14;
+}
+.visiting .settlement-title {
+  gap: 8px;
+  padding: 5px 12px;
+  color: var(--ink);
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+  z-index: 3;
+}
+.visiting .settlement-title small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.settlement-title h2[tabindex="-1"]:focus {
+  outline: none;
+}
+.visiting .settlement-title h2 {
+  font-size: 17px;
+}
+.visiting .settlement-title button {
+  background: transparent;
+  border: 0;
+  color: var(--oxblood);
+  padding: 4px;
+}
+.place-panorama {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: clamp(184px, 30dvh, 330px);
+  padding: 26px 34px;
+}
+.place-panorama .settlement-banner,
+.place-panorama::after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.place-panorama::after {
+  content: "";
+  background: linear-gradient(transparent 20%, #1f0e03e6);
+  z-index: -1;
+}
+.place-panorama h2 {
+  color: white;
+  font:
+    bold clamp(30px, 4vw, 48px)/1.1 Georgia,
+    serif;
+  text-shadow: 0 1px 4px #180902;
+  margin: 0;
+}
+.place-panorama span {
+  white-space: nowrap;
+  color: #193a1d;
+  background: #edf3d4;
+  padding: 3px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 4px;
+}
+.service-directory {
+  padding: 20px 34px;
+}
+.visiting .service-directory {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 44px;
+}
+.visiting .service-directory h3 {
+  grid-column: 1/-1;
+}
+.service-directory h3 {
+  font:
+    700 23px/1.2 Georgia,
+    serif;
+  margin: 0 0 8px;
+}
+.settlement-view .service-door {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  width: 100%;
+  gap: 14px;
+  text-align: left;
+  min-height: 54px;
+  font: 600 17px var(--font-heading);
+  background: transparent;
+  color: var(--ink);
+  border: 0;
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  padding: 10px 0;
+}
+.service-door small {
+  display: block;
+  font: 13px var(--font-body);
+  color: var(--muted);
+}
+.service-door svg {
+  color: #68442d;
+}
+.service-door svg:last-child {
+  color: var(--oxblood);
+}
+.settlement-view .service-door:hover {
+  background: #f4ebdc;
+  color: var(--oxblood);
+}
+.settlement-view .visitor-notes {
+  display: block;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.settlement-view .visitor-service button.return-services,
+.circle-travel .circle-content .return-services {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  width: 100%;
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+  background: #fffaf2;
+  border: 1px solid #bba185;
+  border-radius: 5px;
+  color: var(--oxblood);
+  font-weight: 600;
+  margin: 10px 0 6px;
+  padding: 8px 12px;
+}
+.settlement-view .visitor-service button.return-services:hover:enabled,
+.circle-travel .circle-content .return-services:hover:enabled {
+  background: var(--parchment);
+  color: var(--oxblood-dark);
+}
+.settlement-view .visitor-service button.return-services svg {
+  color: currentColor;
+}
+.settlement-view .visitor-service {
+  display: block;
+  padding: 0;
+}
+.visitor-service > svg {
+  display: none;
+}
+.settlement-view .visitor-service small {
+  padding: 6px 0;
+}
+.settlement-view .visit-actions {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  gap: 6px;
+  flex-flow: row wrap;
+}
+.settlement-view .visit-actions button,
+.settlement-view .equipment-shop .visit-actions button {
+  flex: auto;
+  padding: 4px 6px;
+  font-size: 14px;
+}
+.settlement-view .shop-heading h3 {
+  display: none;
+}
+.settlement-view .shop {
+  padding: 12px 16px;
+}
+.settlement-view .shop-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settlement-view .shop-goods {
+  max-height: clamp(140px, 29dvh, 360px);
+}
+.settlement-view .shop-order {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  padding: 12px 0 0;
+}
+@media (min-width: 761px) {
+  .visiting .visitor-notes {
+    padding: 12px 32px;
+  }
+  .visiting .shop-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 28px;
+  }
+  .visiting .shop-order {
+    border: 0;
+    padding: 0;
+  }
+  .visiting .shop-goods {
+    max-height: 38dvh;
+  }
+}
+@media (max-width: 760px) {
+  .settlement-view.visiting {
+    margin: 0;
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  .visiting .service-directory {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px 18px;
+  }
+  .place-panorama {
+    min-height: clamp(140px, 22dvh, 210px);
+    padding: 12px;
+  }
+  .place-panorama h2 {
+    font-size: 25px;
+  }
+  .settlement-view .service-door {
+    min-height: 48px;
+  }
+  .visiting .settlement-title {
+    padding: 2px 10px;
+  }
+  .visiting .shop-goods {
+    max-height: 24dvh;
+  }
+}
+@media (max-height: 640px) {
+  .place-panorama {
+    min-height: 92px;
+  }
+}
+.visiting .bank-menu .visit-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.visiting .bank-menu.equipment-shop .visit-actions button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 6px;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  color: var(--ink);
+  font: 600 1rem/1.35 var(--font-body);
+  text-align: left;
+  justify-content: flex-start;
+}
+.bank-menu .visit-actions button:not(.return-services) svg:last-child {
+  margin-left: auto;
+  color: var(--oxblood);
+}
+.visiting .bank-menu .visit-actions button:hover {
+  background: var(--parchment);
+}
+
+.service-directory button.leave-settlement {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 9px 22px;
+  margin: 18px auto 4px;
+  background: #fffaf1;
+  color: #74142b;
+  border: 1px solid #ad8061;
+  border-radius: 5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.service-directory button.leave-settlement:hover {
+  background: #efe3d2;
+}

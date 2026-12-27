@@ -5,7 +5,9 @@
  * This compatibility module is synchronous and request-scoped. Typed D1 boundaries
  * validate inputs and commit its changes atomically in game.ts.
  */
+import { visibleScout } from "./projections";
 import { createRuleContext } from "./ruleContext";
+import { eventOccurrence } from "../shared/eventTiming";
 export const gameActions = new Set([
   "retainer.create",
   "retainer.update",
@@ -33,7 +35,7 @@ export const gameActions = new Set([
   "recurring.update",
   "recurring.cancel",
 ]);
-export function runGameRules(context, action, request) {
+export function runGameRules(context, action, request, recruitmentSite = "") {
   const {
     rowsAsObjects_,
     filterByCharacter_,
@@ -46,7 +48,6 @@ export function runGameRules(context, action, request) {
     requireRetainerAccess_,
     requireTerritoryAccess_,
     requireDm_,
-    getDiscordWebhookForPlayer_,
     sendScoutingMissionDiscord_,
     sendCustomMissionDiscord_,
     processRecurringExpensesUnlocked_,
@@ -54,8 +55,6 @@ export function runGameRules(context, action, request) {
     Session,
   } = createRuleContext(context);
   const ensureScoutingAdjudicationSchema_ = () => {};
-  const scoutingStartNoticeWasSent_ = () => false;
-  const markScoutingStartNoticeSent_ = () => {};
   const PCM_RECRUIT_WAGES = {
     "archer (longbow)": 4,
     "archer (shortbow)": 2,
@@ -272,6 +271,9 @@ export function runGameRules(context, action, request) {
       request.clericFightingForce = false;
     }
     const retainer = normalizeRetainer_(request);
+    // Keep the client's create ID in the roster for lost-response recovery.
+    if (request.clientMutationId)
+      retainer.clientMutationId = request.clientMutationId;
     let schedule = null;
     withLock_(function () {
       appendObject_("Retainers", retainer);
@@ -346,6 +348,13 @@ export function runGameRules(context, action, request) {
         .map(function (entry) {
           const armorOptions = {
             None: 10,
+            "Leather armor": 8,
+            "Padded armor": 8,
+            "Studded leather": 7,
+            "Ring mail": 7,
+            "Splint mail": 4,
+            "Banded mail": 4,
+            Unarmored: 10,
             "Leather or padded armor": 8,
             "Studded leather or ring mail": 7,
             "Scale mail": 6,
@@ -588,6 +597,10 @@ export function runGameRules(context, action, request) {
       request.clericFightingForce = isTruthy_(current.clericFightingForce);
     }
     const retainer = normalizeRetainer_(request, retainerId, current.createdAt);
+    if (current.landService && retainer.type === "force") {
+      retainer.landService = current.landService;
+      if (current.landService === "exempt") retainer.wageGp = 0;
+    }
     let schedule = null;
     withLock_(function () {
       updateObjectById_("Retainers", "retainerId", retainerId, retainer);
@@ -797,7 +810,6 @@ export function runGameRules(context, action, request) {
         );
       });
       if (!hex) throw new Error("That discovered sub-hex could not be found.");
-      ensureHexFieldAllocation_(hex);
       completeSettlementFieldExpansionIfDue_(hex, new Date());
       const existingTotal = activeFieldTotal_(hex);
       const fieldCapacity = Math.max(
@@ -827,84 +839,6 @@ export function runGameRules(context, action, request) {
       Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "M"),
     );
     return month <= 4 || month >= 11;
-  }
-
-  function ensureHexFieldAllocation_(hex, timestamp) {
-    if (!hex) return hex;
-    const population = Math.max(0, Math.floor(number_(hex.hexPopulationValue)));
-    const currentCapacity = richFieldPopulationCapacity_(
-      hex.cerealFields,
-      hex.pastureFields,
-    );
-    const expectedAllocation = richFieldAllocationForPopulation_(population);
-    const expectedTotal =
-      expectedAllocation.cerealFields + expectedAllocation.pastureFields;
-    const currentTotal =
-      Math.max(0, Math.floor(number_(hex.cerealFields))) +
-      Math.max(0, Math.floor(number_(hex.cottonFields))) +
-      Math.max(0, Math.floor(number_(hex.pastureFields)));
-    const recordedCapacity = Math.max(
-      0,
-      Math.floor(number_(hex.fieldCapacity)),
-    );
-    // Preserve deliberate player allocations after a settlement unlocks more
-    // fields. Legacy inflated rows have no explicit field capacity and continue
-    // through the migration repair below.
-    if (
-      recordedCapacity &&
-      currentTotal <= recordedCapacity &&
-      currentCapacity >= population
-    )
-      return hex;
-    // Older rows can carry fieldsInitializedAt even though their allocation was
-    // created before the population value arrived (usually leaving zero fields),
-    // can contain an allocation that does not feed the population, or can still
-    // contain the old 15-times-inflated allocation.
-    if (
-      hex.fieldsInitializedAt &&
-      currentTotal === expectedTotal &&
-      currentCapacity >= population
-    ) {
-      if (!Math.max(0, Math.floor(number_(hex.fieldCapacity))))
-        hex.fieldCapacity = currentTotal;
-      return hex;
-    }
-    hex.cerealFields = expectedAllocation.cerealFields;
-    hex.cottonFields = expectedAllocation.cottonFields;
-    hex.pastureFields = expectedAllocation.pastureFields;
-    hex.fieldsInitializedAt = timestamp || new Date().toISOString();
-    if (!Math.max(0, Math.floor(number_(hex.fieldCapacity)))) {
-      hex.fieldCapacity = expectedTotal;
-    }
-    return hex;
-  }
-
-  function richFieldPopulationCapacity_(cerealFields, pastureFields) {
-    // One rich cereal field supports 61 people; one rich pasture supports 32.
-    return (
-      Math.max(0, Math.floor(number_(cerealFields))) * 61 +
-      Math.max(0, Math.floor(number_(pastureFields))) * 32
-    );
-  }
-
-  function richFieldAllocationForPopulation_(population) {
-    const people = Math.max(0, Math.floor(number_(population)));
-    if (!people) return { cerealFields: 0, cottonFields: 0, pastureFields: 0 };
-    // In the resource calculator, one rich cereal field supports 61 people and
-    // one rich pasture supports 32 people. New settlements use a 65/35 mix.
-    const supportPerMixedField = 0.65 * 61 + 0.35 * 32;
-    let totalFields = Math.ceil(people / supportPerMixedField);
-    let cerealFields = Math.round(totalFields * 0.65);
-    // Whole-field rounding must never leave the recorded population unsupported.
-    while (cerealFields * 61 + (totalFields - cerealFields) * 32 < people) {
-      totalFields += 1;
-      cerealFields = Math.round(totalFields * 0.65);
-    }
-    return {
-      cerealFields: cerealFields,
-      cottonFields: 0,
-      pastureFields: totalFields - cerealFields,
-    };
   }
 
   function completeSettlementFieldExpansionIfDue_(hex, now) {
@@ -947,7 +881,6 @@ export function runGameRules(context, action, request) {
         throw new Error(
           "Only a sub-hex containing a settlement can receive this field expansion.",
         );
-      ensureHexFieldAllocation_(hex);
       completeSettlementFieldExpansionIfDue_(hex, new Date());
       const activeFields = activeFieldTotal_(hex);
       const capacity = Math.max(
@@ -971,8 +904,7 @@ export function runGameRules(context, action, request) {
           "The character wallet cannot cover the 200 gp development cost.",
         );
       const started = new Date();
-      const completes = new Date(started.getTime());
-      completes.setMonth(completes.getMonth() + 4);
+      const completes = developmentDeadline(started, 4);
       hex.fieldCapacity = capacity;
       hex.fieldExpansionStartedAt = started.toISOString();
       hex.fieldExpansionCompletesAt = completes.toISOString();
@@ -1072,6 +1004,21 @@ export function runGameRules(context, action, request) {
     };
   }
 
+  // New development keeps its local hour and clamps month ends just like a
+  // monthly event. Existing development always reads its committed instant.
+  function developmentDeadline(started, months) {
+    const end = eventOccurrence(
+      {
+        firstMs: started.getTime(),
+        zone: Session.getScriptTimeZone(),
+        repeat: { unit: "month", every: months },
+      },
+      1,
+    );
+    if (end === null) throw new Error("Invalid project date.");
+    return new Date(end);
+  }
+
   function startFarmlandDevelopment_(request) {
     const characterId = cleanText_(request.characterId, 120);
     const territoryId = cleanText_(request.territoryId, 120);
@@ -1113,8 +1060,14 @@ export function runGameRules(context, action, request) {
         throw new Error(
           "The fields must be developed for a known named settlement.",
         );
+      const pool = (context.sheets["Land Population"] || []).find(
+        (t) => t.territoryId === territoryId,
+      );
+      const residents =
+        pool?.counts[normalizedScoutingHexKey_(plainsHex.hexNumber)] ??
+        plainsHex.hexPopulationValue;
       if (
-        Math.max(0, Math.floor(number_(plainsHex.hexPopulationValue))) > 0 ||
+        number_(residents) > 0 ||
         activeFieldTotal_(plainsHex) > 0 ||
         plainsHex.farmlandStartedAt ||
         plainsHex.farmlandCompletedAt
@@ -1123,22 +1076,7 @@ export function runGameRules(context, action, request) {
           "That plains sub-hex is already developed or under development.",
         );
       }
-      const totalPopulation = allHexes.reduce(function (sum, hex) {
-        const key =
-          territoryId + "::" + normalizedScoutingHexKey_(hex.hexNumber);
-        return (
-          sum +
-          (revealed[key]
-            ? Math.max(0, Math.floor(number_(hex.hexPopulationValue)))
-            : 0)
-        );
-      }, 0);
-      const reservedWorkers = allHexes.reduce(function (sum, hex) {
-        return (
-          sum + (hex.farmlandStartedAt && !hex.farmlandCompletedAt ? 50 : 0)
-        );
-      }, 0);
-      if (Math.floor(totalPopulation * 0.5) - reservedWorkers < 50)
+      if (!pool || pool.available < 50)
         throw new Error(
           "At least 50 unallocated workers are required for eight months.",
         );
@@ -1151,8 +1089,7 @@ export function runGameRules(context, action, request) {
           "The character wallet cannot cover the 500 gp land-development cost.",
         );
       const started = new Date();
-      const completes = new Date(started.getTime());
-      completes.setMonth(completes.getMonth() + 8);
+      const completes = developmentDeadline(started, 8);
       plainsHex.farmlandSettlementHexId = settlementHexId;
       plainsHex.farmlandStartedAt = started.toISOString();
       plainsHex.farmlandCompletesAt = completes.toISOString();
@@ -1195,18 +1132,11 @@ export function runGameRules(context, action, request) {
 
   function revealedTerritoryHexKeysForCharacter_(characterId) {
     const revealed = {};
-    filterByCharacter_("Territories", characterId).forEach(
-      function (territory) {
-        // Every territory begins with sub-hex 4.4 already known.
-        revealed[
-          String(territory.territoryId) +
-            "::" +
-            normalizedScoutingHexKey_("4.4")
-        ] = true;
-      },
-    );
     filterByCharacter_("Territory Hexes", characterId).forEach(function (hex) {
-      if (isTruthy_(hex.dmRevealed)) {
+      if (
+        (!hex.captured && normalizedScoutingHexKey_(hex.hexNumber) === "4.4") ||
+        isTruthy_(hex.dmRevealed)
+      ) {
         revealed[
           String(hex.territoryId) +
             "::" +
@@ -1242,17 +1172,27 @@ export function runGameRules(context, action, request) {
     );
   }
 
+  // Only the verified settlement adapter supplies a site. Keep its daily
+  // pool independent of holding rolls, including on the very same map.
+  const requireRecruitAccess_ = recruitmentSite
+    ? requireCharacterAccess_
+    : requireTerritoryAccess_;
+  function recruitmentHere_(r, territoryId) {
+    return recruitmentSite
+      ? r.recruitmentSite === recruitmentSite && r.rollDate === pcmToday_()
+      : !r.recruitmentSite && String(r.territoryId) === territoryId;
+  }
   function rollTerritoryRecruitment_(request) {
     const characterId = cleanText_(request.characterId, 120),
       territoryId = cleanText_(request.territoryId, 120);
-    requireTerritoryAccess_(request.authPlayer, characterId);
+    requireRecruitAccess_(request.authPlayer, characterId);
     const territory = rowsAsObjects_("Territories").find(function (r) {
       return (
         String(r.territoryId) === territoryId &&
         String(r.characterId) === characterId
       );
     });
-    if (!territory) throw new Error("Territory not found.");
+    if (!recruitmentSite && !territory) throw new Error("Territory not found.");
     const today = pcmToday_();
     let offer,
       consumed = false;
@@ -1261,7 +1201,7 @@ export function runGameRules(context, action, request) {
       // session. A denied or recruited offer must continue to consume the roll.
       offer = rowsAsObjects_("Territory Recruitment").find(function (r) {
         return (
-          String(r.territoryId) === territoryId &&
+          recruitmentHere_(r, territoryId) &&
           String(r.characterId) === characterId &&
           pcmRecruitmentDateKey_(r.rollDate) === today &&
           String(r.status) !== "reset"
@@ -1307,7 +1247,7 @@ export function runGameRules(context, action, request) {
         q = Math.floor(Math.random() * (range[1] - range[0] + 1)) + range[0];
       offer = {
         offerId: Utilities.getUuid(),
-        territoryId: territoryId,
+        ...(recruitmentSite ? { recruitmentSite } : { territoryId }),
         characterId: characterId,
         playerId: request.authPlayer.playerId,
         rollDate: today,
@@ -1357,13 +1297,13 @@ export function runGameRules(context, action, request) {
     const characterId = cleanText_(request.characterId, 120),
       territoryId = cleanText_(request.territoryId, 120),
       offerId = cleanText_(request.offerId, 120);
-    requireTerritoryAccess_(request.authPlayer, characterId);
+    requireRecruitAccess_(request.authPlayer, characterId);
     let result = {};
     withLock_(function () {
       const offer = rowsAsObjects_("Territory Recruitment").find(function (r) {
         return (
           String(r.offerId) === offerId &&
-          String(r.territoryId) === territoryId &&
+          recruitmentHere_(r, territoryId) &&
           String(r.characterId) === characterId
         );
       });
@@ -1480,13 +1420,14 @@ export function runGameRules(context, action, request) {
           return s + number_(x.men);
         }, 0);
         force.rosterJson = JSON.stringify(roster);
-        force.wageGp = isTruthy_(force.clericFightingForce)
-          ? 0
-          : (number_(force.wageGp) *
-              (coinCp[String(force.costCoin || "gp")] || 200)) /
-              200 +
-            (newGroupWage ? newGroupWage.monthlyTotal : 0) -
-            (oldGroupWage ? oldGroupWage.monthlyTotal : 0);
+        force.wageGp =
+          isTruthy_(force.clericFightingForce) || force.landService === "exempt"
+            ? 0
+            : (number_(force.wageGp) *
+                (coinCp[String(force.costCoin || "gp")] || 200)) /
+                200 +
+              (newGroupWage ? newGroupWage.monthlyTotal : 0) -
+              (oldGroupWage ? oldGroupWage.monthlyTotal : 0);
         force.wageFrequency = "monthly";
         force.costCoin = "gp";
         force.updatedAt = new Date().toISOString();
@@ -1739,13 +1680,13 @@ export function runGameRules(context, action, request) {
     const characterId = cleanText_(request.characterId, 120),
       territoryId = cleanText_(request.territoryId, 120),
       offerId = cleanText_(request.offerId, 120);
-    requireTerritoryAccess_(request.authPlayer, characterId);
+    requireRecruitAccess_(request.authPlayer, characterId);
     let offer;
     withLock_(function () {
       offer = rowsAsObjects_("Territory Recruitment").find(function (r) {
         return (
           String(r.offerId) === offerId &&
-          String(r.territoryId) === territoryId &&
+          recruitmentHere_(r, territoryId) &&
           String(r.characterId) === characterId &&
           String(r.playerId) === String(request.authPlayer.playerId)
         );
@@ -1814,106 +1755,6 @@ export function runGameRules(context, action, request) {
     if (!hexNumber) throw new Error("Confirm the numbered hex to scout.");
     const clientMissionId = cleanText_(request.clientMissionId || "", 160);
 
-    // A locally-created mission can be retried safely after a lost response.
-    // The client id is never used as the campaign mission id; it is only an
-    // idempotency key tying the local placeholder to the server record.
-    if (clientMissionId) {
-      const existingClientMission = filterByCharacter_(
-        "Scouting Missions",
-        characterId,
-      ).find(function (row) {
-        return String(row.clientMissionId || "") === clientMissionId;
-      });
-      if (existingClientMission) {
-        if (
-          String(existingClientMission.status || "active") === "active" &&
-          new Date(existingClientMission.completesAt || 0).getTime() <=
-            Date.now()
-        ) {
-          withLock_(function () {
-            const fresh = rowsAsObjects_("Scouting Missions").find(
-              function (row) {
-                return (
-                  String(row.missionId) ===
-                  String(existingClientMission.missionId)
-                );
-              },
-            );
-            if (
-              fresh &&
-              String(fresh.status || "active") === "active" &&
-              new Date(fresh.completesAt || 0).getTime() <= Date.now()
-            ) {
-              resolveCompletedScoutingMission_(fresh);
-              updateObjectById_(
-                "Scouting Missions",
-                "missionId",
-                String(fresh.missionId),
-                fresh,
-              );
-              existingClientMission.status = fresh.status;
-              existingClientMission.completedAt = fresh.completedAt;
-              existingClientMission.resolvedAt = fresh.resolvedAt;
-              existingClientMission.encounterRoll = fresh.encounterRoll;
-              existingClientMission.encounterOccurred = fresh.encounterOccurred;
-              existingClientMission.reactionDisposition =
-                fresh.reactionDisposition;
-              existingClientMission.reactionModifier = fresh.reactionModifier;
-              existingClientMission.reactionRoll = fresh.reactionRoll;
-              existingClientMission.adjustedReactionRoll =
-                fresh.adjustedReactionRoll;
-              existingClientMission.reactionResult = fresh.reactionResult;
-              existingClientMission.attackerCount = fresh.attackerCount;
-              existingClientMission.attackThac0 = fresh.attackThac0;
-              existingClientMission.attackRoll = fresh.attackRoll;
-              existingClientMission.attackNeeded = fresh.attackNeeded;
-              existingClientMission.attackHit = fresh.attackHit;
-              existingClientMission.attackTargetArmorClass =
-                fresh.attackTargetArmorClass;
-              existingClientMission.attackTargetSoldierType =
-                fresh.attackTargetSoldierType;
-              existingClientMission.scoutMoraleRoll = fresh.scoutMoraleRoll;
-              existingClientMission.scoutMoraleBonus = fresh.scoutMoraleBonus;
-              existingClientMission.scoutMoralePassed = fresh.scoutMoralePassed;
-              existingClientMission.attackerMoraleRoll =
-                fresh.attackerMoraleRoll;
-              existingClientMission.attackerMoraleBonus =
-                fresh.attackerMoraleBonus;
-              existingClientMission.attackerMoralePassed =
-                fresh.attackerMoralePassed;
-              existingClientMission.missionOutcome = fresh.missionOutcome;
-              existingClientMission.casualtyRoll = fresh.casualtyRoll;
-              existingClientMission.scoutsKilled = fresh.scoutsKilled;
-              existingClientMission.serjeantsChecked = fresh.serjeantsChecked;
-              existingClientMission.serjeantsKilled = fresh.serjeantsKilled;
-              existingClientMission.survivors = fresh.survivors;
-              existingClientMission.encounterKnownToPlayer =
-                fresh.encounterKnownToPlayer;
-              existingClientMission.encounteredInhabitants =
-                fresh.encounteredInhabitants;
-              existingClientMission.populationAdded = fresh.populationAdded;
-              existingClientMission.allocationsJson = fresh.allocationsJson;
-              existingClientMission.strandedMen = fresh.strandedMen;
-              existingClientMission.promotionFeeGp = fresh.promotionFeeGp;
-            }
-          });
-        }
-        try {
-          existingClientMission.allocations = JSON.parse(
-            String(existingClientMission.allocationsJson || "[]"),
-          );
-        } catch (error) {
-          existingClientMission.allocations = [];
-        }
-        delete existingClientMission.allocationsJson;
-        const responseMission = serializeScoutingMission_(
-          existingClientMission,
-          String(request.authPlayer.role) === "dm",
-        );
-        return scoutingStartResponse_(characterId, responseMission);
-      }
-    }
-
     const requested = Array.isArray(request.allocations)
       ? request.allocations
       : [];
@@ -1961,22 +1802,8 @@ export function runGameRules(context, action, request) {
         );
       });
 
-      if (duplicate && String(duplicate.status) === "completed") {
-        // Recovery/idempotency path: a device can retain a local scouting-start
-        // after the DM has already completed/pushed the same hex. Return the
-        // authoritative completed mission instead of trapping the player in an
-        // "already scouted" retry loop.
-        try {
-          duplicate.allocations = JSON.parse(
-            String(duplicate.allocationsJson || "[]"),
-          );
-        } catch (error) {
-          duplicate.allocations = [];
-        }
-        delete duplicate.allocationsJson;
-        mission = duplicate;
-        return;
-      }
+      if (duplicate && String(duplicate.status) === "completed")
+        throw new Error("That hex has already been scouted.");
 
       if (duplicate) {
         throw new Error("That hex is already being scouted.");
@@ -2057,23 +1884,16 @@ export function runGameRules(context, action, request) {
           ),
         };
       });
-      const serverNow = new Date();
-      const suppliedStarted = request.startedAt
-        ? new Date(String(request.startedAt))
-        : null;
-      const started =
-        suppliedStarted &&
-        !isNaN(suppliedStarted.getTime()) &&
-        suppliedStarted.getTime() <= serverNow.getTime()
-          ? suppliedStarted
-          : serverNow;
-      const suppliedDuration = Math.floor(number_(request.durationDays));
+      // Old drafts may contain a browser timestamp and a roll. Neither is authoritative.
+      const schedule = context.scouting;
+      const started = new Date(schedule?.started ?? Date.now());
       const durationDays =
-        suppliedDuration >= 1 && suppliedDuration <= 3
-          ? suppliedDuration
-          : Math.floor(Math.random() * 3) + 1;
-      const completes = new Date(started.getTime() + durationDays * 86400000);
+        schedule?.searchDays ?? Math.floor(Math.random() * 3) + 1;
+      const completes = new Date(
+        schedule?.trip.due ?? started.getTime() + durationDays * 86400000,
+      );
       mission = {
+        ...(schedule && { trip: schedule.trip }),
         missionId: Utilities.getUuid(),
         clientMissionId: clientMissionId,
         characterId: characterId,
@@ -2092,58 +1912,11 @@ export function runGameRules(context, action, request) {
       };
       appendObject_("Scouting Missions", mission);
 
-      // If the app was closed past the locally stored completion timestamp, this
-      // targeted request both creates and adjudicates the mission immediately.
-      if (completes.getTime() <= Date.now()) {
-        resolveCompletedScoutingMission_(mission);
-        updateObjectById_(
-          "Scouting Missions",
-          "missionId",
-          String(mission.missionId),
-          mission,
-        );
-      }
-
-      try {
-        mission.allocations = JSON.parse(
-          String(mission.allocationsJson || "[]"),
-        );
-      } catch (error) {
-        mission.allocations = normalized;
-      }
+      mission.allocations = normalized;
       delete mission.allocationsJson;
+      // Only enqueues in memory. commitGame writes the outbox with the order.
+      sendScoutingMissionDiscord_(territory, mission);
     });
-    const missionResolved =
-      ["completed", "failed"].indexOf(String(mission.status || "active")) >= 0;
-    const recoveredCompletedDuplicate =
-      missionResolved &&
-      clientMissionId &&
-      String(mission.clientMissionId || "") !== clientMissionId;
-    const startNoticeAlreadySent =
-      clientMissionId &&
-      scoutingStartNoticeWasSent_(characterId, clientMissionId);
-
-    if (
-      !recoveredCompletedDuplicate &&
-      (missionResolved || !startNoticeAlreadySent)
-    ) {
-      try {
-        sendScoutingMissionDiscord_(territory, mission, request.authPlayer);
-        if (!missionResolved && clientMissionId) {
-          markScoutingStartNoticeSent_(characterId, clientMissionId);
-        }
-      } catch (error) {
-        // Discord is best-effort. The scouting mission is already valid Sheet
-        // data at this point; a Discord 429/outage must not roll it back or stop
-        // Sync Character.
-        console.warn(
-          "Scouting Discord notification failed for mission " +
-            String(mission.missionId || "") +
-            ": " +
-            (error && error.message ? error.message : String(error)),
-        );
-      }
-    }
     const responseMission = serializeScoutingMission_(
       mission,
       String(request.authPlayer.role) === "dm",
@@ -2191,33 +1964,8 @@ export function runGameRules(context, action, request) {
       mission.reactionResult = "No potential hostile encounter";
     }
 
-    const missionSucceeded = String(mission.status) !== "failed";
-    const populationAdded = missionSucceeded
-      ? Math.max(0, Math.floor(number_(hex && hex.hexPopulationValue)))
-      : 0;
-    mission.populationAdded = populationAdded;
-    if (populationAdded > 0) {
-      ensureHexFieldAllocation_(hex, resolvedAt);
-      updateObjectById_("Territory Hexes", "hexId", String(hex.hexId), hex);
-      const territory = rowsAsObjects_("Territories").find(function (row) {
-        return (
-          String(row.territoryId) === String(mission.territoryId) &&
-          String(row.characterId) === String(mission.characterId)
-        );
-      });
-      if (territory) {
-        territory.population =
-          Math.max(0, Math.floor(number_(territory.population))) +
-          populationAdded;
-        territory.updatedAt = resolvedAt;
-        updateObjectById_(
-          "Territories",
-          "territoryId",
-          String(territory.territoryId),
-          territory,
-        );
-      }
-    }
+    // Opening a report changes knowledge only. The census already counts these people.
+    mission.populationAdded = 0;
     mission.resolvedAt = resolvedAt;
   }
 
@@ -2497,7 +2245,10 @@ export function runGameRules(context, action, request) {
           return number_(entry.men) > 0;
         }),
       );
-      force.wageGp = pcmAutomaticRosterWage_(roster);
+      force.wageGp =
+        isTruthy_(force.clericFightingForce) || force.landService === "exempt"
+          ? 0
+          : pcmAutomaticRosterWage_(roster);
       force.updatedAt = new Date().toISOString();
       updateObjectById_(
         "Retainers",
@@ -2537,37 +2288,7 @@ export function runGameRules(context, action, request) {
         result.encounterOccurred = savedEncounterRoll === 1;
       }
     }
-    if (!isDm) {
-      delete result.startedAt;
-      delete result.startedBy;
-      delete result.durationDays;
-      delete result.completesAt;
-      delete result.completedAt;
-      delete result.encounterRoll;
-      delete result.encounterOccurred;
-      delete result.reactionDisposition;
-      delete result.reactionModifier;
-      delete result.reactionRoll;
-      delete result.adjustedReactionRoll;
-      delete result.reactionResult;
-      delete result.attackThac0;
-      delete result.attackRoll;
-      delete result.attackNeeded;
-      delete result.attackHit;
-      delete result.attackTargetArmorClass;
-      delete result.attackTargetSoldierType;
-      delete result.scoutMoraleRoll;
-      delete result.scoutMoraleBonus;
-      delete result.scoutMoralePassed;
-      delete result.attackerMoraleRoll;
-      delete result.attackerMoraleBonus;
-      delete result.attackerMoralePassed;
-      delete result.casualtyRoll;
-      delete result.serjeantsChecked;
-      delete result.serjeantsKilled;
-      delete result.resolvedAt;
-    }
-    return result;
+    return visibleScout(result, isDm);
   }
 
   function scoutingStartResponse_(characterId, responseMission) {
@@ -2910,26 +2631,34 @@ export function runGameRules(context, action, request) {
   function createCustomMission_(request) {
     const characterId = cleanText_(request.characterId, 120);
     const territoryId = cleanText_(request.territoryId, 120);
-    const orderCharacter = requireTerritoryAccess_(
-      request.authPlayer,
-      characterId,
-    );
-    if (
-      !getDiscordWebhookForPlayer_(orderCharacter.playerId) ||
-      !/^\d{17,20}$/.test(String(orderCharacter.discordThreadId || ""))
-    ) {
-      throw new Error("The DM has not configured Discord for this character.");
-    }
+    requireTerritoryAccess_(request.authPlayer, characterId);
+    // The isolated app stores the order and its notice without a real webhook.
     const objective = cleanText_(request.objective, 500);
     const missionLocation = cleanText_(request.missionLocation, 300);
     const startDate = cleanText_(request.startDate, 10);
-    const durationDays = Math.max(1, Math.floor(number_(request.durationDays)));
+    const durationDays = request.durationDays;
+    if (
+      !Number.isInteger(durationDays) ||
+      durationDays < 1 ||
+      durationDays > 365
+    )
+      throw new Error("Choose a duration between 1 and 365 days.");
     if (!objective) throw new Error("Enter the mission objective.");
     if (!missionLocation) throw new Error("Enter the mission location.");
     if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate))
       throw new Error("Choose a valid start date.");
     const starts = Utilities.calendarMidnight(startDate);
-    if (isNaN(starts.getTime())) throw new Error("Choose a valid start date.");
+    if (
+      startDate <
+      Utilities.formatDate(
+        new Date(),
+        Session.getScriptTimeZone(),
+        "yyyy-MM-dd",
+      )
+    )
+      throw new Error(
+        "Choose today or a later campaign date for these orders.",
+      );
     const completes = new Date(starts.getTime() + durationDays * 86400000);
     const requested = Array.isArray(request.allocations)
       ? request.allocations
@@ -3060,8 +2789,12 @@ export function runGameRules(context, action, request) {
         characterId: characterId,
         territoryId: territoryId,
         objective: objective,
+        ...(request.clientMutationId
+          ? { clientMutationId: request.clientMutationId }
+          : {}),
         missionLocation: missionLocation,
         startDate: startDate,
+        startsAt: starts.toISOString(),
         durationDays: durationDays,
         completesAt: completes.toISOString(),
         allocationsJson: JSON.stringify(normalized),
@@ -3083,23 +2816,7 @@ export function runGameRules(context, action, request) {
       mission.allocations = normalized;
       delete mission.allocationsJson;
     });
-    try {
-      sendCustomMissionDiscord_(mission);
-      /* Delivery is recorded by the durable outbox after Discord acknowledges it. */
-      withLock_(function () {
-        updateObjectById_(
-          "Custom Missions",
-          "missionId",
-          mission.missionId,
-          mission,
-        );
-      });
-    } catch (error) {
-      withLock_(function () {
-        deleteRowsByValue_("Custom Missions", "missionId", mission.missionId);
-      });
-      throw error;
-    }
+    sendCustomMissionDiscord_(mission);
     return { ok: true, mission: mission };
   }
 
@@ -3391,31 +3108,24 @@ export function runGameRules(context, action, request) {
         )
           return;
         const status = String(mission.status || "active");
-        if (status === "completed") {
-          if (completedScoutingMissionNeedsRepair_(mission)) {
-            repairCompletedScoutingEncounter_(mission);
-            updateObjectById_(
-              "Scouting Missions",
-              "missionId",
-              String(mission.missionId),
-              mission,
-            );
-          }
-          return;
-        }
         if (status !== "active") return;
-        let durationDays = Math.floor(number_(mission.durationDays));
-        if (durationDays < 1 || durationDays > 3)
-          durationDays = Math.floor(Math.random() * 3) + 1;
-        const started = new Date(mission.startedAt || new Date().toISOString());
-        let completes = new Date(
-          mission.completesAt || started.getTime() + durationDays * 86400000,
-        );
-        mission.durationDays = durationDays;
-        mission.completesAt = completes.toISOString();
-        if (completes.getTime() <= now) {
-          resolveCompletedScoutingMission_(mission);
+        const started = Date.parse(mission.startedAt);
+        const durationDays = Math.floor(number_(mission.durationDays));
+        // Preserve existing server deadlines. Repair older orders once from
+        // their saved start and roll, without re-rolling on later passes.
+        if (!mission.completesAt && Number.isFinite(started)) {
+          mission.durationDays =
+            durationDays >= 1 && durationDays <= 3
+              ? durationDays
+              : Math.floor(Math.random() * 3) + 1;
+          mission.completesAt = new Date(
+            started + mission.durationDays * 86400000,
+          ).toISOString();
         }
+        const completes = Date.parse(mission.completesAt);
+        if (!Number.isFinite(completes))
+          throw new Error("Invalid scouting deadline.");
+        if (completes <= now) resolveCompletedScoutingMission_(mission);
         updateObjectById_(
           "Scouting Missions",
           "missionId",
@@ -3426,127 +3136,60 @@ export function runGameRules(context, action, request) {
     });
   }
 
-  function completedScoutingMissionNeedsRepair_(mission) {
-    const hex = findTerritoryHexForScoutingMission_(mission);
-    if (!scoutingHexHasPotentialHostileEncounter_(hex)) {
-      return (
-        String(mission.encounterRoll || "") !== "" ||
-        String(mission.encounterOccurred || "").toLowerCase() === "true" ||
-        String(mission.reactionRoll || "") !== "" ||
-        String(mission.adjustedReactionRoll || "") !== "" ||
-        String(mission.reactionDisposition || "") !== "" ||
-        number_(mission.reactionModifier) !== 0 ||
-        String(mission.reactionResult || "") !==
-          "No potential hostile encounter"
-      );
-    }
-    const encounterRoll = Math.floor(number_(mission.encounterRoll));
-    if (encounterRoll < 1 || encounterRoll > 6) return true;
-    if (encounterRoll !== 1) {
-      return String(mission.reactionResult || "") !== "No encounter";
-    }
-    const expectedDisposition = normalizeHexReaction_(hex && hex.reaction);
-    const expectedModifier = scoutingReactionModifier_(expectedDisposition);
-    const reactionRoll = Math.floor(number_(mission.reactionRoll));
-    return (
-      reactionRoll < 1 ||
-      reactionRoll > 100 ||
-      String(mission.adjustedReactionRoll) === "" ||
-      !String(mission.reactionResult || "").trim() ||
-      normalizeHexReaction_(mission.reactionDisposition) !==
-        expectedDisposition ||
-      number_(mission.reactionModifier) !== expectedModifier ||
-      number_(mission.adjustedReactionRoll) !==
-        reactionRoll + expectedModifier ||
-      String(mission.reactionResult) !==
-        scoutingReactionResult_(reactionRoll + expectedModifier)
-    );
-  }
-
-  function repairCompletedScoutingEncounter_(mission) {
-    const hex = findTerritoryHexForScoutingMission_(mission);
-    if (!scoutingHexHasPotentialHostileEncounter_(hex)) {
-      mission.encounterRoll = "";
-      mission.encounterOccurred = false;
-      mission.reactionDisposition = "";
-      mission.reactionModifier = 0;
-      mission.reactionRoll = "";
-      mission.adjustedReactionRoll = "";
-      mission.reactionResult = "No potential hostile encounter";
-      mission.resolvedAt =
-        mission.resolvedAt || mission.completedAt || new Date().toISOString();
-      return;
-    }
-    const savedEncounterRoll = Math.floor(number_(mission.encounterRoll));
-    const encounterRoll =
-      savedEncounterRoll >= 1 && savedEncounterRoll <= 6
-        ? savedEncounterRoll
-        : Math.floor(Math.random() * 6) + 1;
-    const encounterOccurred = encounterRoll === 1;
-    const disposition = normalizeHexReaction_(hex && hex.reaction);
-    const modifier = scoutingReactionModifier_(disposition);
-
-    mission.encounterRoll = encounterRoll;
-    mission.encounterOccurred = encounterOccurred;
-    mission.reactionDisposition = disposition;
-    mission.reactionModifier = modifier;
-    if (encounterOccurred) {
-      const savedReactionRoll = Math.floor(number_(mission.reactionRoll));
-      mission.reactionRoll =
-        savedReactionRoll >= 1 && savedReactionRoll <= 100
-          ? savedReactionRoll
-          : Math.floor(Math.random() * 100) + 1;
-      mission.adjustedReactionRoll = mission.reactionRoll + modifier;
-      mission.reactionResult = scoutingReactionResult_(
-        mission.adjustedReactionRoll,
-      );
-    } else {
-      mission.reactionRoll = "";
-      mission.adjustedReactionRoll = "";
-      mission.reactionResult = "No encounter";
-    }
-    mission.resolvedAt =
-      mission.resolvedAt || mission.completedAt || new Date().toISOString();
-  }
-
   function processCustomMissions_() {
     const now = Date.now();
     rowsAsObjects_("Custom Missions").forEach(function (mission) {
+      if (!["scheduled", "active"].includes(mission.status || "scheduled"))
+        return;
       let changed = false;
-      const starts = Utilities.calendarMidnight(
-        String(mission.startDate || ""),
-      ).getTime();
-      const completes = new Date(String(mission.completesAt || "")).getTime();
+      const starts = mission.startsAt
+        ? Date.parse(mission.startsAt)
+        : Utilities.calendarMidnight(
+            String(mission.startDate || ""),
+            true,
+          ).getTime();
+      if (!Number.isFinite(starts)) throw new Error("Invalid order start.");
+      // Preserve the original zone of date-only orders on their first pass.
+      if (
+        !mission.startsAt &&
+        (mission.status || "scheduled") === "scheduled"
+      ) {
+        mission.startsAt = new Date(starts).toISOString();
+        changed = true;
+      }
+      if (
+        !mission.completesAt &&
+        Number.isInteger(Number(mission.durationDays)) &&
+        Number(mission.durationDays) > 0
+      ) {
+        mission.completesAt = new Date(
+          starts + Number(mission.durationDays) * 86400000,
+        ).toISOString();
+        changed = true;
+      }
+      const completes = Date.parse(mission.completesAt);
+      if (!Number.isFinite(completes))
+        throw new Error("Invalid order deadline.");
       if (
         String(mission.status || "scheduled") === "scheduled" &&
         isFinite(starts) &&
         now >= starts
       ) {
         mission.status = "active";
-        mission.startedAt = new Date().toISOString();
+        mission.startedAt = new Date(starts).toISOString();
         changed = true;
       }
-      if (mission.status === "active" && !mission.discordSentAt) {
-        try {
-          sendCustomMissionDiscord_(mission);
-          /* Delivery is recorded by the durable outbox after Discord acknowledges it. */
-          changed = true;
-        } catch (error) {
-          console.error(
-            "Could not send custom mission " +
-              String(mission.missionId) +
-              " to Discord: " +
-              String(error),
-          );
-        }
-      }
+      // A delayed pass can cross both boundaries. Existing outbox IDs
+      // prevent a second notice for an order queued at creation.
+      if (mission.status === "active" && changed && !mission.discordSentAt)
+        sendCustomMissionDiscord_(mission);
       if (
         mission.status === "active" &&
         isFinite(completes) &&
         now >= completes
       ) {
         mission.status = "completed";
-        mission.completedAt = new Date().toISOString();
+        mission.completedAt = new Date(completes).toISOString();
         changed = true;
       }
       if (changed)
@@ -3558,68 +3201,6 @@ export function runGameRules(context, action, request) {
             mission,
           );
         });
-    });
-  }
-
-  function processMonthlyTerritoryPopulationUnlocked_() {
-    const now = new Date();
-    const updateMonth = Utilities.formatDate(
-      now,
-      Session.getScriptTimeZone(),
-      "yyyy-MM",
-    );
-    const revealedByCharacter = {};
-    rowsAsObjects_("Characters").forEach(function (character) {
-      const characterId = String(character.characterId || "");
-      if (characterId)
-        revealedByCharacter[characterId] =
-          revealedTerritoryHexKeysForCharacter_(characterId);
-    });
-
-    const populationByTerritory = {};
-    rowsAsObjects_("Territory Hexes").forEach(function (hex) {
-      const characterId = String(hex.characterId || "");
-      const territoryId = String(hex.territoryId || "");
-      const revealed = revealedByCharacter[characterId] || {};
-      const revealKey =
-        territoryId + "::" + normalizedScoutingHexKey_(hex.hexNumber);
-      if (!revealed[revealKey]) return;
-
-      let population = Math.max(0, Math.floor(number_(hex.hexPopulationValue)));
-      if (String(hex.lastPopulationUpdateMonth || "") !== updateMonth) {
-        const supportablePopulation = richFieldPopulationCapacity_(
-          hex.cerealFields,
-          hex.pastureFields,
-        );
-        // At the monthly population update, the settlement moves to the ceiling
-        // supported by its saved cereal and pasture allocation. This applies in
-        // both directions, so reducing food fields lowers population at the same
-        // month-end boundary used when additional fields raise it.
-        population = supportablePopulation;
-        hex.hexPopulationValue = population;
-        hex.lastPopulationUpdateMonth = updateMonth;
-        hex.updatedAt = now.toISOString();
-        updateObjectById_("Territory Hexes", "hexId", String(hex.hexId), hex);
-      }
-
-      populationByTerritory[territoryId] =
-        (populationByTerritory[territoryId] || 0) + population;
-    });
-
-    rowsAsObjects_("Territories").forEach(function (territory) {
-      const territoryId = String(territory.territoryId || "");
-      const recalculatedPopulation = Math.max(
-        0,
-        Math.floor(number_(populationByTerritory[territoryId])),
-      );
-      if (
-        Math.max(0, Math.floor(number_(territory.population))) ===
-        recalculatedPopulation
-      )
-        return;
-      territory.population = recalculatedPopulation;
-      territory.updatedAt = now.toISOString();
-      updateObjectById_("Territories", "territoryId", territoryId, territory);
     });
   }
 
@@ -3691,39 +3272,21 @@ export function runGameRules(context, action, request) {
     "recurring.update": updateRecurringExpense_,
     "recurring.cancel": cancelRecurringExpense_,
   };
-  if (action === "initialize-fields") {
-    const revealed = revealedTerritoryHexKeysForCharacter_(request.characterId);
-    for (const hex of rowsAsObjects_("Territory Hexes"))
-      if (
-        revealed[
-          hex.territoryId + "::" + normalizedScoutingHexKey_(hex.hexNumber)
-        ] &&
-        number_(hex.hexPopulationValue) > 0
-      ) {
-        ensureHexFieldAllocation_(hex);
-        updateObjectById_("Territory Hexes", "hexId", hex.hexId, hex);
-      }
-    return { ok: true };
-  }
   if (action === "scheduled") {
     processScoutingMissions_(request.characterId);
     processCustomMissions_();
-    const hexes = rowsAsObjects_("Territory Hexes");
-    for (const hex of hexes) {
-      if (completeSettlementFieldExpansionIfDue_(hex, new Date()))
-        updateObjectById_("Territory Hexes", "hexId", hex.hexId, hex);
-      completeFarmlandDevelopmentIfDue_(hex, hexes, new Date());
-    }
-    // Wallet schedules are device-local; personnel costs and domain income remain informational.
-    // Population follows the original month-end boundary, rather than being changed on every read.
-    const today = Utilities.formatDate(
-      new Date(),
-      Session.getScriptTimeZone(),
-      "yyyy-MM-dd",
+    if (request.authPlayer?.role === "dm") return { ok: true };
+    const held = new Set(request.heldTerritories);
+    const hexes = rowsAsObjects_("Territory Hexes").filter(
+      (h) => !held.has(h.territoryId),
     );
-    const parts = today.split("-").map(Number);
-    if (parts[2] === new Date(Date.UTC(parts[0], parts[1], 0)).getUTCDate())
-      processMonthlyTerritoryPopulationUnlocked_();
+    const now = new Date();
+    // Apply the base capacity before any additive developments, regardless of ID order.
+    for (const hex of hexes) {
+      if (completeSettlementFieldExpansionIfDue_(hex, now))
+        updateObjectById_("Territory Hexes", "hexId", hex.hexId, hex);
+    }
+    for (const hex of hexes) completeFarmlandDevelopmentIfDue_(hex, hexes, now);
     return { ok: true };
   }
   return handlers[action](request);

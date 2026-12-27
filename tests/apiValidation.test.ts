@@ -24,12 +24,124 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+it("06.6 rejects misdirected balances, duplicate funds and mismatched treasury receipts", () => {
+  const balance = { pp: 0, gp: 7, sp: 0, cp: 0 };
+  const t = {
+    accountId: "fund",
+    territoryId: "keep",
+    name: "Keep",
+    balance,
+    total: 1,
+    revision: 1,
+  };
+  const w = {
+    accountId: "purse",
+    characterId: "ada",
+    playerId: "player",
+    name: "Ada",
+    playerName: "Lee",
+    balance: null,
+    version: 0,
+    total: 0,
+    openObligations: 0,
+    treasuries: [t],
+  };
+  const check = (changes: object) =>
+    validateResponse(
+      "finance.wallets",
+      { ok: true, wallets: [{ ...w, ...changes }] },
+      "ada",
+      { characterId: "ada" },
+    );
+  expect(() => check({})).not.toThrow();
+  for (const change of [
+    { characterId: "other" },
+    { openObligations: -1 },
+    { treasuries: [t, t] },
+    { treasuries: [{ ...t, balance: { ...balance, gp: -1 } }] },
+  ])
+    expect(() => check(change)).toThrow();
+  const receipt = (changes: object) =>
+    validateResponse(
+      "finance.adjustTreasury",
+      {
+        ok: true,
+        characterId: "ada",
+        treasuryAccountId: "fund",
+        revision: 2,
+        operationId: "paid",
+        ...changes,
+      },
+      "ada",
+      { treasuryAccountId: "fund", revision: 1 },
+    );
+  expect(() => receipt({})).not.toThrow();
+  for (const change of [
+    { characterId: "other" },
+    { treasuryAccountId: "purse" },
+    { revision: 1 },
+  ])
+    expect(() => receipt(change)).toThrow();
+});
+
+it("04.11 rejects malformed timers or adjustments before the sheet uses them", async () => {
+  const entry = {
+    id: "c",
+    name: "Slowed",
+    source: "Spell",
+    by: "dm",
+    start: 100,
+    until: 200,
+    ended: null,
+    scope: "",
+    notes: "",
+    blocks: false,
+    category: "Spell",
+    adjustments: [{ target: "attack", mode: "add", value: -2 }],
+  };
+  const read = (change: object) =>
+    request(
+      "conditions.read",
+      {},
+      {
+        ok: true,
+        characterId,
+        now: 150,
+        revision: 1,
+        sheetRevision: 1,
+        entries: [{ ...entry, ...change }],
+      },
+    );
+  expect(await (await read({})).json()).toMatchObject({ revision: 1 });
+  for (const change of [
+    { until: 100 },
+    { adjustments: [null] },
+    { adjustments: [{ target: "attack", mode: "add", value: "2" }] },
+    { scope: 12 },
+  ])
+    await expect(read(change)).rejects.toMatchObject({ code: "validation" });
+});
+
 it.each([
   "auth.login",
   "auth.password.change",
   "auth.register",
   "auth.recovery.question",
   "character.create",
+  "character.register",
+  "character.availability",
+  "sheet.read",
+  "sheet.update",
+  "sheet.review",
+  "sheet.inbox",
+  "gear.read",
+  "magic.read",
+  "magic.change",
+  "progress.read",
+  "progress.change",
+  "conditions.read",
+  "conditions.change",
+  "gear.change",
   "character.update",
   "character.delete",
   "transaction.create",

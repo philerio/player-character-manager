@@ -76,6 +76,8 @@ function scopedStorage(
   };
 }
 export const appStorage = scopedStorage(prefix);
+export const appStorageKey = (key: string) => prefix + key;
+export const appStorageKeys = () => keys();
 export const demoCampaignStorage = scopedStorage("pcm-demo:campaign:");
 function keys(scope = prefix) {
   const belongs = (key: string) =>
@@ -109,12 +111,15 @@ export function retryStorage() {
   failure = false;
   announce();
 }
-export function downloadWorkingCopy() {
-  const records = keys()
+export function workingCopyRecords(allowed?: ReadonlySet<string>) {
+  return keys()
     .filter((key) =>
-      /^pcm-(local-wallet|retainer-draft|territory-draft|journal-draft|bootstrap-cache)/.test(
-        key,
-      ),
+      allowed
+        ? allowed.has(key)
+        : (apiBackend !== "d1" || isDemoMode) &&
+          /^pcm-(local-wallet|retainer-draft|territory-draft|journal-draft|bootstrap-cache)/.test(
+            key,
+          ),
     )
     .map((key) => {
       const value = appStorage.getItem(key);
@@ -130,6 +135,10 @@ export function downloadWorkingCopy() {
         data,
       };
     });
+}
+export function saveWorkingCopyFile(
+  records: ReturnType<typeof workingCopyRecords>,
+) {
   const url = URL.createObjectURL(
     new Blob(
       [

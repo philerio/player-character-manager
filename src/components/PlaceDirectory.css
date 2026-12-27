@@ -1,0 +1,212 @@
+.place-directory {
+  box-sizing: border-box;
+  width: min(38rem, 94vw);
+  max-height: 88dvh;
+  margin: auto;
+  padding: clamp(14px, 3vw, 24px);
+  background: #fffbf3;
+  color: #301b15;
+  border: 1px solid #a38a67;
+  border-radius: 10px;
+  box-shadow: 0 12px 48px #170d0873;
+  overscroll-behavior: contain;
+}
+.place-directory::backdrop {
+  background: #1b100c99;
+}
+.place-directory header,
+.place-actions,
+.place-directory .place-filter,
+.place-directory .place-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.place-directory header {
+  justify-content: space-between;
+  margin: 0 0 14px;
+  border-bottom: 1px solid #b69e82;
+  padding-bottom: 12px;
+}
+.place-directory h2 {
+  margin: 3px 0 0;
+  font:
+    bold clamp(21px, 4vw, 28px) Georgia,
+    serif;
+}
+.place-directory small {
+  display: block;
+  color: #74553b;
+  font-size: 13px;
+  letter-spacing: 0.025em;
+}
+.place-directory p {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.place-directory [role="alert"] {
+  color: #941921;
+}
+.place-directory [role="status"] {
+  color: #16542c;
+  font-weight: bold;
+}
+.place-directory fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.place-directory label {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 12px;
+  font-weight: 600;
+  font-size: 14px;
+  min-width: 0;
+}
+.place-directory .place-filter {
+  margin: 10px 0;
+}
+.place-directory input:not([type="checkbox"]),
+.place-directory textarea,
+.place-directory select {
+  background: white;
+  font:
+    16px/1.4 system-ui,
+    sans-serif;
+  box-sizing: border-box;
+  color: #301b15;
+  padding: 8px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #ad9271;
+  border-radius: 5px;
+}
+.place-directory input[readonly],
+.place-directory select:disabled {
+  background: #f1e8db;
+  color: #5a4734;
+}
+.place-directory button {
+  background: #fcf6ed;
+  border: 1px solid #a38669;
+  border-radius: 5px;
+  min-height: 42px;
+  font:
+    600 14px/1.25 system-ui,
+    sans-serif;
+  cursor: pointer;
+  padding: 8px 12px;
+  color: #422519;
+}
+.place-directory .place-import {
+  width: 100%;
+  margin: 10px 0 4px;
+  color: var(--oxblood);
+}
+.place-directory button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.place-directory button:hover:enabled {
+  background: #ecdfc7;
+}
+.place-directory .place-primary,
+.place-directory .place-primary:hover:enabled {
+  background: #781526;
+  color: white;
+  border-color: #590f20;
+}
+.place-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 0 12px;
+}
+
+.place-actions {
+  margin: 10px 0;
+}
+.place-directory fieldset > .place-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: #fffbf3;
+  padding-block: 10px;
+  border-top: 1px solid #cebda2;
+  margin-bottom: 0;
+}
+.place-directory {
+  scroll-padding-bottom: 7rem;
+}
+.place-directory select {
+  min-width: 0;
+  max-width: 100%;
+}
+.place-directory .place-list {
+  max-height: 42dvh;
+  overflow: auto;
+  border-block: 1px solid #b69e82;
+}
+.place-directory .place-list button {
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid #e0d3bd;
+  overflow-wrap: anywhere;
+}
+.place-directory .place-list strong {
+  font:
+    bold 18px/1.45 Georgia,
+    serif;
+}
+.place-directory .place-list span + span {
+  color: #654731;
+  font-size: 13px;
+}
+@media (max-width: 530px) {
+  .place-directory {
+    max-height: 94dvh;
+  }
+  .place-directory label {
+    margin-bottom: 8px;
+  }
+  .place-directory header {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+  }
+  .place-directory .place-actions {
+    margin-bottom: 2px;
+  }
+  .place-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .place-grid label:first-child {
+    grid-column: 1/-1;
+  }
+
+  .place-actions {
+    gap: 6px;
+  }
+  .place-actions button {
+    flex: 1 1 auto;
+  }
+  .place-directory fieldset > .place-actions {
+    display: grid;
+    grid-template-columns: 1fr 1.15fr 1.45fr;
+    padding-block: 6px;
+  }
+  .place-directory fieldset > .place-actions button {
+    padding: 5px;
+    height: 100%;
+  }
+  .place-directory header > div {
+    flex: 1;
+  }
+}

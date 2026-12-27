@@ -1,4 +1,5 @@
 import { appStorage } from "./storage";
+import { databaseWallet } from "./runtime";
 
 import {
   getSessionToken,
@@ -6,90 +7,18 @@ import {
   type SheetRecurringExpense,
 } from "../google-sheets-api";
 
+import { CoinBalances, CoinType, hashId, formatLedgerDate } from "./core";
+
 import {
-  CoinBalances,
-  coinValueInCopper,
-  CoinType,
-  hashId,
-  formatLedgerDate,
-} from "./core";
+  purseValueInCopper,
+  deductCostPreservingCoins,
+} from "../../shared/coins";
+export { purseValueInCopper, deductCostPreservingCoins };
 
-export function purseValueInCopper(balances: CoinBalances) {
-  return (Object.keys(coinValueInCopper) as CoinType[]).reduce(
-    (total, coin) => total + balances[coin] * coinValueInCopper[coin],
-    0,
-  );
-}
+export type { EquipmentItem } from "../../shared/equipment";
 
-export function deductCostPreservingCoins(
-  currentBalances: CoinBalances,
-  costInCopper: number,
-): CoinBalances | null {
-  const cost = Math.max(0, Math.floor(costInCopper));
-  if (purseValueInCopper(currentBalances) < cost) return null;
-
-  const nextBalances = { ...currentBalances };
-  let remainingCost = cost;
-  const coinsLowToHigh: CoinType[] = ["cp", "sp", "gp", "pp"];
-
-  for (let index = 0; index < coinsLowToHigh.length; index += 1) {
-    const coin = coinsLowToHigh[index];
-    const coinValue = coinValueInCopper[coin];
-    const coinsToSpend = Math.min(
-      nextBalances[coin],
-      Math.floor(remainingCost / coinValue),
-    );
-
-    nextBalances[coin] -= coinsToSpend;
-    remainingCost -= coinsToSpend * coinValue;
-
-    if (remainingCost === 0) return nextBalances;
-
-    if (
-      index < coinsLowToHigh.length - 1 &&
-      remainingCost < coinValueInCopper[coinsLowToHigh[index + 1]]
-    ) {
-      continue;
-    }
-  }
-
-  const coinToBreak = coinsLowToHigh.find(
-    (coin) => nextBalances[coin] > 0 && coinValueInCopper[coin] > remainingCost,
-  );
-  if (!coinToBreak) return null;
-
-  nextBalances[coinToBreak] -= 1;
-  let change = coinValueInCopper[coinToBreak] - remainingCost;
-
-  (["gp", "sp", "cp"] as CoinType[]).forEach((coin) => {
-    if (coinValueInCopper[coin] >= coinValueInCopper[coinToBreak]) return;
-    const changeCoins = Math.floor(change / coinValueInCopper[coin]);
-    nextBalances[coin] += changeCoins;
-    change %= coinValueInCopper[coin];
-  });
-
-  return nextBalances;
-}
-
-export type EquipmentItem = {
-  name: string;
-  category: string;
-  amount: number;
-  coin: CoinType;
-  encumbrance: string;
-};
-
-export type Transaction = {
-  id: number;
-  label: string;
-  coins: CoinBalances;
-  kind: "income" | "expense";
-  note?: string;
-  timestamp: string;
-  source?: "pending" | "sheet" | "local";
-  transactionId?: string;
-  clientId?: string;
-};
+import type { Transaction } from "../../shared/campaign";
+export type { Transaction } from "../../shared/campaign";
 
 type PendingWalletMutation = {
   clientId: string;
@@ -262,6 +191,10 @@ function localWalletStorageKey(characterId: string) {
 export function loadLocalWalletState(
   characterId: string,
 ): LocalWalletState | null {
+  return databaseWallet ? null : readLegacyWallet(characterId);
+}
+
+export function readLegacyWallet(characterId: string): LocalWalletState | null {
   if (!characterId || typeof window === "undefined") return null;
   try {
     const raw = appStorage.getItem(localWalletStorageKey(characterId));
@@ -294,7 +227,8 @@ export function saveLocalWalletState(
   state: LocalWalletState,
   requireDurableSave = false,
 ) {
-  if (!state.characterId || typeof window === "undefined") return;
+  if (databaseWallet || !state.characterId || typeof window === "undefined")
+    return;
   try {
     const canonicalState: LocalWalletState = {
       ...state,
@@ -314,6 +248,7 @@ export function saveLocalWalletState(
 }
 
 export function deleteLocalWalletState(characterId: string) {
+  if (databaseWallet) return;
   if (!characterId || typeof window === "undefined") return;
   try {
     appStorage.removeItem(localWalletStorageKey(characterId));
@@ -411,25 +346,7 @@ export function migrateLegacyWalletToLocal(
   return state;
 }
 
-export function recurringOccurrenceDate(
-  startDate: string,
-  frequency: "weekly" | "monthly" | "annually",
-  occurrenceIndex: number,
-) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(startDate || ""));
-  if (!match) return null;
-  const date = new Date(
-    Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12),
-  );
-  if (frequency === "weekly")
-    date.setUTCDate(date.getUTCDate() + occurrenceIndex * 7);
-  if (frequency === "monthly")
-    date.setUTCMonth(date.getUTCMonth() + occurrenceIndex);
-  if (frequency === "annually")
-    date.setUTCFullYear(date.getUTCFullYear() + occurrenceIndex);
-  return date;
-}
-
+export { recurringOccurrenceDate } from "../../shared/coins";
 export function transactionCoinText(transaction: Transaction) {
   return (["pp", "gp", "sp", "cp"] as CoinType[])
     .filter((coin) => transaction.coins[coin] !== 0)

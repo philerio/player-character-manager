@@ -1,4 +1,6 @@
+import { campaignPermissions } from "../../shared/permissions";
 import { AppError } from "./errors";
+import { captureSession } from "./services/campaign";
 import { apiBackend, isDemoMode } from "./runtime";
 import { loadJournalDraft } from "./journalStorage";
 import type { AppModal, DataStatus } from "./core";
@@ -14,7 +16,7 @@ import {
   hasSheetsConnection,
   loadAccountRoster,
   loadPlayerRoster,
-  loadSheetData,
+  rememberCharacter,
   saveSheetCharacter,
   uploadCharacterPortrait,
   deleteCharacterPortrait,
@@ -34,7 +36,6 @@ import {
   type SheetCustomMission,
   type SheetTerritoryHex,
   type LoginOption,
-  type SheetSyncTab,
 } from "../google-sheets-api";
 import { fileToDataUrl } from "./workbook";
 import { loadTerritoryDraft } from "./territoryStorage";
@@ -52,6 +53,7 @@ import type { Dispatch, SetStateAction, RefObject } from "react";
 type SessionContext = {
   setEditingCampaignName: Dispatch<SetStateAction<boolean>>;
   selectedCharacter: SheetCharacter | undefined;
+  profileCharacter: SheetCharacter | undefined;
   walletLoadedCharacterIdRef: RefObject<string>;
   setPlatinum: Dispatch<SetStateAction<number>>;
   setGold: Dispatch<SetStateAction<number>>;
@@ -68,7 +70,6 @@ type SessionContext = {
   setCustomMissions: Dispatch<SetStateAction<SheetCustomMission[]>>;
   setTerritoryHexes: Dispatch<SetStateAction<SheetTerritoryHex[]>>;
   setTerritoryDraftDirty: Dispatch<SetStateAction<boolean>>;
-  setCharacterMenu: Dispatch<SetStateAction<boolean>>;
   setModal: Dispatch<SetStateAction<AppModal>>;
   setDataStatus: Dispatch<SetStateAction<DataStatus>>;
   setPortraitViewer: Dispatch<SetStateAction<SheetCharacter | null>>;
@@ -84,17 +85,19 @@ export function useSession(getContext: () => SessionContext) {
   );
   const [loginOptions, setLoginOptions] = useState<LoginOption[]>([]);
   const [passwordChangeToken, setPasswordChangeToken] = useState("");
+  // Parse the account roster once, even for a DM with many characters.
+  const [initialRoster] = useState(loadSharedRosterCache);
   const [characters, setCharacters] = useState<SheetCharacter[]>(
-    () => loadSharedRosterCache()?.characters || [],
+    initialRoster?.characters ?? [],
   );
   const [campaignName, setCampaignName] = useState("Evermoor Campaign");
   const [discordWebhookConfigured, setDiscordWebhookConfigured] =
     useState(false);
   const [players, setPlayers] = useState<SheetPlayer[]>(
-    () => loadSharedRosterCache()?.players || [],
+    initialRoster?.players ?? [],
   );
   const [currentPlayer, setCurrentPlayer] = useState<SheetPlayer | null>(
-    () => loadSharedRosterCache()?.currentPlayer || null,
+    initialRoster?.currentPlayer ?? null,
   );
   const [permissions, setPermissions] = useState({
     isDm: false,
@@ -109,30 +112,14 @@ export function useSession(getContext: () => SessionContext) {
   const [profileSyncing, setProfileSyncing] = useState(false);
   const [profileSyncError, setProfileSyncError] = useState("");
   const [profileLastSyncedAt, setProfileLastSyncedAt] = useState("");
-  const [profileSyncSuccess, setProfileSyncSuccess] = useState(false);
-  const [rosterReady, setRosterReady] = useState(() =>
-    Boolean(loadSharedRosterCache()),
-  );
+  const [rosterReady, setRosterReady] = useState(false);
   const [rosterRefreshing, setRosterRefreshing] = useState(false);
   const [rosterRefreshError, setRosterRefreshError] = useState("");
-  const [dmTabPushing, setDmTabPushing] = useState<SheetSyncTab | "">("");
-  const [dmTabPushSuccess, setDmTabPushSuccess] = useState<SheetSyncTab | "">(
-    "",
-  );
-  const [dmTabPushError, setDmTabPushError] = useState("");
 
-  function accountPermissions(player: SheetPlayer | null | undefined) {
-    const isDm = String(player?.role || "").toLowerCase() === "dm";
-    return {
-      isDm,
-      territories: isDm || Boolean(player?.territoriesEnabled),
-      retainers: true,
-      playerManagement: isDm,
-    };
-  }
+  const accountPermissions = campaignPermissions;
 
-  async function refreshPlayerRoster() {
-    const roster = await loadPlayerRoster();
+  async function refreshPlayerRoster(confirmation?: string) {
+    const roster = await loadPlayerRoster(confirmation);
     setCurrentPlayer(roster.currentPlayer);
     setPlayers(roster.players || []);
     setCharacters(roster.characters || []);
@@ -150,14 +137,19 @@ export function useSession(getContext: () => SessionContext) {
       const selectedStillExists = roster.characters.some(
         (character) => character.characterId === selectedCharacterIdRef.current,
       );
-      const nextSelectedCharacterId = selectedStillExists
-        ? selectedCharacterIdRef.current
-        : roster.characters[0]?.characterId || "";
+      if (
+        !selectedStillExists ||
+        base.selectedCharacterId !== selectedCharacterIdRef.current ||
+        base.currentPlayer.role !== roster.currentPlayer.role ||
+        base.currentPlayer.playerId !== roster.currentPlayer.playerId
+      ) {
+        cacheBaseRef.current = null;
+        return;
+      }
       const updatedBase: SheetBootstrap = {
         ...base,
         players: roster.players || [],
         characters: roster.characters || [],
-        selectedCharacterId: nextSelectedCharacterId,
       };
       cacheBaseRef.current = updatedBase;
       saveCachedSheetData(updatedBase);
@@ -238,13 +230,10 @@ export function useSession(getContext: () => SessionContext) {
     );
   }
 
-  async function createCharacter(input: {
-    playerName: string;
-    targetPlayerId?: string;
-    name: string;
-    className: string;
-    level: number;
-  }) {
+  async function createCharacter(
+    input: import("../google-sheets-api").CharacterCreation,
+  ) {
+    const originalSelection = selectedCharacterIdRef.current;
     const {
       walletLoadedCharacterIdRef,
       setPlatinum,
@@ -262,12 +251,36 @@ export function useSession(getContext: () => SessionContext) {
       setCustomMissions,
       setTerritoryHexes,
       setTerritoryDraftDirty,
-      setCharacterMenu,
       setModal,
       setDataStatus,
     } = getContext();
 
+    const session = captureSession();
+    const owner = currentPlayer?.playerId;
+    if (
+      !owner ||
+      currentPlayer?.role !== "player" ||
+      permissions.isDm ||
+      (input.targetPlayerId && input.targetPlayerId !== owner)
+    )
+      throw new AppError(
+        "validation",
+        "Players can register only their own characters.",
+      );
     const character = await saveSheetCharacter(input);
+    session.check();
+    if (character.playerId !== owner)
+      throw new AppError(
+        "validation",
+        "The character belongs to another player. Refresh the roster.",
+      );
+    if (originalSelection !== selectedCharacterIdRef.current) {
+      setCharacters((list) => [
+        ...list.filter((c) => c.characterId !== character.characterId),
+        character,
+      ]);
+      return;
+    }
 
     // Character creation is itself the explicit Sheet write. Do NOT follow it
     // with a full bootstrap request: that second request is expensive and can
@@ -281,6 +294,7 @@ export function useSession(getContext: () => SessionContext) {
 
     characterLoadRequestRef.current += 1;
     selectedCharacterIdRef.current = character.characterId;
+    rememberCharacter(character.characterId);
     setCharacters(nextCharacters);
     setSelectedCharacterId(character.characterId);
     const accountPlayer =
@@ -324,7 +338,6 @@ export function useSession(getContext: () => SessionContext) {
     setTerritoryHexes([]);
     setTerritoryDraftDirty(false);
     setProfileSyncError("");
-    setProfileSyncSuccess(false);
 
     // Update the existing cached bootstrap locally so the newly-created
     // character remains visible after switching characters or syncing later.
@@ -348,21 +361,22 @@ export function useSession(getContext: () => SessionContext) {
       saveCachedSheetData(updatedBase);
     }
 
-    setCharacterMenu(false);
     setModal(null);
     setDataStatus("connected");
+    return character;
   }
 
-  async function saveCharacterPortrait(file: File) {
-    const { selectedCharacter } = getContext();
-
-    if (!selectedCharacter) throw new Error("Select a character first.");
+  async function saveCharacterPortrait(
+    file: File,
+    characterId = getContext().profileCharacter?.characterId,
+  ) {
+    if (!characterId) throw new Error("Select a character first.");
     if (!file.type.startsWith("image/"))
       throw new Error("Choose an image file.");
     if (file.size > 5 * 1024 * 1024)
       throw new Error("Portraits must be 5 MB or smaller.");
     const result = await uploadCharacterPortrait({
-      characterId: selectedCharacter.characterId,
+      characterId,
       fileName: file.name,
       mimeType: file.type,
       base64: await fileToDataUrl(file),
@@ -377,7 +391,8 @@ export function useSession(getContext: () => SessionContext) {
   }
 
   async function removeCharacterPortrait() {
-    const { selectedCharacter, setPortraitViewer } = getContext();
+    const { profileCharacter: selectedCharacter, setPortraitViewer } =
+      getContext();
 
     if (!selectedCharacter?.portraitUrl) return;
     const result = await deleteCharacterPortrait(selectedCharacter.characterId);
@@ -391,9 +406,32 @@ export function useSession(getContext: () => SessionContext) {
     );
   }
 
+  // Only players can choose a running PC. DM tools share the record loaders
+  // without persisting a selection or changing the account used by the inbox.
   async function selectCharacter(characterId: string) {
+    if (!isDemoMode && currentPlayer?.role === "dm") return;
+    loadRecord(characterId);
+  }
+
+  function openDmRecord(characterId: string) {
+    if (currentPlayer?.role !== "dm" || !permissions.isDm || !rosterReady)
+      return false;
+    return loadRecord(characterId, true);
+  }
+
+  function loadRecord(characterId: string, administrative = false) {
+    if (
+      !characterId ||
+      !characters.some(
+        (c) =>
+          c.characterId === characterId &&
+          (administrative ||
+            (permissions.isDm && isDemoMode) ||
+            c.playerId === currentPlayer?.playerId),
+      )
+    )
+      return false;
     const {
-      setCharacterMenu,
       applySheetData,
       walletLoadedCharacterIdRef,
       setPlatinum,
@@ -414,26 +452,22 @@ export function useSession(getContext: () => SessionContext) {
       setDataStatus,
     } = getContext();
 
-    if (characterId === selectedCharacterIdRef.current) {
-      setCharacterMenu(false);
-      return;
-    }
+    if (characterId === selectedCharacterIdRef.current) return true;
 
     // Show the saved working copy immediately; the coordinator refreshes this selection in the background.
     characterLoadRequestRef.current += 1;
+    if (!administrative) rememberCharacter(characterId);
     selectedCharacterIdRef.current = characterId;
     setSelectedCharacterId(characterId);
-    setCharacterMenu(false);
     getContext().setModal(null);
     setProfileSyncError("");
-    setProfileSyncSuccess(false);
 
     const cached = loadCachedSheetData(characterId);
     cacheBaseRef.current = cached;
 
     if (cached) {
       // Remember the selection immediately even when fresh data needs no network refresh.
-      saveCachedSheetData(cached);
+      saveCachedSheetData(cached, !administrative);
       applySheetData(cached, false);
 
       // applySheetData uses the snapshot's selectedCharacterId. Reassert the
@@ -452,10 +486,9 @@ export function useSession(getContext: () => SessionContext) {
       setSilver(localWallet?.balance.sp || 0);
       setCopper(localWallet?.balance.cp || 0);
       setTransactions(localWallet?.transactions || []);
-      setJournalEntries(loadJournalDraft(characterId)?.entries || []);
-      setJournalDraftDirty(
-        Boolean(loadJournalDraft(characterId)?.operations.length),
-      );
+      const journal = loadJournalDraft(characterId);
+      setJournalEntries(journal?.entries || []);
+      setJournalDraftDirty(Boolean(journal?.operations.length));
       setRecurringExpenses(localWallet?.recurringExpenses || []);
 
       const localRetainers = loadRetainerDraft(characterId);
@@ -485,15 +518,49 @@ export function useSession(getContext: () => SessionContext) {
 
     // Do not leave the UI saying "Updating…" after a cache-only switch.
     setDataStatus(hasSheetsConnection() ? "cached" : "demo");
+    return true;
   }
 
   async function deleteCharacter(input?: {
     characterId: string;
     expectedVersion?: number;
   }) {
+    const { profileCharacter: selectedCharacter } = getContext();
+    if (!selectedCharacter) return;
+    const deletedCharacterId = selectedCharacter.characterId;
+    if (input && input.characterId !== deletedCharacterId)
+      throw new AppError(
+        "cancelled",
+        "The selected character changed. Reopen the character dialog before deleting.",
+      );
+    const session = captureSession();
+    await deleteSheetCharacter(
+      deletedCharacterId,
+      input ? input.expectedVersion : selectedCharacter.version,
+    );
+    session.check();
+    deleteLocalWalletState(deletedCharacterId);
+
+    const remainingCharacters = characters.filter(
+      (character) => character.characterId !== deletedCharacterId,
+    );
+    setCharacters(remainingCharacters);
+    const accountPlayer =
+      currentPlayer || loadSharedRosterCache()?.currentPlayer || null;
+    if (accountPlayer) {
+      saveSharedRosterCache({
+        currentPlayer: accountPlayer,
+        players,
+        characters: remainingCharacters,
+      });
+    }
+    if (selectedCharacterIdRef.current !== deletedCharacterId) return;
+    leaveCharacter();
+  }
+
+  // Drop only the active view. Keep this actor's saved work for explicit recovery.
+  function leaveCharacter() {
     const {
-      selectedCharacter,
-      setCharacterMenu,
       setModal,
       walletLoadedCharacterIdRef,
       setPlatinum,
@@ -513,111 +580,42 @@ export function useSession(getContext: () => SessionContext) {
       setTerritoryDraftDirty,
     } = getContext();
 
-    if (!selectedCharacter) return;
-    const deletedCharacterId = selectedCharacter.characterId;
-    if (input && input.characterId !== deletedCharacterId)
-      throw new AppError(
-        "cancelled",
-        "The selected character changed. Reopen the character dialog before deleting.",
-      );
-    await deleteSheetCharacter(
-      deletedCharacterId,
-      input ? input.expectedVersion : selectedCharacter.version,
-    );
-    deleteLocalWalletState(deletedCharacterId);
-
-    const remainingCharacters = characters.filter(
-      (character) => character.characterId !== deletedCharacterId,
-    );
-    setCharacters(remainingCharacters);
-    const accountPlayer =
-      currentPlayer || loadSharedRosterCache()?.currentPlayer || null;
-    if (accountPlayer) {
-      saveSharedRosterCache({
-        currentPlayer: accountPlayer,
-        players,
-        characters: remainingCharacters,
-      });
-    }
-    setCharacterMenu(false);
+    setProfileSyncError("");
     setModal(null);
-
-    if (!remainingCharacters.length) {
-      characterLoadRequestRef.current += 1;
-      selectedCharacterIdRef.current = "";
-      walletLoadedCharacterIdRef.current = "";
-      setSelectedCharacterId("");
-      setPlatinum(0);
-      setGold(0);
-      setSilver(0);
-      setCopper(0);
-      setTransactions([]);
-      setJournalEntries([]);
-      setJournalDraftDirty(false);
-      setRecurringExpenses([]);
-      setRetainers([]);
-      setTerritories([]);
-      setScoutingMissions([]);
-      setCustomMissions([]);
-      setTerritoryHexes([]);
-      setModal("character");
-      return;
-    }
-
-    const nextCharacterId = remainingCharacters[0].characterId;
-    const requestId = characterLoadRequestRef.current + 1;
-    characterLoadRequestRef.current = requestId;
-    selectedCharacterIdRef.current = nextCharacterId;
-    setSelectedCharacterId(nextCharacterId);
-    const data = await loadSheetData(nextCharacterId);
-    if (
-      requestId !== characterLoadRequestRef.current ||
-      selectedCharacterIdRef.current !== nextCharacterId
-    )
-      return;
-    cacheBaseRef.current = data;
-    const nextLocalWallet = loadLocalWalletState(nextCharacterId);
-    walletLoadedCharacterIdRef.current =
-      apiBackend === "d1" && !isDemoMode && !nextLocalWallet
-        ? ""
-        : nextCharacterId;
-    setPlatinum(nextLocalWallet?.balance.pp || 0);
-    setGold(nextLocalWallet?.balance.gp || 0);
-    setSilver(nextLocalWallet?.balance.sp || 0);
-    setCopper(nextLocalWallet?.balance.cp || 0);
-    setTransactions(nextLocalWallet?.transactions || []);
-    setJournalEntries(data.journal || []);
-    setRecurringExpenses(nextLocalWallet?.recurringExpenses || []);
-    const savedRetainerDraft = loadRetainerDraft(nextCharacterId);
-    setRetainers(
-      savedRetainerDraft ? savedRetainerDraft.retainers : data.retainers || [],
-    );
-    setRetainerDraftDirty(Boolean(savedRetainerDraft));
-    const localTerritoryDraft = loadTerritoryDraft(nextCharacterId);
-    if (localTerritoryDraft) {
-      setTerritories(localTerritoryDraft.territories);
-      setScoutingMissions(localTerritoryDraft.scoutingMissions);
-      setCustomMissions(localTerritoryDraft.customMissions);
-      setTerritoryHexes(localTerritoryDraft.territoryHexes);
-      setTerritoryDraftDirty(localTerritoryDraft.operations.length > 0);
-    } else {
-      setTerritories(data.territories || []);
-      setScoutingMissions(data.scoutingMissions || []);
-      setCustomMissions(data.customMissions || []);
-      setTerritoryHexes(data.territoryHexes || []);
-      setTerritoryDraftDirty(false);
-    }
+    rememberCharacter("");
+    cacheBaseRef.current = null;
+    characterLoadRequestRef.current += 1;
+    selectedCharacterIdRef.current = "";
+    walletLoadedCharacterIdRef.current = "";
+    setSelectedCharacterId("");
+    setPlatinum(0);
+    setGold(0);
+    setSilver(0);
+    setCopper(0);
+    setTransactions([]);
+    setJournalEntries([]);
+    setJournalDraftDirty(false);
+    setRecurringExpenses([]);
+    setRetainers([]);
+    setTerritories([]);
+    setScoutingMissions([]);
+    setCustomMissions([]);
+    setTerritoryHexes([]);
+    setRetainerDraftDirty(false);
+    setTerritoryDraftDirty(false);
   }
 
   async function refreshRoster() {
-    const { setCharacterMenu, setDataStatus } = getContext();
+    const { setDataStatus } = getContext();
 
     if (rosterRefreshing || !hasSheetsConnection()) return;
 
+    const session = captureSession();
     setRosterRefreshing(true);
     setRosterRefreshError("");
     try {
       const accountState = await loadAccountRoster();
+      if (!session.current()) return;
 
       setRosterReady(true);
       setCurrentPlayer(accountState.currentPlayer);
@@ -633,15 +631,17 @@ export function useSession(getContext: () => SessionContext) {
       const currentCharacterStillExists = accountState.characters.some(
         (character) => character.characterId === selectedCharacterIdRef.current,
       );
-      const nextCharacterId = currentCharacterStillExists
-        ? selectedCharacterIdRef.current
-        : accountState.characters[0]?.characterId || "";
-
-      selectedCharacterIdRef.current = nextCharacterId;
-      setSelectedCharacterId(nextCharacterId);
-      setCharacterMenu(false);
+      if (!currentCharacterStillExists && selectedCharacterIdRef.current) {
+        characterLoadRequestRef.current++;
+        selectedCharacterIdRef.current = "";
+        cacheBaseRef.current = null;
+        rememberCharacter("");
+        setSelectedCharacterId("");
+        getContext().setModal(null);
+      }
       setDataStatus("connected");
     } catch (error) {
+      if (!session.current()) return;
       setRosterRefreshError(
         error instanceof Error
           ? error.message
@@ -649,7 +649,7 @@ export function useSession(getContext: () => SessionContext) {
       );
       throw error;
     } finally {
-      setRosterRefreshing(false);
+      if (session.current()) setRosterRefreshing(false);
     }
   }
 
@@ -660,7 +660,7 @@ export function useSession(getContext: () => SessionContext) {
     className: string;
     level: number;
   }) {
-    const { selectedCharacter, setModal } = getContext();
+    const { profileCharacter: selectedCharacter, setModal } = getContext();
 
     if (!selectedCharacter) return;
     if (
@@ -695,7 +695,11 @@ export function useSession(getContext: () => SessionContext) {
       }
       return nextCharacters;
     });
-    setModal(null);
+    if (
+      getContext().profileCharacter?.characterId ===
+      selectedCharacter.characterId
+    )
+      setModal(null);
   }
   return {
     accountPermissions,
@@ -708,6 +712,8 @@ export function useSession(getContext: () => SessionContext) {
     saveCharacterPortrait,
     removeCharacterPortrait,
     selectCharacter,
+    openDmRecord,
+    leaveCharacter,
     deleteCharacter,
     refreshRoster,
     updateCharacter,
@@ -740,19 +746,11 @@ export function useSession(getContext: () => SessionContext) {
     setProfileSyncError,
     profileLastSyncedAt,
     setProfileLastSyncedAt,
-    profileSyncSuccess,
-    setProfileSyncSuccess,
     rosterReady,
     setRosterReady,
     rosterRefreshing,
     setRosterRefreshing,
     rosterRefreshError,
     setRosterRefreshError,
-    dmTabPushing,
-    setDmTabPushing,
-    dmTabPushSuccess,
-    setDmTabPushSuccess,
-    dmTabPushError,
-    setDmTabPushError,
   };
 }

@@ -1,0 +1,36 @@
+# 05.3 · Messaging API and permissions
+
+The local Worker now exposes the [communication store](communication-storage.md) through eight authenticated POST operations. The web client uses the existing typed `postSheetAction` transport. [Input and response types](../../shared/mail.ts), [server checks](../../worker/mailApi.ts) and [response validation](../../src/app/mailValidation.ts) define the contract. The detailed response validator loads only on mailbox requests. No new migration is needed after 0033.
+
+## Who may correspond
+
+- A player enters the exact character name, including capitalization. Require one active match with an active owner on another login. Missing, ambiguous and unavailable names receive the same error. A DM can help resolve duplicates. No suggestions, roster, wallet identifier or owner information are returned. A signed-in account can make 20 lookups per minute across sessions.
+- A successful lookup returns just the matched name and a confirmation bound to the current session, character and owner. Use it unchanged on send. Repeat the lookup after signing in again. The server verifies the name and ownership again during the write. A rename, duplicate or transfer cannot silently redirect the letter.
+- For a first player letter, use an active character owned by the sender. For a direct letter to the DM, a player may also use their account, including before creating a character. Account correspondence uses the display name. A direct DM address requires one active DM. An announcement reply always goes to its original DM.
+- The DM may address a character through the authorized roster with the exact owner and character IDs. Only a DM can send as the DM or an active NPC they control. A DM cannot impersonate a player character. The recipient sees the NPC signature saved when the message was sent. NPC management tools come later.
+- A letter reply keeps the identities fixed. The server checks the original delivered message and thread. Replies to DM announcements open a private letter to that DM. They never reach the rest of the audience. A campaign notice has no reply operation. Future actions on notices must use their own permission checks.
+- Membership is independent of the running character. A change of owner or deactivation removes access through that character. The new owner receives no historical correspondence. Reinstatement of the original membership can restore access. DM, administrator, referee and Campaign Bot status confer no additional reading rights.
+
+## Operations
+
+| Action          | Request and result                                                                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `mail.lookup`   | Send `name`. Returns `contact` for a new letter.                                                                                                                                                                                           |
+| `mail.counts`   | No inputs. Returns the unread total across the account and the mailbox version. Refresh on access changes even if the counter is unchanged.                                                                                                |
+| `mail.inbox`    | Optional `folder` of `inbox`, `archived` or `sent`, optional `forCharacter` and an opaque `before` cursor from the previous page. Returns up to 20 summaries and an optional `next` cursor. Omits bodies and other recipients’ read state. |
+| `mail.thread`   | Send `threadId` and optional `beforeId` from `next`. Returns up to 20 messages newest first. Only the caller's own sends and released deliveries are visible. Use the same thread ID on subsequent pages.                                  |
+| `mail.change`   | Send `messageId`, `expectedVersion`, `field` of `read` or `archived` and boolean `on`. Returns the new delivery version. If another device changed it, refresh before acting again.                                                        |
+| `mail.send`     | Send `commandId`, `subject`, `body`, `from` and `to`. Choose an authorized sender identity and pass a verified contact, the DM address or the DM-only roster selection.                                                                    |
+| `mail.notice`   | Pass the delivered `messageId` and `threadId` for the current [interactive notice](interactive-notices.md) status. Game decisions go through their original commands.                                                                      |
+| `mail.reply`    | Send `commandId`, `threadId`, the delivered message ID as `replyTo` and `body`. Use the returned thread ID for the conversation.                                                                                                           |
+| `mail.announce` | DM only. Send `commandId`, `subject`, `body` and `audience` with either `all: true` or a nonempty list in `playerIds`. Each active player login receives one copy.                                                                         |
+
+Reading a conversation leaves the read flag unchanged. Changing a flag never decides a request, changes characters, opens a wallet or triggers a map reveal. A hidden or unrelated message has the same unavailable response as an unknown message. The client must render subjects and bodies as plain text.
+
+Use a new random command ID for each intentional send, reply or announcement. Keep it when retrying an uncertain outcome. The receipt includes the command, message and thread IDs. A retry with a different body or destination conflicts. An announcement retry preserves the original audience. Recovery storage keeps only a retry reference under a fingerprint of the account and request. The sent folder is available to check uncertain outcomes. Subjects allow up to 240 characters and bodies up to 16,000. The server chooses delivery times and signatures. Public calls cannot create system notices, schedule release or submit private source data.
+
+## Local checks
+
+Run `npm.cmd run d1:test -- -t 05.3` and `npm.cmd test -- mailApi d1Commands`. The isolated `npm.cmd run test:integration` campaign exercises actual Worker requests, 100 announcement recipients, a simultaneous read and archive, private correspondence, restarts, retries and backup recovery. The local development database needs no sample mail.
+
+The [player inbox](player-inbox.md) loads on demand and keeps drafts, selection and wallet state intact. For [correspondence](correspondence.md), sent summaries and the caller’s own thread messages may include a `destination`. A private letter has the other active participant’s current public `name` when available. An announcement has a recipient `count`. No received message exposes these fields. [Campaign notices](campaign-notices.md) appear on the existing inbox and count refresh. Their source links stay on the server. Optional phone delivery and travel rules are later [steps](../step-05.md). Discord and Campaign Bot remain disconnected.

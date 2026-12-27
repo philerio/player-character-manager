@@ -2,6 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import * as api from "../src/google-sheets-api";
 import { createMockBootstrap } from "../src/app/mockData";
+import { useJournal } from "../src/app/useJournal";
+import { loadJournalDraft } from "../src/app/journalStorage";
 import { useRetainers } from "../src/app/useRetainers";
 import { useTerritories } from "../src/app/useTerritories";
 import { useWallet } from "../src/app/useWallet";
@@ -15,6 +17,53 @@ function deferred<T>() {
 }
 
 describe("responses after character switching", () => {
+  it("finishes saving the original journal without replacing a later selection of the same character", async () => {
+    const data = createMockBootstrap();
+    const selection = { current: data.selectedCharacterId };
+    const generation = { current: 1 };
+    const cache = { current: data };
+    const reply = deferred<api.SheetJournalEntry>();
+    const started = deferred<void>();
+    vi.spyOn(api, "saveJournalEntry").mockImplementation(() => {
+      started.resolve();
+      return reply.promise;
+    });
+    const { result } = renderHook(() =>
+      useJournal(() => ({
+        selectedCharacter: data.characters[0],
+        selectedCharacterIdRef: selection,
+        characterLoadRequestRef: generation,
+        cacheBaseRef: cache,
+        setModal: vi.fn(),
+      })),
+    );
+    await act(() =>
+      result.current.saveCampaignJournalEntry({
+        title: "In flight",
+        notes: "First",
+        tags: [],
+      }),
+    );
+    const pending = result.current.journalEntries[0];
+    let saving!: Promise<void>;
+    await act(async () => {
+      saving = result.current.syncJournalToCampaign();
+      await started.promise;
+    });
+    // The user switched away and came back while the request was in flight.
+    generation.current += 2;
+    cache.current = data;
+    act(() => result.current.setJournalEntries(data.journal));
+    await act(async () => {
+      reply.resolve({ ...pending, entryId: "saved" });
+      await saving;
+    });
+    expect(loadJournalDraft(data.selectedCharacterId)).toBeNull();
+    expect(result.current.journalEntries).toEqual(data.journal);
+    expect(cache.current).toBe(data);
+    expect(result.current.journalSyncing).toBe(false);
+  });
+
   it("does not display another character's retainers after a slow refresh", async () => {
     const data = createMockBootstrap();
     const ref = { current: data.selectedCharacterId };

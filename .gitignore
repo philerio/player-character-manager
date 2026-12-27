@@ -13,3 +13,13 @@ playerData/
 .wrangler/
 .dev.vars
 migration-output/
+.env.*
+!.env.example
+!.env.d1
+!.env.demo
+.dev.vars.*
+*.sqlite*
+*.zip
+*.pem
+*.key
+local-logs/

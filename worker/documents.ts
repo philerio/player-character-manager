@@ -1,3 +1,4 @@
+import type { SessionAccess } from "./permissions";
 import { ApiError } from "./errors";
 import { decodeFile, FILE_PART_SIZE } from "./fileStorage";
 
@@ -23,7 +24,7 @@ export const documentActions = new Set([
 
 export async function documentAction(
   db: D1Database,
-  player: { id: string; site_admin: number },
+  access: SessionAccess,
   input: Input,
   action: string,
 ) {
@@ -71,15 +72,12 @@ export async function documentAction(
       },
     };
   }
-  if (player.site_admin !== 1)
-    throw new ApiError(403, "Site administrator access required.");
   if (action === "documents.delete") {
     const id = typeof input.id === "string" ? input.id : "";
     if (!id) throw new ApiError(400, "Document ID is required.");
-    const result = await db
-      .prepare("DELETE FROM club_documents WHERE id=?")
-      .bind(id)
-      .run();
+    const result = await access.run(
+      db.prepare("DELETE FROM club_documents WHERE id=?").bind(id),
+    );
     if (!result.meta.changes) throw new ApiError(404, "Document not found.");
     return { ok: true };
   }
@@ -120,7 +118,7 @@ export async function documentAction(
   const parts: string[] = [];
   for (let offset = 0; offset < encoded.length; offset += FILE_PART_SIZE)
     parts.push(encoded.slice(offset, offset + FILE_PART_SIZE));
-  const results = await db.batch([
+  const results = await access.batch([
     db
       .prepare(
         "INSERT INTO club_documents (id,title,filename,encoded_data,created_at,created_by,part_count,encoded_length) SELECT ?,?,?,'',?,?,?,? WHERE (SELECT COALESCE(SUM(length(encoded_data)),0) FROM club_documents)+(SELECT COALESCE(SUM(length(data)),0) FROM club_document_parts)+?<=?",
@@ -130,7 +128,7 @@ export async function documentAction(
         title,
         filename,
         created,
-        player.id,
+        access.player.id,
         parts.length,
         encoded.length,
         encoded.length,

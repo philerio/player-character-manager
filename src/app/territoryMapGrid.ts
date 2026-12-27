@@ -1,11 +1,18 @@
-export type TapRevealPoint = { id: string; x: number; y: number };
+import { localKey, localRowWidths } from "../../shared/geography";
+
+export type TapRevealPoint = {
+  id: string;
+  cellKey: string;
+  x: number;
+  y: number;
+};
 
 // The territory maps use one large, point-topped hex made from 61 equal
 // point-topped sub-hexes. These percentages are derived from the actual map
 // canvas: five cells on the first row, expanding to nine, then contracting.
 // Keeping one canonical grid makes the reveal mask independent of where in a
 // sub-hex the player happens to tap.
-export const TAP_REVEAL_ROW_COUNTS = [5, 6, 7, 8, 9, 8, 7, 6, 5];
+export const TAP_REVEAL_ROW_COUNTS = localRowWidths;
 
 export const TAP_REVEAL_HEX_WIDTH = 100 / 9;
 
@@ -20,6 +27,7 @@ export const TAP_REVEAL_HEXES: TapRevealPoint[] = TAP_REVEAL_ROW_COUNTS.flatMap(
     const y = TAP_REVEAL_HEX_HEIGHT / 2 + row * TAP_REVEAL_ROW_STEP;
     return Array.from({ length: count }, (_, column) => ({
       id: `${row}-${column}`,
+      cellKey: localKey(row, column)!,
       x: startX + column * TAP_REVEAL_HEX_WIDTH,
       y,
     }));

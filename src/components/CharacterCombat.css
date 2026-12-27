@@ -1,0 +1,432 @@
+.sheet-combat {
+  color: var(--ink);
+  font:
+    0.9rem/1.4 Arial,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.character-record .sheet-combat h4 {
+  font-family: Georgia, serif;
+}
+.combat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 315px), 1fr));
+  gap: 14px 24px;
+}
+.combat-grid > section {
+  border-top: 1px solid #b18e60;
+  min-width: 0;
+}
+.sheet-combat h5 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 8px;
+  align-items: baseline;
+  color: var(--oxblood);
+  font:
+    bold 1.1rem/1.3 Georgia,
+    serif;
+  margin: 8px 0;
+}
+.sheet-combat h5 b {
+  font-size: 1.45rem;
+  line-height: 1;
+}
+.sheet-combat small {
+  display: block;
+  font:
+    normal 0.76rem/1.35 Arial,
+    sans-serif;
+  color: #70553a;
+}
+.sheet-combat h5 small {
+  margin-left: auto;
+}
+.character-record .sheet-combat p {
+  font:
+    0.86rem/1.4 Arial,
+    sans-serif;
+  margin: 6px 0;
+}
+.sheet-combat .attack-matrix {
+  display: grid;
+  margin: 7px 0;
+  gap: 1px;
+  text-align: center;
+}
+.attack-matrix {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.sheet-combat .attack-matrix > div {
+  background: #fffaf0;
+  display: flex;
+  flex-direction: column;
+}
+.attack-matrix dt {
+  background: #eadcc3;
+  color: #634c38;
+  flex: 1;
+  padding: 4px 0;
+  font-size: 0.8rem;
+}
+.attack-matrix dd {
+  font:
+    bold 1.05rem/1.4 Arial,
+    sans-serif;
+  margin: 0;
+  padding: 4px 0;
+}
+.sheet-combat :is(.zero-ac, .chosen-armor) dt {
+  color: var(--paper);
+  background: var(--oxblood);
+}
+.sheet-combat :is(.zero-ac, .chosen-armor) dd {
+  color: var(--oxblood);
+  box-shadow: inset 0 0 0 1px var(--oxblood);
+}
+.character-record .combat-saves table {
+  display: table;
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  font: inherit;
+  background: none;
+}
+.character-record .combat-saves :is(th, td) {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line-soft);
+  text-align: right;
+  color: inherit;
+  padding: 4px 3px;
+  font: inherit;
+  white-space: normal;
+}
+.character-record .combat-saves th:first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.character-record .combat-saves thead th {
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: #634c38;
+}
+.character-record .combat-saves td:last-child {
+  font-weight: 700;
+  color: var(--oxblood);
+  background: #fffaf1;
+}
+.combat-saves summary {
+  cursor: pointer;
+  color: var(--oxblood);
+  font-weight: bold;
+  padding: 5px 0;
+}
+.character-record .weapon-toggle,
+.weapon-heading button {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  padding: 9px 12px;
+  font:
+    bold 1rem Georgia,
+    serif;
+  margin-top: 8px;
+  cursor: pointer;
+  color: var(--oxblood);
+  border: 1px solid #b18e60;
+  border-radius: 4px;
+  background: #fffaf1;
+}
+.weapon-heading button span {
+  font-size: 1.4rem;
+  line-height: 1;
+}
+.weapon-toggle:hover,
+.weapon-heading button:hover {
+  box-shadow: inset 3px 0 var(--oxblood);
+}
+.weapon-popup {
+  container-type: inline-size;
+  width: min(930px, calc(100vw - 36px));
+  max-height: calc(100dvh - 56px);
+  padding: 0;
+  border: 1px solid #a88556;
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  overscroll-behavior: contain;
+}
+.weapon-popup::backdrop {
+  background: rgb(32 23 17 / 60%);
+}
+body:has(.weapon-popup[open]) {
+  overflow: hidden;
+}
+.weapon-heading {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px clamp(12px, 3vw, 22px);
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--oxblood);
+  font:
+    1.25rem Georgia,
+    serif;
+}
+.weapon-heading button {
+  margin: 0;
+  gap: 6px;
+  align-items: center;
+  flex: none;
+  white-space: nowrap;
+}
+@container (max-width:320px) {
+  .weapon-heading {
+    font-size: 1rem;
+  }
+  .weapon-heading button {
+    font-size: 0.9rem;
+    padding: 10px 8px;
+  }
+}
+@media print {
+  .weapon-popup,
+  .character-record .weapon-toggle {
+    display: none;
+  }
+}
+.weapon-card {
+  padding: 6px clamp(12px, 3vw, 22px) 14px;
+}
+.weapon-selectors {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 10px;
+  margin: 10px 0;
+}
+.weapon-selectors:where(:has(label:nth-child(4))) {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1.5fr) repeat(
+      2,
+      minmax(0, 1fr)
+    );
+}
+.attack-preview {
+  background: #fffaf1;
+  padding: 6px 12px;
+  border-left: 3px solid var(--oxblood);
+}
+.attack-preview strong {
+  color: var(--oxblood);
+  font-size: 1rem;
+}
+.character-record .sheet-combat .attack-die {
+  font-weight: bold;
+}
+.weapon-rows section {
+  padding: 4px 0;
+}
+.weapon-rows h6 {
+  margin: 0;
+  font:
+    bold 0.95rem/1.3 Georgia,
+    serif;
+}
+.chosen-weapon h6 {
+  color: var(--oxblood);
+}
+.weapon-rows dl {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+.weapon-rows dt {
+  padding: 5px 2px;
+  font-size: 0.78rem;
+}
+.chosen-armor small {
+  color: inherit;
+}
+@container (max-width:760px) {
+  .weapon-rows dl {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .weapon-rows dt small {
+    display: inline;
+  }
+  .character-record .weapon-selectors {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:540px) {
+  .character-record .weapon-selectors {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .character-record .combat-saves table {
+    font-size: 0.81rem;
+  }
+  .character-record .combat-saves :is(th, td) {
+    padding-inline: 2px;
+  }
+  .character-record .combat-saves thead th {
+    font-size: 0.73rem;
+  }
+  .attack-matrix dd {
+    font-size: 0.95rem;
+  }
+}
+.attack-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+  margin: 8px 0;
+}
+.attack-tools h5 {
+  margin: 0 auto 0 0;
+}
+.sheet-combat .chart-popup {
+  width: min(510px, calc(100vw - 26px));
+}
+.attack-reference {
+  padding: 8px 16px 18px;
+}
+.armed-list {
+  padding-block: 4px;
+}
+.armed-list button {
+  cursor: pointer;
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 7px;
+  text-align: left;
+  padding: 10px;
+  color: var(--ink);
+  font:
+    0.91rem/1.3 Arial,
+    sans-serif;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  margin-bottom: 6px;
+  background: #fffbf3;
+}
+.armed-list button b {
+  font:
+    bold 1.06rem Georgia,
+    serif;
+  color: var(--oxblood);
+  text-decoration: underline;
+  text-decoration-color: #b89667;
+  text-underline-offset: 3px;
+}
+.armed-list button span:last-child {
+  grid-column: 1/-1;
+  font-size: 0.86rem;
+}
+.armed-list button:hover {
+  border-color: var(--oxblood);
+  background: #fff5dd;
+}
+.combat-grid .combat-saves {
+  border-top: 1px solid #b18e60;
+}
+.combat-saves tbody th small {
+  display: none;
+}
+.combat-saves summary {
+  font-size: 0.85rem;
+}
+@container (max-width:540px) {
+  .attack-tools {
+    gap: 5px;
+  }
+  .attack-tools h5 {
+    width: 100%;
+  }
+  .character-record .attack-tools button {
+    font-size: 0.86rem;
+    padding: 6px 8px;
+  }
+  .armed-list button strong {
+    font-size: 0.82rem;
+  }
+}
+.armor-quick h6 {
+  font:
+    bold 1.1rem Georgia,
+    serif;
+  color: var(--oxblood);
+  margin: 12px 0 6px;
+}
+.armor-buttons {
+  display: grid;
+  gap: 3px;
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+.armor-buttons button {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  cursor: pointer;
+  border: 1px solid #d2b993;
+  color: var(--ink);
+  background: #fffbef;
+  font:
+    0.8rem/1.25 Arial,
+    sans-serif;
+  border-radius: 3px;
+}
+.armor-buttons span {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  padding: 6px 1px;
+  background: #eadcc3;
+}
+.armor-buttons b {
+  font-size: 1rem;
+  padding: 5px;
+}
+.armor-buttons button[aria-pressed="true"] span {
+  color: var(--paper);
+  background: var(--oxblood);
+}
+.armor-buttons button:hover,
+.armor-buttons button[aria-pressed="true"] {
+  border-color: var(--oxblood);
+}
+@container (max-width:760px) {
+  .armor-buttons {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width:400px) {
+  .attack-tools {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px;
+  }
+  .attack-tools .weapon-toggle {
+    grid-column: 1/-1;
+  }
+  .attack-tools h5 {
+    width: auto;
+  }
+  .attack-tools button {
+    justify-content: center;
+  }
+  .character-record .attack-tools button {
+    padding: 8px 4px;
+    font-size: 0.82rem;
+  }
+  .character-record .sheet-combat h4 {
+    font-size: 1.05rem;
+  }
+}

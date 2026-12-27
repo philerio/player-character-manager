@@ -304,6 +304,17 @@ it("offers an explicit campaign replacement beside the conflict notice", () => {
 
 it("marks Develop Land results as confirmed campaign data in the actual player screen", async () => {
   const remote = campaign();
+  remote.data.territories[0].workforce = {
+    residents: 200,
+    controlled: 200,
+    taxable: 100,
+    pending: false,
+    labor: 50,
+    farmland: 0,
+    projects: 0,
+    available: 50,
+    shortfall: 0,
+  };
   const plains = {
     ...remote.plains,
     farmlandStartedAt: "2026-10-19T12:00:00Z",
@@ -315,6 +326,10 @@ it("marks Develop Land results as confirmed campaign data in the actual player s
   vi.spyOn(territoryActions, "startFarmlandDevelopment").mockImplementation(
     async () => {
       remote.data.territoryHexes = [settlement, plains];
+      Object.assign(remote.data.territories[0].workforce!, {
+        farmland: 50,
+        available: 0,
+      });
       remote.advance();
       return {
         ok: true,
@@ -333,8 +348,23 @@ it("marks Develop Land results as confirmed campaign data in the actual player s
   fireEvent.click(
     screen.getAllByRole("button", { hidden: true, name: "Territories" })[0],
   );
-  await screen.findByText("Territory data confirmed");
-  fireEvent.click(screen.getByRole("button", { name: "Manage Territory" }));
+  const entry = await screen.findByRole(
+    "button",
+    {
+      name: new RegExp(remote.data.territories[0].name),
+    },
+    { timeout: 5000 },
+  );
+  await waitFor(() =>
+    expect((entry as HTMLButtonElement).disabled).toBe(false),
+  );
+  fireEvent.click(entry);
+  const manage = screen.getByRole("button", {
+    name: "Manage Territory",
+  }) as HTMLButtonElement;
+  // Territory data and the hirelings required for management load separately.
+  await waitFor(() => expect(manage.disabled).toBe(false));
+  fireEvent.click(manage);
   fireEvent.change(screen.getByLabelText("Available plains"), {
     target: { value: "plains" },
   });
@@ -344,6 +374,7 @@ it("marks Develop Land results as confirmed campaign data in the actual player s
   fireEvent.click(
     screen.getByRole("button", { name: "Develop Land · 500 gp" }),
   );
+  await screen.findByText(/^0 unallocated workers/);
   await screen.findByText("Sub-hex 2.0 · 50 workers");
   await waitFor(() =>
     expect(

@@ -1,0 +1,111 @@
+.party-frame {
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 1px #fff6bc);
+}
+.party-idle {
+  animation: party-breathe 1240ms step-end infinite;
+}
+.party-right {
+  transform: translateX(-64px);
+  animation: party-east 520ms step-end infinite;
+}
+.party-left {
+  transform: translateX(-160px);
+  animation: party-west 520ms step-end infinite;
+}
+@keyframes party-breathe {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(-32px);
+  }
+}
+@keyframes party-east {
+  0%,
+  100% {
+    transform: translateX(-64px);
+  }
+  25%,
+  75% {
+    transform: translateX(-96px);
+  }
+  50% {
+    transform: translateX(-128px);
+  }
+}
+@keyframes party-west {
+  0%,
+  100% {
+    transform: translateX(-160px);
+  }
+  25%,
+  75% {
+    transform: translateX(-192px);
+  }
+  50% {
+    transform: translateX(-224px);
+  }
+}
+.party-south,
+.party-north {
+  --first-frame: 0px;
+  transform: translateX(var(--first-frame));
+  animation: party-vertical 520ms step-end infinite;
+}
+.party-north {
+  --first-frame: -96px;
+}
+@keyframes party-vertical {
+  0%,
+  100% {
+    transform: translateX(var(--first-frame));
+  }
+  25%,
+  75% {
+    transform: translateX(calc(var(--first-frame) - 32px));
+  }
+  50% {
+    transform: translateX(calc(var(--first-frame) - 64px));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .party-frame {
+    animation: none;
+  }
+}
+.dm-locations {
+  border-block: 1px solid var(--control);
+  padding: 8px 0;
+  margin: 6px 0;
+}
+.dm-locations summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #214332;
+  padding: 6px 0;
+}
+.world-atlas .dm-locations button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 0;
+  line-height: 1.35;
+}
+.dm-locations small {
+  display: block;
+  color: #685544;
+}
+.dm-locations svg {
+  flex-shrink: 0;
+}
+.party-location {
+  position: absolute;
+  transform: translate(-50%, -90%);
+  pointer-events: none;
+  z-index: 1;
+  line-height: 0;
+}

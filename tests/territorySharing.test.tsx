@@ -235,6 +235,17 @@ it("publishes a DM demo unlock to the player while preserving separate player dr
     { timeout: 5000 },
   );
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  await act(() =>
+    dm.result.current.commands.onRevealHex({
+      territoryId: "demo-territory",
+      hexNumber: "2.0",
+      mapX: 100 / 3,
+      mapY: 50 / 7,
+    }),
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000);
+  });
   const center = player.result.current.territoryHexes[0];
   act(() =>
     player.result.current.queueTerritoryOperation(
@@ -250,14 +261,6 @@ it("publishes a DM demo unlock to the player while preserving separate player dr
       { territoryHexes: [{ ...center, cerealFields: 12 }] },
     ),
   );
-  await act(() =>
-    dm.result.current.commands.onRevealHex({
-      territoryId: "demo-territory",
-      hexNumber: "2.0",
-      mapX: 100 / 3,
-      mapY: 50 / 7,
-    }),
-  );
   expect(
     dmStorage.loadTerritoryDraft("demo-character")?.operations[0].kind,
   ).toBe("hex");
@@ -269,8 +272,9 @@ it("publishes a DM demo unlock to the player while preserving separate player dr
       (hex) => hex.hexNumber === "2.0" && hex.dmRevealed,
     ),
   ).toBe(false);
-  await act(() => dm.result.current.controller.pushDmTabToSheet("territories"));
-  expect(dm.result.current.controller.dmTabPushSuccess).toBe("territories");
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1500);
+  });
   expect((await dmApi.loadTabSyncRevisions("demo-character")).territories).toBe(
     1,
   );

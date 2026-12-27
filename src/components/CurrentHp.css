@@ -1,0 +1,82 @@
+:is(.chat-panel, .character-record) button.hp-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  background: #fffaf1;
+  font: inherit;
+  font-weight: 700;
+  border: 1px solid #cfb896;
+  border-radius: 6px;
+  padding: 0 12px;
+  margin-block: 4px;
+  min-width: min(76px, 100%);
+  max-width: 100%;
+  min-height: 44px;
+  color: #801b29;
+}
+:is(.chat-panel, .character-record) button.hp-value:hover {
+  background: #fff4df;
+  border-color: #a27d4f;
+}
+:is(
+    .character-record .record-details,
+    .reference-stats,
+    .scene-sheet .paper-stats
+  )
+  > div:has(.hp-edit) {
+  grid-column: 1 / -1;
+}
+.hp-edit {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font:
+    16px system-ui,
+    sans-serif;
+}
+.hp-edit .hp-limit {
+  color: #653f25;
+  font:
+    600 16px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+:is(.character-record, .chat-panel) .hp-edit input {
+  font: inherit;
+  flex: 1 1 66px;
+  width: 0;
+  min-width: 56px;
+  max-width: 120px;
+  padding: 6px;
+  color: #321f16;
+  background: #fffcf6;
+  border: 1px solid #987550;
+  border-radius: 6px;
+  min-height: 44px;
+}
+:is(.character-record, .chat-panel) .hp-edit button {
+  cursor: pointer;
+  width: 44px;
+  min-height: 44px;
+  background: #fff9ee;
+  color: #431e18;
+  border: 1px solid #b69a78;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+:is(.character-record, .chat-panel) .hp-edit button[type="submit"] {
+  color: white;
+  background: #234e35;
+}
+.hp-edit small {
+  flex: 1 0 100%;
+}
+.hp-edit [role="alert"] {
+  color: #801b29;
+}

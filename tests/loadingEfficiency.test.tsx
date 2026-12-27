@@ -98,9 +98,11 @@ it("reuses fresh character data and cached roster, but reloads a dataset when it
   expect(callsForFirst(retainers)).toBe(1);
   expect(callsForFirst(territories)).toBe(1);
   expect(roster).not.toHaveBeenCalled();
-  await api.markTabAuthoritative({
+  await api.saveJournalEntry({
     characterId: "demo-character",
-    tab: "journal",
+    title: "New entry",
+    notes: "Campaign update",
+    tags: [],
   });
   await act(() => result.current.selectCharacter("demo-character-2"));
   await ready(result);
@@ -110,11 +112,11 @@ it("reuses fresh character data and cached roster, but reloads a dataset when it
   expect(callsForFirst(retainers)).toBe(1);
   expect(callsForFirst(territories)).toBe(1);
 });
-it("keeps refresh progress with the character name and inside its dropdown", async () => {
+it("keeps refresh progress with the character name and inside Characters", async () => {
   const journal = deferred<Awaited<ReturnType<typeof api.loadJournalData>>>();
   vi.spyOn(api, "loadJournalData").mockReturnValue(journal.promise);
   const view = render(<App />);
-  const selector = await screen.findByRole("button", {
+  const selector = await screen.findByRole("group", {
     name: "Rowan Ashford",
     hidden: true,
   });
@@ -133,16 +135,23 @@ it("keeps refresh progress with the character name and inside its dropdown", asy
       name: "Refreshing journal",
     }),
   ).toBeNull();
-  fireEvent.click(selector);
-  const menu = view.container.querySelector<HTMLElement>(".character-menu")!;
   expect(
-    within(menu).getByRole("complementary", {
+    view.container.querySelector(".character-menu, .character-button"),
+  ).toBeNull();
+  fireEvent.click(view.container.querySelector(".desktop-nav .roster-link")!);
+  await screen.findByRole("complementary", {
+    hidden: true,
+    name: "Data and save status",
+  });
+  const roster = view.container.querySelector<HTMLElement>(".page-content")!;
+  expect(
+    within(roster).getByRole("complementary", {
       hidden: true,
       name: "Data and save status",
     }),
   ).toBeTruthy();
   expect(
-    within(menu).getAllByRole("progressbar", { hidden: true }),
+    within(roster).getAllByRole("progressbar", { hidden: true }),
   ).toHaveLength(1);
   await act(async () =>
     journal.resolve({
@@ -159,7 +168,7 @@ it("keeps refresh progress with the character name and inside its dropdown", asy
 });
 it("keeps automatic checks quiet beside the character name but shows manual refresh progress", async () => {
   const view = render(<App />);
-  const selector = await screen.findByRole("button", {
+  const selector = await screen.findByRole("group", {
     name: "Rowan Ashford",
     hidden: true,
   });
@@ -184,27 +193,44 @@ it("keeps automatic checks quiet beside the character name but shows manual refr
   expect(
     within(selector).queryByRole("progressbar", { hidden: true }),
   ).toBeNull();
-  fireEvent.click(selector);
-  const menu = view.container.querySelector<HTMLElement>(".character-menu")!;
+  expect(
+    view.container.querySelector(".character-menu, .character-button"),
+  ).toBeNull();
+  fireEvent.click(view.container.querySelector(".desktop-nav .roster-link")!);
+  await screen.findByRole("complementary", {
+    hidden: true,
+    name: "Data and save status",
+  });
+  const roster = view.container.querySelector<HTMLElement>(".page-content")!;
   await waitFor(() =>
     expect(
       within(
-        menu.querySelector<HTMLElement>(".workflow-status")!,
+        roster.querySelector<HTMLElement>(".workflow-status")!,
       ).getByRole<HTMLButtonElement>("button", {
         hidden: true,
         name: "Refresh now",
       }).disabled,
     ).toBe(true),
   );
-  expect(within(menu).queryByRole("progressbar", { hidden: true })).toBeNull();
-  expect(within(menu).getByText("Campaign changes confirmed")).toBeTruthy();
-  expect(within(menu).queryByText("Checking campaign updates…")).toBeNull();
+  expect(
+    within(roster.querySelector<HTMLElement>(".workflow-status")!).queryByRole(
+      "progressbar",
+      { hidden: true },
+    ),
+  ).toBeNull();
+  expect(within(roster).getByText("Campaign changes confirmed")).toBeTruthy();
+  expect(within(roster).queryByText("Checking campaign updates…")).toBeNull();
   await act(async () =>
     revisions.resolve({ wallet: 0, journal: 0, retainers: 0, territories: 0 }),
   );
   await waitFor(() => expect(journalRead).toHaveBeenCalled());
-  expect(within(menu).queryByRole("progressbar", { hidden: true })).toBeNull();
-  expect(within(menu).getByText("Campaign changes confirmed")).toBeTruthy();
+  expect(
+    within(roster.querySelector<HTMLElement>(".workflow-status")!).queryByRole(
+      "progressbar",
+      { hidden: true },
+    ),
+  ).toBeNull();
+  expect(within(roster).getByText("Campaign changes confirmed")).toBeTruthy();
   await act(async () =>
     journalRefresh.resolve({
       ok: true,
@@ -213,7 +239,7 @@ it("keeps automatic checks quiet beside the character name but shows manual refr
     }),
   );
   const refresh = within(
-    menu.querySelector<HTMLElement>(".workflow-status")!,
+    roster.querySelector<HTMLElement>(".workflow-status")!,
   ).getByRole<HTMLButtonElement>("button", {
     hidden: true,
     name: "Refresh now",
@@ -228,7 +254,9 @@ it("keeps automatic checks quiet beside the character name but shows manual refr
       within(selector).getByRole("progressbar", { hidden: true }),
     ).toBeTruthy(),
   );
-  expect(within(menu).getByRole("progressbar", { hidden: true })).toBeTruthy();
+  expect(
+    within(roster).getByRole("progressbar", { hidden: true }),
+  ).toBeTruthy();
   await act(async () =>
     manual.resolve({ wallet: 0, journal: 0, retainers: 0, territories: 0 }),
   );

@@ -1,0 +1,145 @@
+.panorama-editor {
+  border-block: 1px solid #ccbaa2;
+  padding: 12px 0;
+  margin: 8px 0 15px;
+}
+.panorama-editor summary {
+  cursor: pointer;
+  font:
+    bold 19px/1.4 Georgia,
+    serif;
+  color: #533019;
+}
+.panorama-form {
+  padding-top: 12px;
+}
+.panorama-form .pan-check {
+  display: flex;
+  align-items: center;
+  font-weight: 550;
+  gap: 8px;
+  min-height: 32px;
+  margin: 2px 0;
+}
+.pan-check input[type="checkbox"] {
+  accent-color: #6d1721;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+}
+.pan-row,
+.pan-services {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 12px;
+}
+.pan-sample {
+  width: 100%;
+  max-height: 250px;
+  object-fit: contain;
+  background: #301913;
+  display: block;
+  border-radius: 4px;
+}
+.pan-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.pan-buttons strong {
+  font:
+    bold 20px Georgia,
+    serif;
+  margin-right: auto;
+}
+.pan-art {
+  margin: 14px 0;
+  padding-block: 10px;
+  border-block: 1px solid #d9c8ae;
+}
+.pan-art summary {
+  font:
+    600 15px system-ui,
+    sans-serif;
+}
+.pan-plan {
+  max-height: 320px;
+  overflow: auto;
+}
+.pan-plan img {
+  display: block;
+  width: 100%;
+}
+.panorama-form input[type="file"] {
+  max-width: 100%;
+}
+.pan-profile,
+.pan-stock {
+  margin: 10px 0;
+  padding: 10px;
+  border: 1px solid #cdbda4;
+  border-radius: 5px;
+}
+.pan-stock .pan-buttons > :is(select, input) {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.pan-stock .pan-pcs {
+  max-height: 240px;
+  overflow: auto;
+}
+.pan-stock .pan-check {
+  min-height: 38px;
+}
+.pan-entry {
+  border-top: 1px solid #d7cabb;
+  overflow-wrap: anywhere;
+}
+.pan-entry .pan-select {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  padding: 10px 6px;
+  text-align: left;
+  background: none;
+}
+.pan-entry .pan-select[aria-expanded="true"] {
+  background: #ece1cc;
+}
+.pan-select small {
+  flex: none;
+  max-width: 48%;
+  text-align: right;
+}
+.pan-edit {
+  padding: 10px;
+  background: #f7f0e4;
+}
+.pan-edit label:not(.pan-check) {
+  margin-top: 10px;
+}
+.pan-pcs {
+  background: #fffcf5;
+  padding: 4px 8px;
+  max-height: 160px;
+  overflow: auto;
+}
+@media (max-width: 530px) {
+  .pan-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pan-buttons button {
+    flex: auto;
+  }
+  .pan-services .pan-check {
+    font-size: 13px;
+    min-height: 40px;
+  }
+}

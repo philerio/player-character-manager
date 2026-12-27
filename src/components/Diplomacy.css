@@ -1,0 +1,448 @@
+.diplo {
+  --dip-rule: #d4c5ad;
+  --dip-red: #811f25;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  color: #35241c;
+  background: #fffcf5;
+  overflow-wrap: anywhere;
+}
+.diplo * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.dip-tools,
+.diplo .dip-check {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.diplo h3,
+.diplo h4,
+.dip-row strong {
+  font-family: Georgia, serif;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+.diplo button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 14px;
+  min-height: 42px;
+  font:
+    600 14px/1.25 system-ui,
+    sans-serif;
+  color: #46291e;
+  background: #fffaf0;
+  border: 1px solid #b69b79;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.diplo button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.diplo .dip-link,
+.dip-index > nav button {
+  border: 0;
+  background: none;
+  color: var(--dip-red);
+  padding-inline: 4px;
+}
+.diplo .dip-main {
+  color: white;
+  background: var(--dip-red);
+  border-color: var(--dip-red);
+}
+.dip-index > select {
+  margin-bottom: 10px;
+}
+.dip-index > nav {
+  display: grid;
+  margin-bottom: 16px;
+}
+.dip-index > nav button {
+  border-radius: 0;
+  gap: 12px;
+  justify-content: flex-start;
+  padding-inline: 10px;
+  border-bottom: 1px solid var(--dip-rule);
+  text-align: left;
+}
+.diplo button[aria-pressed="true"] {
+  border-color: var(--dip-red);
+  color: var(--dip-red);
+  background: #f2e7d6;
+}
+.dip-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px clamp(16px, 4vw, 44px) 32px;
+}
+.dip-content {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.dip-body h3 {
+  margin: 12px 0;
+  font-size: 29px;
+}
+.dip-body h4 {
+  margin: 22px 0 8px;
+  font-size: 21px;
+}
+.dip-body p {
+  margin: 10px 0 16px;
+}
+.dip-text {
+  white-space: pre-wrap;
+  max-width: 78ch;
+  font:
+    18px/1.5 Georgia,
+    serif;
+}
+.dip-private,
+.diplo [role="alert"],
+.diplo [role="status"] {
+  padding: 12px 16px;
+  border-left: 3px solid #936a2b;
+  background: #f4eddb;
+  font: 15px/1.5 system-ui;
+}
+.diplo [role="alert"] {
+  color: #821d1d;
+  background: #fff0ec;
+  border-color: currentColor;
+}
+.diplo [role="status"] {
+  color: #194832;
+  background: #edf2e1;
+  border-color: currentColor;
+}
+.dip-empty {
+  padding: 28px 10px;
+  color: #675142;
+  text-align: center;
+}
+.diplo label {
+  display: grid;
+  align-content: center;
+  font-weight: 600;
+  gap: 5px;
+  margin: 8px 0;
+}
+.diplo input:not([type="checkbox"], [type="radio"]),
+.diplo textarea,
+.diplo select {
+  font:
+    400 16px/1.35 system-ui,
+    sans-serif;
+  min-height: 43px;
+  border: 1px solid #baa786;
+  border-radius: 6px;
+  background: #fffdf8;
+  width: 100%;
+  padding: 9px;
+  color: inherit;
+}
+.diplo textarea {
+  resize: vertical;
+}
+.diplo .dip-check {
+  font-weight: 500;
+  cursor: pointer;
+  gap: 8px;
+  min-height: 38px;
+}
+.dip-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--dip-red);
+  flex: none;
+}
+.diplo .dip-tools {
+  flex-wrap: wrap;
+  margin: 10px 0 18px;
+}
+.diplo .dip-tools > input,
+.diplo .dip-tools > select {
+  flex: 1 1 175px;
+}
+.dip-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px 20px;
+}
+.diplo details {
+  margin: 6px 0;
+  border-block: 1px solid var(--dip-rule);
+  padding: 10px 0;
+}
+.diplo summary {
+  font-weight: 600;
+  cursor: pointer;
+  color: #25523b;
+}
+.dip-list {
+  max-height: 220px;
+  overflow: auto;
+}
+.diplo .dip-row {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 20px;
+  text-align: left;
+  border-width: 1px 0 0;
+  border-color: var(--dip-rule);
+  border-radius: 0;
+  padding: 18px 6px;
+  width: 100%;
+  background: transparent;
+  color: #184932;
+}
+.diplo .dip-row strong {
+  display: block;
+  font-size: 21px;
+  color: #382119;
+}
+.dip-row small {
+  display: block;
+  font-size: 14px;
+  font-weight: 400;
+  color: #624c3e;
+  margin-top: 6px;
+}
+.diplo button:not(:disabled):hover {
+  background: #eee3d0;
+  color: #70221d;
+}
+.diplo .dip-main:not(:disabled):hover {
+  background: #591115;
+  color: white;
+}
+@media (max-width: 650px) {
+  .dip-grid {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+  .diplo .dip-tools {
+    gap: 8px;
+  }
+  .diplo .dip-tools > button {
+    flex: 1 1 auto;
+  }
+  .dip-body {
+    padding-top: 10px;
+  }
+}
+.diplo [hidden],
+.diplo .dip-back {
+  display: none;
+}
+.dip-body:has(.diplomatic-records) {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dip-body:has(.diplomatic-records) > .dip-content {
+  flex: 1;
+  min-height: 0;
+}
+.dip-body:has(.diplomatic-records) > p {
+  margin: 0;
+}
+.diplomatic-records {
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(310px, 36%) minmax(0, 1fr);
+}
+.dip-index,
+.dip-selection {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px;
+}
+.dip-index {
+  background: #faf4e9;
+  border-right: 1px solid var(--dip-rule);
+}
+.dip-filters {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 16px;
+}
+.diplo .dip-row[aria-current="true"] {
+  background: #eee5d2;
+  box-shadow: inset 3px 0 var(--dip-red);
+}
+.diplo .dip-row {
+  gap: 10px;
+  padding: 16px 10px;
+}
+.diplo .dip-row strong {
+  font-size: 19px;
+}
+.dip-welcome {
+  color: #6c5842;
+  text-align: center;
+  margin: clamp(32px, 20vh, 165px) auto 0;
+  max-width: 36ch;
+}
+.envoy-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 36px;
+}
+.envoy-choices {
+  max-height: 216px;
+  overflow: auto;
+}
+.envoy-heading,
+.dispatch-review {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.envoy-heading h4,
+.envoy-columns > div > h4:first-child {
+  margin: 8px 0;
+}
+.dispatch-review {
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--dip-rule);
+}
+.dispatch-review button {
+  flex: none;
+}
+.dispatch-review p {
+  margin: 4px 0;
+}
+.diplo label.envoy-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 400;
+  padding: 10px;
+  border: 1px solid var(--dip-rule);
+  border-radius: 6px;
+}
+.envoy-option input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--dip-red);
+  margin: 0;
+}
+.envoy-option span {
+  flex: 1;
+}
+.envoy-option small {
+  display: block;
+  color: #644f42;
+  font-size: 13px;
+}
+.envoy-option > small {
+  max-width: 35%;
+  text-align: right;
+  color: #1f553c;
+}
+.diplo .envoy-option:has(:checked) {
+  background: #f0efdc;
+  border-color: #798552;
+}
+.diplo .envoy-option:has(:disabled) {
+  cursor: default;
+  background: #eee9de;
+}
+.mission-legs {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  gap: 2px;
+  font-size: 13px;
+}
+.mission-legs li {
+  flex: 1;
+  padding: 7px 0;
+  text-align: center;
+  border-top: 4px solid #365538;
+  color: #365538;
+}
+.mission-legs li[aria-current] {
+  font-weight: bold;
+  color: var(--dip-red);
+  border-color: currentColor;
+}
+.mission-legs li[aria-current] ~ li {
+  border-color: #ddd3be;
+  color: #785e46;
+}
+.dip-selection {
+  container-type: inline-size;
+}
+@container (max-width:600px) {
+  .envoy-columns {
+    display: block;
+  }
+  .dispatch-review {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+@media (max-width: 760px) {
+  .diplomatic-records,
+  .envoy-columns {
+    display: block;
+  }
+  .dip-index,
+  .dip-selection {
+    padding: 12px 16px 22px;
+    height: 100%;
+    border: 0;
+  }
+  .diplomatic-records[data-detail="true"] .dip-index,
+  .diplomatic-records[data-detail="false"] .dip-selection {
+    display: none;
+  }
+  .diplo .dip-back {
+    display: inline-flex;
+  }
+  .mission-legs {
+    font-size: clamp(11px, 3.1vw, 13px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dip-pane {
+    animation: dip-in 0.18s ease-out;
+  }
+  @keyframes dip-in {
+    from {
+      opacity: 0.65;
+      transform: translateX(18px);
+    }
+  }
+  @media (max-width: 760px) {
+    .diplomatic-records[data-detail="false"] > .dip-index {
+      animation: dip-return 0.16s ease-out;
+    }
+    @keyframes dip-return {
+      from {
+        opacity: 0.65;
+        transform: translateX(-18px);
+      }
+    }
+  }
+}

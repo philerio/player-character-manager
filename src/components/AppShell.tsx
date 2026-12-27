@@ -1,6 +1,13 @@
-import { BackendStatus } from "./BackendStatus";
-import { version } from "../../package.json";
-import { DataDiagnostics } from "./DataDiagnostics";
+import type { OpenNote } from "./JournalViews";
+import { needsSaveApproval } from "../app/services/resources";
+import { campaignNow } from "../app/campaignClock";
+import { timeLockMessage } from "../../shared/availability";
+import { deferredViews } from "./deferredViews";
+import { useState, useEffect, useMemo, useLayoutEffect, useRef } from "react";
+import type { DmMailTarget } from "../../shared/mail";
+import type { ResourceName } from "../app/services/campaign";
+import { PendingSaves, ReviewDialog } from "./Recovery";
+import { CampaignHeader } from "./CampaignHeader";
 import {
   ResourceFeedback,
   CharacterLoadingIndicator,
@@ -9,78 +16,267 @@ import {
   ActionFailureFeedback,
 } from "./DataFeedback";
 import { useAccountCommands } from "../app/useAccountCommands";
-import { territoryActions } from "../app/territoryActions";
-import { useTerritoryCommands } from "../app/useTerritoryCommands";
-import { apiBackend, demoRole, isDemoMode } from "../app/runtime";
+import {
+  apiBackend,
+  demoRole,
+  isDemoMode,
+  databaseWallet,
+} from "../app/runtime";
 import { resetDemo } from "../app/storage";
+import { CalendarButton } from "./CalendarButton";
+import { CalendarContext } from "../app/deadlines";
+import type { WorldCalendar } from "../../shared/worldClock";
 
-import {
-  ChevronDown,
-  Menu,
-  Pencil,
-  Plus,
-  Shield,
-  Sword,
-  UserRound,
-} from "lucide-react";
-
-import { hasSheetsConnection } from "../google-sheets-api";
-
-import {
-  PortraitViewer,
-  LoginScreen,
-  FirstPasswordScreen,
-  EditCharacterModal,
-  DeleteCharacterModal,
-} from "./AccountViews";
-import {
-  CharacterModal,
-  WalletView,
-  RecurringExpensesModal,
-  FullLedgerModal,
-  TransactionModal,
-  PurchaseModal,
-} from "./WalletViews";
-import { TerritoriesView, TerritoryModal } from "./TerritoryViews";
-import {
-  JournalView,
-  JournalEntryModal,
-  RetainersView,
-  RetainerModal,
-  PlayerManagementView,
-} from "./CampaignViews";
+import { getAccessRevision, hasSheetsConnection } from "../google-sheets-api";
 
 import type { useAppController } from "../app/useAppController";
+
+const account = deferredViews(
+  "account screens",
+  () => import("./AccountViews"),
+);
+const AccountEntry = deferredViews(
+  "sign-in",
+  () => import("./AccountEntry"),
+).view((m) => m.AccountEntry);
+const PortraitViewer = account.view(
+  (m) => m.PortraitViewer,
+  (p) => p.onClose(),
+);
+
+const wallet = deferredViews("wallet", () => import("./WalletViews"));
+const WalletView = wallet.view((m) => m.WalletView);
+const RecurringExpensesModal = wallet.view(
+  (m) => m.RecurringExpensesModal,
+  (p) => p.onClose(),
+);
+const FullLedgerModal = wallet.view(
+  (m) => m.FullLedgerModal,
+  (p) => p.onClose(),
+);
+const TransactionModal = wallet.view(
+  (m) => m.TransactionModal,
+  (p) => p.onClose(),
+);
+const PurchaseModal = deferredViews(
+  "equipment catalog",
+  () => import("./PurchaseModal"),
+).view(
+  (m) => m.PurchaseModal,
+  (p) => p.onClose(),
+);
+
+const journal = deferredViews("journal", () => import("./JournalViews"));
+const JournalView = journal.view((m) => m.JournalView);
+const JournalEntryModal = journal.view(
+  (m) => m.JournalEntryModal,
+  (p) => p.onClose(),
+);
+
+const characterDialogs = deferredViews(
+  "character details",
+  () => import("./CharacterDialogs"),
+);
+const EditCharacterModal = characterDialogs.view(
+  (m) => m.EditCharacterModal,
+  (p) => p.onClose(),
+);
+const DeleteCharacterModal = characterDialogs.view(
+  (m) => m.DeleteCharacterModal,
+  (p) => p.onClose(),
+);
+
+const rosterViews = deferredViews(
+  "character roster",
+  () => import("./CharacterRoster"),
+);
+const CharacterRoster = rosterViews.view((m) => m.CharacterRoster);
+const registrationViews = deferredViews(
+  "character registration",
+  () => import("./CharacterRegistration"),
+);
+const RegistrationNotice = registrationViews.view((m) => m.RegistrationNotice);
+const CharacterModal = registrationViews.view(
+  (m) => m.CharacterModal,
+  (p) => {
+    if (p.canClose) p.onClose();
+  },
+);
+const map = deferredViews("territories", () => import("./TerritorySection"));
+const TerritorySection = map.view((m) => m.TerritorySection);
+const WorldView = deferredViews("world map", () => import("./WorldView")).view(
+  (m) => m.WorldView,
+);
+const TerritoryModal = map.view(
+  (m) => m.TerritoryModal,
+  (p) => p.onClose(),
+);
+const hirelings = deferredViews("hirelings", () => import("./CampaignViews"));
+const RetainersView = hirelings.view((m) => m.RetainersView);
+const RetainerModal = hirelings.view(
+  (m) => m.RetainerModal,
+  (p) => p.onClose(),
+);
+const management = deferredViews(
+  "player management",
+  () => import("./PlayerManagement"),
+);
+const PlayerManagementView = management.view((m) => m.PlayerManagementView);
+const DmWallets = management.view((m) => m.DmWallets);
+const diagnostics = deferredViews(
+  "campaign checks",
+  () => import("./Diagnostics"),
+);
+const Diagnostics = diagnostics.view((m) => m.Diagnostics);
+const InboxButton = deferredViews(
+  "inbox button",
+  () => import("./InboxButton"),
+).view((m) => m.InboxButton);
+
+const CommandCenter = deferredViews(
+  "command center",
+  () => import("./CommandCenter"),
+).view((m) => m.CommandCenter);
 
 export function AppShell({
   controller,
 }: {
   controller: ReturnType<typeof useAppController>;
 }) {
-  const {
-    onSaveFirstPassword,
-    onLogin,
-    onRegister,
-    onResetPassword,
-    onSignOut,
-    onSendJournal,
-    onLoadRecoveryQuestion,
-  } = useAccountCommands(controller);
-  const {
-    onRecruitmentComplete,
-    onFieldAllocationSaved,
-    onTitheChanged,
-    onAdd,
-    onEdit,
-    onRevealHex,
-    onStartScouting,
-    onCreateCustomMission,
-    onCompleteScoutingForTesting,
-    onPromoteScoutingSerjeants,
-    onViewScoutingResults,
-    onDismissScoutingResult,
-    onSaveHex,
-  } = useTerritoryCommands(controller);
+  const mapExit = useRef<((leave: () => void) => void) | null>(null);
+  const [mapTarget, setMapTarget] = useState<{
+    hexId: string;
+    importSheet: boolean;
+  }>();
+  const [walletMap, keepMap] = useState("");
+  const [rosterTarget, setRosterTarget] = useState<string>();
+  useEffect(() => {
+    const handle = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (
+        !detail?.retainer ||
+        detail.characterId !== controller.selectedCharacterId ||
+        controller.permissions.isDm
+      )
+        return;
+      setRosterTarget(detail.retainer);
+      navigate("retainers");
+    };
+    window.addEventListener("pcm-show-retainer", handle);
+    return () => window.removeEventListener("pcm-show-retainer", handle);
+  });
+  function navigate(section: typeof controller.section) {
+    if (mapExit.current && section !== "world")
+      return mapExit.current(() => go(section));
+    go(section);
+  }
+  function go(section: typeof controller.section) {
+    if (section !== "world") setMapTarget(undefined);
+    browse(false);
+    if (section !== "retainers") setRosterTarget(undefined);
+    if (section !== "wallet") keepMap("");
+    else if (!dm && controller.section === "world")
+      keepMap(controller.selectedCharacterId);
+    if (
+      dm &&
+      (section === "player-management" ||
+        section === "command-center" ||
+        section === "administration" ||
+        section === "world") &&
+      controller.selectedCharacterId
+    )
+      controller.leaveCharacter();
+    if (section === "command-center" || section === "administration") {
+      window.dispatchEvent(new Event("pcm-dm-home"));
+      window.scrollTo(0, 0);
+    }
+    if (section !== controller.section && window.scrollY) window.scrollTo(0, 0);
+    if (section === "journal") journal.preload();
+    if (section === "territories") map.preload();
+    if (section === "retainers") hirelings.preload();
+    if (
+      section === "player-management" &&
+      controller.permissions.playerManagement
+    )
+      management.preload();
+    controller.setSection(section);
+  }
+  const [review, setReview] = useState<ResourceName | null>(null);
+  const [browsing, browse] = useState(false);
+  const [calendar, setCalendar] = useState<WorldCalendar>();
+  const [registeredId, setRegisteredId] = useState("");
+  const [preview, setPreview] = useState({
+    id: "",
+    key: 0,
+    edit: false,
+    details: false,
+  });
+  const dmMail = useRef<((target: DmMailTarget) => void) | null>(null);
+  const previousPage = useRef<{
+    section: typeof controller.section;
+    id: string;
+    scroll: number;
+  } | null>(null);
+  const openRoster = () => {
+    if (dm) {
+      if (controller.selectedCharacterId) controller.leaveCharacter();
+      controller.setSection("wallet");
+      browse(false);
+      window.scrollTo(0, 0);
+      return;
+    }
+    if (!controller.selectedCharacter) {
+      // Return from account administration without activating a character.
+      controller.setSection("wallet");
+      return;
+    }
+    if (browsing) {
+      if (preview.id) {
+        setPreview((p) => ({
+          id: "",
+          key: p.key + 1,
+          edit: false,
+          details: false,
+        }));
+        window.scrollTo(0, 0);
+      }
+      return;
+    }
+    previousPage.current = {
+      section: controller.section,
+      id: controller.selectedCharacterId,
+      scroll: window.scrollY,
+    };
+    browse(true);
+  };
+  function previewSheet(id: string, edit = false, details = false) {
+    controller.setModal(null);
+    if (!controller.selectedCharacterId || browsing) window.scrollTo(0, 0);
+    openRoster();
+    setPreview((p) => ({ id, key: p.key + 1, edit, details }));
+  }
+  // The roster temporarily covers the current page. Preserve its scroll
+  // position only when returning to the same tab for the same character.
+  useLayoutEffect(() => {
+    const previous = previousPage.current;
+    if (!previous) return;
+    if (browsing) {
+      if (window.scrollY) window.scrollTo(0, 0);
+      return;
+    }
+    previousPage.current = null;
+    const y =
+      previous.id === controller.selectedCharacterId &&
+      previous.section === controller.section
+        ? previous.scroll
+        : 0;
+    if (window.scrollY !== y) window.scrollTo(0, y);
+  }, [browsing, controller.selectedCharacterId, controller.section]);
+  useEffect(() => {
+    setReview(null);
+    browse(false);
+  }, [controller.selectedCharacterId, controller.authenticated]);
+  const { onSignOut, onSendJournal } = useAccountCommands(controller);
   const {
     background,
     retainerProgress,
@@ -90,48 +286,23 @@ export function AppShell({
     journalSyncError,
     journalDraftDirty,
     rosterReady,
-    loginOptionsStatus,
-    loginOptionsError,
-    retryLoginOptions,
     authenticated,
-    passwordChangeToken,
-    setCurrentPlayer,
     currentPlayer,
-    setPlayers,
     players,
-    setCharacters,
     characters,
-    selectedCharacterIdRef,
-    setSelectedCharacterId,
-    setPasswordChangeToken,
-    setAuthenticated,
-    loginOptions,
-    setPermissions,
-    accountPermissions,
-    visibleNavItems,
-    section,
     setSection,
     permissions,
-    editingCampaignName,
-    campaignName,
-    saveCampaignName,
-    setEditingCampaignName,
     selectedCharacter,
     setPortraitViewer,
-    characterMenu,
-    setCharacterMenu,
+    profileCharacter,
     setModal,
     profileHasUnsyncedChanges,
     profileSyncing,
-    dmOwnsSelectedCharacter,
+
     profileSyncError,
-    profileSyncSuccess,
+
     syncWholeProfile,
-    characterPlayers,
-    expandedPlayerId,
-    setExpandedPlayerId,
     selectedCharacterId,
-    selectCharacter,
     rosterRefreshing,
     rosterRefreshError,
     refreshRoster,
@@ -154,31 +325,15 @@ export function AppShell({
     importWalletFile,
     backUpCurrentWallet,
     restoreCurrentWalletBackup,
-    territories,
     retainers,
-    scoutingMissions,
-    customMissions,
-    territoryHexes,
     interfaceIsDm,
     territoryDraftDirty,
     territorySyncing,
     territorySyncError,
-    territoryLastSyncedAt,
-    refreshTerritoryDataFromCampaign,
-    dmTabPushing,
-    dmTabPushSuccess,
-    pushDmTabToSheet,
-    applySystemWalletTransactionLocally,
-    setRecurringExpenses,
+    refreshTerritoryDataFromCampaign: replaceTerritory,
+
     retainerDraftDirty,
-    setRetainers,
-    setRetainerDraftDirty,
-    setTerritories,
-    queueTerritoryOperation,
-    persistLocalTerritoryState,
     setEditingTerritory,
-    setScoutingMissions,
-    setTerritoryHexes,
     journalEntries,
     setEditingJournalEntry,
     setEditingRetainer,
@@ -187,7 +342,7 @@ export function AppShell({
     retainerSyncing,
     retainerSyncError,
     retainerLastSyncedAt,
-    refreshRetainersFromCampaign,
+    refreshRetainersFromCampaign: replaceRetainers,
     discordWebhookConfigured,
     refreshPlayerRoster,
     changePlayerAccess,
@@ -216,6 +371,10 @@ export function AppShell({
     recordTransaction,
     portraitViewer,
   } = controller;
+  const recipients = useMemo(
+    () => characters.filter((c) => c.characterId !== selectedCharacterId),
+    [characters, selectedCharacterId],
+  );
   const characterBusy =
     background.refreshing ||
     rosterRefreshing ||
@@ -225,13 +384,94 @@ export function AppShell({
     profileSyncing;
   const characterVisiblyBusy =
     profileSyncing ||
-    Boolean(dmTabPushing) ||
     background.foregroundRefreshing ||
     (!background.refreshing &&
       (rosterRefreshing ||
         retainerSyncing ||
         territorySyncing ||
         journalSyncing));
+  const d1 = apiBackend === "d1" && !isDemoMode;
+  // Unsubmitted text lives only in this signed-in session, separately from the saved offline queue.
+  const openNotes = useMemo(
+    () => new Map<string, OpenNote>(),
+    [currentPlayer?.playerId, authenticated],
+  );
+  const noteKey = (entryId?: string) =>
+    JSON.stringify([selectedCharacterId, entryId]);
+  const editingKey = noteKey(editingJournalEntry?.entryId);
+  const needsSelection = (d1 || isDemoMode) && !selectedCharacter;
+  const dm = d1 && permissions.isDm && currentPlayer?.role === "dm";
+  const timeLock =
+    d1 && !dm ? selectedCharacter?.availability?.timeLock : undefined;
+  // Normal roster sync picks up DM corrections and resumed sessions. Also
+  // ask the server at midnight if the character stays open through release.
+  useEffect(() => {
+    if (!timeLock) return;
+    const delay = timeLock.until - campaignNow();
+    if (delay < 0 || delay > 2_147_480_000) return;
+    const timer = window.setTimeout(
+      () => void refreshRoster().catch(() => {}),
+      delay + 250,
+    );
+    return () => clearTimeout(timer);
+  }, [timeLock, refreshRoster]);
+  const home =
+    dm &&
+    needsSelection &&
+    (controller.section === "command-center" ||
+      controller.section === "administration");
+  const accountPage =
+    home ||
+    controller.section === "world" ||
+    (controller.section === "player-management" &&
+      permissions.playerManagement);
+  const rosterVisible = (needsSelection && !accountPage) || browsing;
+  const section =
+    needsSelection && !accountPage ? undefined : controller.section;
+  const activePage =
+    rosterVisible || (dm && selectedCharacter) ? "characters" : section;
+  const openCharacters = () => {
+    if (mapExit.current) mapExit.current(openRoster);
+    else openRoster();
+  };
+  useEffect(() => {
+    if (!rosterVisible && preview.id)
+      setPreview({ id: "", key: 0, edit: false, details: false });
+    if (
+      registeredId &&
+      (rosterVisible ||
+        modal ||
+        section !== "wallet" ||
+        selectedCharacterId !== registeredId)
+    )
+      setRegisteredId("");
+  }, [
+    rosterVisible,
+    preview.id,
+    registeredId,
+    section,
+    modal,
+    selectedCharacterId,
+  ]);
+  const refreshRetainersFromCampaign = async () =>
+    retainerDraftDirty ? setReview("retainers") : replaceRetainers();
+  const refreshTerritoryDataFromCampaign = async () =>
+    territoryDraftDirty ? setReview("territories") : replaceTerritory();
+  const pendingResource =
+    section === "journal" && journalDraftDirty
+      ? "journal"
+      : section === "retainers" && retainerDraftDirty
+        ? "retainers"
+        : section === "territories" && territoryDraftDirty
+          ? "territories"
+          : null;
+  const heldChanges =
+    d1 &&
+    permissions.isDm &&
+    profileHasUnsyncedChanges &&
+    (["journal", "retainers", "territories"] as const).some((name) =>
+      needsSaveApproval(name, selectedCharacterId),
+    );
   const characterError =
     background.error ||
     retainerSyncError ||
@@ -245,6 +485,12 @@ export function AppShell({
       : journalSyncing
         ? journalProgress
         : background.progress;
+  const owner =
+    dm && selectedCharacter
+      ? controller.characterPlayers.find(
+          (p) => p.playerId === selectedCharacter.playerId,
+        )?.displayName || selectedCharacter.playerId
+      : "";
   const characterStatus = selectedCharacterId ? (
     <WorkflowStatus
       compact
@@ -254,35 +500,23 @@ export function AppShell({
           (state.status === "loading" && state.hasData),
       )}
       online={background.online}
-      busy={characterBusy || Boolean(dmTabPushing)}
+      busy={characterBusy}
       showProgress={characterVisiblyBusy}
-      phase={dmTabPushing ? "Publishing campaign changes…" : background.phase}
+      phase={characterProgress?.label || background.phase}
       error={characterError}
       pending={retainerDraftDirty || territoryDraftDirty || journalDraftDirty}
-      dm={permissions.isDm && !dmOwnsSelectedCharacter}
+      held={heldChanges}
       progress={characterProgress}
       refresh={syncWholeProfile}
     />
   ) : null;
   if (hasSheetsConnection() && !authenticated) {
-    return passwordChangeToken ? (
-      <FirstPasswordScreen onSave={onSaveFirstPassword} />
-    ) : (
-      <LoginScreen
-        requiresPlayerSelection={apiBackend !== "d1"}
-        players={loginOptions}
-        optionsStatus={loginOptionsStatus}
-        optionsError={loginOptionsError}
-        onRetryOptions={retryLoginOptions}
-        onLogin={onLogin}
-        onRegister={onRegister}
-        onLoadRecoveryQuestion={onLoadRecoveryQuestion}
-        onResetPassword={onResetPassword}
-      />
-    );
+    return <AccountEntry controller={controller} />;
   }
 
-  return (
+  if (needsSelection && !rosterReady && !rosterRefreshError)
+    return <main role="status">Loading character roster…</main>;
+  const shell = (
     <main className="app-shell">
       {isDemoMode && (
         <aside className="demo-banner" aria-label="Demo mode">
@@ -297,575 +531,428 @@ export function AppShell({
           </button>
         </aside>
       )}
-      <aside className="sidebar">
-        <div className="campaign-mark" aria-label="Player Character Manager">
-          <div className="seal">
-            <img
-              src="/player-character-manager-icon-192.png"
-              alt=""
-              className="seal-icon"
-            />
-          </div>
-          <span>Player Character</span>
-          <strong>Manager</strong>
-        </div>
-
-        <nav className="desktop-nav" aria-label="Main navigation">
-          {visibleNavItems.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                className={section === item.id ? "nav-link active" : "nav-link"}
-                onClick={() => setSection(item.id)}
-              >
-                <Icon size={22} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="sidebar-flourish">
-          <Shield size={28} />
-          {permissions.isDm && editingCampaignName ? (
-            <input
-              className="campaign-name-input"
-              defaultValue={campaignName}
-              autoFocus
-              maxLength={120}
-              aria-label="Campaign name"
-              onBlur={(event) =>
-                void saveCampaignName(event.currentTarget.value)
-              }
-              onKeyDown={(event) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-                if (event.key === "Escape") setEditingCampaignName(false);
-              }}
-            />
-          ) : (
-            <button
-              className={
-                permissions.isDm ? "campaign-name editable" : "campaign-name"
-              }
-              disabled={!permissions.isDm}
-              title={
-                permissions.isDm ? "Click to edit campaign name" : undefined
-              }
-              onClick={() => setEditingCampaignName(true)}
-            >
-              {campaignName}
-              {permissions.isDm && <Pencil size={12} />}
-            </button>
-          )}
-          <small
-            className="app-version"
-            aria-label={`Application version ${version}`}
-          >
-            v{version}
-          </small>
-        </div>
-      </aside>
-
       <div className="main-area">
-        <header className="topbar">
-          <button
-            className="mobile-menu"
-            aria-label="Open navigation"
-            onClick={() => setSection("wallet")}
-          >
-            <Menu />
-          </button>
-          <div className="character-wrap">
-            {selectedCharacter?.portraitUrl ? (
-              <button
-                className="character-crest has-portrait"
-                type="button"
-                aria-label={`View ${selectedCharacter.name} portrait full size`}
-                title="View portrait full size"
-                onClick={() => setPortraitViewer(selectedCharacter)}
-              >
-                <img
-                  src={selectedCharacter.portraitUrl}
-                  alt={`${selectedCharacter.name} portrait`}
-                />
-              </button>
-            ) : (
-              <div className="character-crest" aria-hidden="true">
-                <Sword size={22} />
-              </div>
-            )}
-            <div className="character-title">
-              <div className="character-heading">
-                <button
-                  className="character-button"
-                  aria-label={selectedCharacter?.name || "Choose character"}
-                  aria-expanded={characterMenu}
-                  onClick={() => setCharacterMenu((open) => !open)}
-                >
-                  <span className="character-selector-label">
-                    <span>{selectedCharacter?.name || "Choose character"}</span>
-                    {characterVisiblyBusy && (
-                      <CharacterLoadingIndicator
-                        name={selectedCharacter?.name || "selected character"}
-                        progress={characterProgress}
-                      />
-                    )}
-                    {!characterVisiblyBusy && characterError && (
-                      <span className="character-status-hint">
-                        Action needed
-                      </span>
-                    )}
-                  </span>
-                  <ChevronDown size={18} />
-                </button>
-                {selectedCharacter && (
-                  <button
-                    className="edit-character-button"
-                    aria-label={`Edit ${selectedCharacter.name}`}
-                    title={`Edit ${selectedCharacter.name}`}
-                    onClick={() => {
-                      setCharacterMenu(false);
-                      setModal("edit-character");
-                    }}
-                  >
-                    <Pencil size={17} />
-                  </button>
-                )}
-              </div>
-              <small
-                className="app-version mobile-app-version"
-                aria-label={`Application version ${version}`}
-              >
-                v{version}
-              </small>
-            </div>
-            {characterMenu &&
-              (permissions.isDm ? (
-                <div className="character-menu dm-character-menu">
-                  {characterStatus}
-                  <DataDiagnostics characterId={selectedCharacterId} />
-                  <BackendStatus />
-                  {selectedCharacter && hasSheetsConnection() && (
-                    <div className="character-menu-sync-header">
-                      <div className="character-menu-sync-name">
-                        <strong>{selectedCharacter.name}</strong>
-                        <span>
-                          {selectedCharacter.class} · Level{" "}
-                          {selectedCharacter.level}
-                        </span>
-                      </div>
-                      <button
-                        className={`character-sync-button ${profileHasUnsyncedChanges ? "has-changes" : ""}`}
-                        type="button"
-                        disabled={
-                          profileSyncing ||
-                          (permissions.isDm && !dmOwnsSelectedCharacter)
-                        }
-                        title={
-                          permissions.isDm && !dmOwnsSelectedCharacter
-                            ? "Campaign data refreshes in the background. Use Refresh Player Data to explicitly replace a local DM working copy."
-                            : profileSyncError
-                              ? profileSyncError
-                              : profileSyncSuccess
-                                ? "Sync successful"
-                                : "Synchronize this character with the campaign Sheet"
-                        }
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void syncWholeProfile().catch(() => undefined);
-                        }}
-                      >
-                        {profileSyncing ? "Refreshing…" : "Refresh now"}
-                      </button>
-                    </div>
-                  )}
-                  {characterPlayers.map((player) => {
-                    const playerCharacters = characters.filter(
-                      (character) => character.playerId === player.playerId,
-                    );
-                    const expanded = expandedPlayerId === player.playerId;
-                    return (
-                      <div
-                        className="dm-player-character-group"
-                        key={player.playerId}
-                      >
-                        <button
-                          className="dm-player-button"
-                          type="button"
-                          aria-expanded={expanded}
-                          onClick={() =>
-                            setExpandedPlayerId(expanded ? "" : player.playerId)
-                          }
-                        >
-                          <span>
-                            <strong>
-                              {player.displayName || "Unnamed player"}
-                            </strong>
-                            <small>
-                              {playerCharacters.length} character
-                              {playerCharacters.length === 1 ? "" : "s"}
-                            </small>
-                          </span>
-                          <ChevronDown size={17} />
-                        </button>
-                        {expanded && (
-                          <div className="dm-player-characters">
-                            {playerCharacters.length ? (
-                              playerCharacters.map((character) => {
-                                const selected =
-                                  character.characterId === selectedCharacterId;
-                                return (
-                                  <div
-                                    className={
-                                      selected
-                                        ? "character-menu-row selected"
-                                        : "character-menu-row"
-                                    }
-                                    key={character.characterId}
-                                  >
-                                    <button
-                                      className="character-menu-select"
-                                      type="button"
-                                      onClick={() =>
-                                        void selectCharacter(
-                                          character.characterId,
-                                        )
-                                      }
-                                    >
-                                      <strong>{character.name}</strong>
-                                      <span>
-                                        {character.class} · Level{" "}
-                                        {character.level}
-                                      </span>
-                                    </button>
-                                  </div>
-                                );
-                              })
-                            ) : (
-                              <p>No characters</p>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                  <button
-                    className="add-character"
-                    type="button"
-                    onClick={() => {
-                      setCharacterMenu(false);
-                      setModal("character");
-                    }}
-                  >
-                    <Plus size={15} /> Add character
-                  </button>
-                </div>
-              ) : (
-                <div className="character-menu">
-                  {characterStatus}
-                  {selectedCharacter && hasSheetsConnection() && (
-                    <div className="character-menu-sync-header">
-                      <div className="character-menu-sync-name">
-                        <strong>{selectedCharacter.name}</strong>
-                        <span>
-                          {selectedCharacter.class} · Level{" "}
-                          {selectedCharacter.level}
-                        </span>
-                      </div>
-                      <button
-                        className={`character-sync-button ${profileHasUnsyncedChanges ? "has-changes" : ""}`}
-                        type="button"
-                        disabled={profileSyncing}
-                        title={
-                          profileSyncError
-                            ? profileSyncError
-                            : profileSyncSuccess
-                              ? "Sync successful"
-                              : "Synchronize this character with the campaign Sheet"
-                        }
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          void syncWholeProfile().catch(() => undefined);
-                        }}
-                      >
-                        {profileSyncing ? "Refreshing…" : "Refresh now"}
-                      </button>
-                    </div>
-                  )}
-                  {characters.map((character) => {
-                    const selected =
-                      character.characterId === selectedCharacterId;
-                    return (
-                      <div
-                        className={
-                          selected
-                            ? "character-menu-row selected"
-                            : "character-menu-row"
-                        }
-                        key={character.characterId}
-                      >
-                        <button
-                          className="character-menu-select"
-                          type="button"
-                          onClick={() =>
-                            void selectCharacter(character.characterId)
-                          }
-                        >
-                          <strong>{character.name}</strong>
-                          <span>
-                            {character.class} · Level {character.level}
-                          </span>
-                        </button>
-                      </div>
-                    );
-                  })}
-                  {characters.length === 0 && hasSheetsConnection() && (
-                    <>
-                      <button
-                        className="add-character"
-                        type="button"
-                        disabled={rosterRefreshing}
-                        title={
-                          rosterRefreshError ||
-                          "Reload your character roster from the campaign Sheet"
-                        }
-                        onClick={() =>
-                          void refreshRoster().catch(() => undefined)
-                        }
-                      >
-                        {rosterRefreshing ? "Refreshing…" : "Refresh Roster"}
-                      </button>
-                      {rosterRefreshError && (
-                        <p className="form-error" role="alert">
-                          {rosterRefreshError}
-                        </p>
-                      )}
-                    </>
-                  )}
-                  <button
-                    className="add-character"
-                    onClick={() => {
-                      setCharacterMenu(false);
-                      setModal("character");
-                    }}
-                  >
-                    <Plus size={15} /> Add character
-                  </button>
-                </div>
-              ))}
-          </div>
-
-          <div className="topbar-actions">
-            <div className="player-chip">
-              <UserRound size={21} />
-              <span>
-                {isDemoMode
-                  ? "Demo data"
-                  : !background.online
-                    ? "Offline · Local copy"
-                    : background.refreshing && characterVisiblyBusy
-                      ? "Refreshing campaign…"
-                      : background.error
-                        ? "Campaign unavailable"
-                        : "Saved working copy"}
-              </span>
-            </div>
-            {hasSheetsConnection() && !isDemoMode && (
-              <button className="sign-out-button" onClick={onSignOut}>
-                Sign out
-              </button>
-            )}
-          </div>
-        </header>
-
+        <CampaignHeader
+          key={(currentPlayer?.playerId ?? "") + ":" + getAccessRevision()}
+          controller={controller}
+          dm={dm}
+          d1={d1}
+          active={activePage}
+          navigate={(target) =>
+            target === "characters" ? openCharacters() : navigate(target)
+          }
+          openSheet={() => {
+            if (
+              !selectedCharacterId ||
+              (rosterVisible && preview.id === selectedCharacterId)
+            )
+              return;
+            previewSheet(selectedCharacterId);
+          }}
+          progress={
+            !needsSelection && characterVisiblyBusy ? (
+              <CharacterLoadingIndicator
+                name={selectedCharacter?.name || "selected character"}
+                progress={characterProgress}
+              />
+            ) : null
+          }
+          status={
+            !background.online
+              ? "Offline · Local copy"
+              : characterError
+                ? "Action needed"
+                : background.refreshing && characterVisiblyBusy
+                  ? "Refreshing campaign…"
+                  : databaseWallet &&
+                      section === "wallet" &&
+                      selectedCharacter &&
+                      !rosterVisible
+                    ? walletBackupBusy
+                      ? "Saving wallet…"
+                      : !walletReady
+                        ? "Wallet unavailable"
+                        : undefined
+                    : undefined
+          }
+          calendar={
+            d1 &&
+            currentPlayer && (
+              <CalendarButton
+                key={currentPlayer.playerId + ":" + getAccessRevision()}
+                online={background.online}
+                onCalendar={setCalendar}
+                availability={timeLock ? timeLockMessage(timeLock) : undefined}
+              />
+            )
+          }
+          inbox={
+            d1 &&
+            currentPlayer && (
+              <InboxButton
+                key={currentPlayer.playerId + ":" + getAccessRevision()}
+                actor={currentPlayer.playerId}
+                characters={characters}
+                runningId={dm ? undefined : selectedCharacterId}
+                dmPlayers={permissions.isDm ? players : undefined}
+                launch={permissions.isDm ? dmMail : undefined}
+              />
+            )
+          }
+          signOut={
+            hasSheetsConnection() && !isDemoMode
+              ? (event) => {
+                  if (
+                    !mapExit.current ||
+                    confirm(
+                      "Map work is still pending. Sign out and risk losing unsaved changes?",
+                    )
+                  )
+                    onSignOut(event);
+                }
+              : undefined
+          }
+        />
         <div className="page-content">
           <StorageFeedback />
           <ActionFailureFeedback />
-          {characterError && !characterMenu && (
-            <div className="data-error-note" role="alert">
-              <span>{characterError}</span>
+          {timeLock && !rosterVisible && (
+            <p role="status" className="time-lock-notice">
+              <strong>{selectedCharacter?.name}</strong> ·{" "}
+              {timeLockMessage(timeLock)}
+            </p>
+          )}
+          {dm && selectedCharacter && (
+            <section
+              className="dm-record"
+              aria-label={`Managing ${selectedCharacter.name}`}
+            >
+              <div>
+                <strong>{selectedCharacter.name}</strong>
+                <span>{owner} · DM tools</span>
+              </div>
               <button
                 className="secondary-action"
-                onClick={() => setCharacterMenu(true)}
+                onClick={() => previewSheet(selectedCharacterId, false, true)}
               >
-                Open character status
+                Back to details
               </button>
-            </div>
+              {section !== "record-status" && (
+                <button
+                  className="secondary-action"
+                  data-tool="record-status"
+                  onClick={() => navigate("record-status")}
+                >
+                  Data and saves
+                </button>
+              )}
+            </section>
           )}
-          {section === "wallet" && (
-            <WalletView
-              platinum={platinum}
-              gold={gold}
-              silver={silver}
-              copper={copper}
-              coinWeight={coinWeight}
-              transactions={transactions}
-              onAction={setModal}
-              onSeeFullLedger={() => setModal("ledger")}
-              onManageRecurringExpenses={() => setModal("recurring-expenses")}
-              backupEnabled={Boolean(
-                selectedCharacter && hasSheetsConnection() && walletReady,
-              )}
-              backupBusy={walletBackupBusy}
-              backupMessage={walletBackupMessage}
-              backupError={walletBackupError}
-              onBackup={backUpCurrentWallet}
-              onRestore={restoreCurrentWalletBackup}
-              walletReady={walletReady}
-              walletRecovering={walletRecovering}
-              walletRecoveryError={walletRecoveryError}
-              backupConflict={walletBackupConflict}
-              onRetryWallet={retryWalletRecovery}
-              restoreEnabled={Boolean(
-                selectedCharacter && hasSheetsConnection(),
-              )}
-              transferEnabled={Boolean(selectedCharacter)}
-              onExport={exportCurrentWallet}
-              onImport={importWalletFile}
+          {background.pendingCharacters.map((id) => {
+            const target = characters.find((c) => c.characterId === id);
+            return target && id !== selectedCharacterId ? (
+              <div role="status" className="save-recovery" key={id}>
+                Pending edits for {target.name} are on this device. Open that
+                character to review them.
+              </div>
+            ) : null;
+          })}
+          {d1 && currentPlayer && selectedCharacterId && (
+            <PendingSaves
+              key={currentPlayer.playerId + ":" + selectedCharacterId}
+              actor={currentPlayer.playerId}
+              id={selectedCharacterId}
             />
           )}
-          {section === "territories" && (
-            <ResourceFeedback
-              name="territories"
-              state={background.resources.territories}
-              retry={() => background.retryResource("territories")}
-              loadCampaignCopy={refreshTerritoryDataFromCampaign}
-              busy={territorySyncing || background.refreshing}
-            >
-              <TerritoriesView
-                actions={territoryActions}
-                retainersReady={background.resources.retainers.hasData}
-                dataFresh={background.resources.territories.status === "ready"}
-                territories={territories}
-                fightingForces={retainers.filter(
-                  (item) => item.type === "force",
+          {d1 && pendingResource && (
+            <section className="save-recovery">
+              <div>
+                <span>
+                  {heldChanges &&
+                  needsSaveApproval(pendingResource, selectedCharacterId)
+                    ? "Earlier DM edits are still on this device. Review them before sharing."
+                    : characterError
+                      ? "Pending changes are kept on this device."
+                      : !background.online
+                        ? "Offline. Changes will be checked when you reconnect."
+                        : retainerSyncing || journalSyncing || territorySyncing
+                          ? "Saving to the campaign…"
+                          : "Waiting to save automatically…"}
+                </span>
+                {pendingResource === "journal" && (
+                  <button
+                    className="secondary-action"
+                    disabled={characterVisiblyBusy}
+                    onClick={() => setReview(pendingResource)}
+                  >
+                    Review changes
+                  </button>
                 )}
-                officerRetainers={retainers.filter(
-                  (item) => item.type === "individual",
-                )}
-                scoutingMissions={scoutingMissions}
-                customMissions={customMissions}
-                territoryHexes={territoryHexes}
-                characterName={selectedCharacter?.name || ""}
-                character={selectedCharacter}
-                characterId={selectedCharacter?.characterId || ""}
-                balances={{ pp: platinum, gp: gold, sp: silver, cp: copper }}
-                isDm={interfaceIsDm}
-                hasUnsyncedChanges={territoryDraftDirty}
-                syncing={territorySyncing}
-                syncError={territorySyncError}
-                lastSyncedAt={territoryLastSyncedAt}
-                onRefresh={refreshTerritoryDataFromCampaign}
-                pushingToSheet={dmTabPushing === "territories"}
-                pushToSheetSuccess={dmTabPushSuccess === "territories"}
-                onPushToSheet={() => pushDmTabToSheet("territories")}
-                onRecruitmentComplete={onRecruitmentComplete}
-                onFieldAllocationSaved={onFieldAllocationSaved}
-                onTitheChanged={onTitheChanged}
-                onAdd={onAdd}
-                onEdit={onEdit}
-                onRevealHex={onRevealHex}
-                onStartScouting={onStartScouting}
-                onCreateCustomMission={onCreateCustomMission}
-                onCompleteScoutingForTesting={onCompleteScoutingForTesting}
-                onPromoteScoutingSerjeants={onPromoteScoutingSerjeants}
-                onViewScoutingResults={onViewScoutingResults}
-                onDismissScoutingResult={onDismissScoutingResult}
-                onSaveHex={onSaveHex}
-              />
-            </ResourceFeedback>
+              </div>
+            </section>
           )}
-          {section === "journal" && (
-            <ResourceFeedback
-              name="journal"
-              state={background.resources.journal}
-              retry={() => background.retryResource("journal")}
-            >
-              <JournalView
-                characterName={selectedCharacter?.name || ""}
-                discordEnabled={Boolean(selectedCharacter?.discordConfigured)}
-                entries={journalEntries}
-                onAdd={() => {
-                  setEditingJournalEntry(null);
-                  setModal("journal-entry");
-                }}
-                onEdit={(entry) => {
-                  setEditingJournalEntry(entry);
-                  setModal("journal-entry");
-                }}
-                onSend={onSendJournal}
-                isDm={permissions.isDm}
-                pushingToSheet={dmTabPushing === "journal"}
-                pushToSheetSuccess={dmTabPushSuccess === "journal"}
-                onPushToSheet={() => pushDmTabToSheet("journal")}
-              />
-            </ResourceFeedback>
-          )}
-          {section === "retainers" && (
-            <ResourceFeedback
-              name="retainers"
-              state={background.resources.retainers}
-              retry={() => background.retryResource("retainers")}
-            >
-              <RetainersView
-                dataFresh={background.resources.retainers.status === "ready"}
-                retainers={retainers}
-                onAdd={(kind) => {
-                  setEditingRetainer(null);
-                  setRetainerKind(kind);
-                  setModal("retainer");
-                }}
-                onEdit={(retainer) => {
-                  setEditingRetainer(retainer);
-                  setRetainerKind(retainer.type);
-                  setModal("retainer");
-                }}
-                onDelete={removeRetainerRecord}
-                isDm={permissions.isDm}
-                hasUnsyncedChanges={retainerDraftDirty}
-                syncing={retainerSyncing}
-                syncError={retainerSyncError}
-                lastSyncedAt={retainerLastSyncedAt}
-                onRefresh={refreshRetainersFromCampaign}
-                pushingToSheet={dmTabPushing === "retainers"}
-                pushToSheetSuccess={dmTabPushSuccess === "retainers"}
-                onPushToSheet={() => pushDmTabToSheet("retainers")}
-              />
-            </ResourceFeedback>
-          )}
-          {section === "player-management" && permissions.playerManagement && (
-            <PlayerManagementView
-              players={players}
-              characters={characters}
-              webhookConfigured={discordWebhookConfigured}
-              onRefresh={refreshPlayerRoster}
-              onChangeAccess={changePlayerAccess}
-              onSaveWebhook={saveDiscordWebhook}
-              onSaveThread={saveCharacterDiscordThread}
+          {review && (
+            <ReviewDialog
+              key={selectedCharacterId}
+              name={review}
+              id={selectedCharacterId}
+              apply={controller.applyRecovery}
+              recheck={background.recheck}
+              saveApproved={background.retryResource}
+              close={() => setReview(null)}
             />
           )}
+          {dm &&
+            section === "record-status" &&
+            selectedCharacter &&
+            currentPlayer && (
+              <section
+                className="record-status"
+                aria-label="Character data and saves"
+              >
+                <h1>Data and saves</h1>
+                {characterStatus}
+                <Diagnostics
+                  key={currentPlayer.playerId + ":" + selectedCharacterId}
+                  characterId={selectedCharacterId}
+                  saves={{
+                    actor: currentPlayer.playerId,
+                    id: selectedCharacterId,
+                    name: selectedCharacter.name,
+                    busy: characterBusy,
+                    states: background.resources,
+                    recheck: background.recheck,
+                    review: setReview,
+                  }}
+                />
+              </section>
+            )}
+          {selectedCharacterId &&
+            characterError &&
+            !rosterVisible &&
+            section !== "record-status" && (
+              <div className="data-error-note" role="alert">
+                <span>{characterError}</span>
+                <button
+                  className="secondary-action"
+                  onClick={() =>
+                    dm ? navigate("record-status") : openRoster()
+                  }
+                >
+                  Open character status
+                </button>
+              </div>
+            )}
+          {home && currentPlayer && (
+            <CommandCenter
+              key={currentPlayer.playerId + ":" + section}
+              wallets={
+                databaseWallet &&
+                permissions.isDm && (
+                  <DmWallets
+                    compact
+                    key={currentPlayer?.playerId}
+                    onChange={controller.treasury?.acceptAdjustment}
+                  />
+                )
+              }
+              administration={section === "administration"}
+              openHex={(hexId, importSheet = false) => {
+                setMapTarget({ hexId, importSheet });
+                navigate("world");
+              }}
+              openMail={(target) => dmMail.current?.(target)}
+              controller={controller}
+              openSheet={previewSheet}
+              openDetails={(id) => previewSheet(id, false, true)}
+              manage={() => navigate("player-management")}
+            />
+          )}
+          {rosterVisible &&
+            !dm &&
+            selectedCharacter &&
+            (!preview.id ||
+              !background.online ||
+              characterError ||
+              characterVisiblyBusy ||
+              retainerDraftDirty ||
+              territoryDraftDirty ||
+              journalDraftDirty ||
+              heldChanges) &&
+            characterStatus}
+          {rosterVisible && (
+            <CharacterRoster
+              key={preview.key}
+              initialPreview={preview.id}
+              initialEdit={preview.edit}
+              initialDetails={preview.details}
+              onReview={previewSheet}
+              controller={controller}
+              onDone={() => browse(false)}
+              navigate={navigate}
+            />
+          )}
+          {/* Keep the previous tab mounted during a roster preview, including
+              expanded journal entries and the current territory view. */}
+          <div hidden={rosterVisible}>
+            {(section === "world" ||
+              (!!walletMap &&
+                walletMap === selectedCharacterId &&
+                section === "wallet")) && (
+              <div hidden={section !== "world"}>
+                <WorldView
+                  target={dm ? mapTarget : undefined}
+                  clearTarget={() => setMapTarget(undefined)}
+                  key={dm ? "dm" : selectedCharacterId}
+                  controller={controller}
+                  mapExit={mapExit}
+                />
+              </div>
+            )}
+            {section === "wallet" &&
+              selectedCharacter &&
+              registeredId === selectedCharacter.characterId && (
+                <RegistrationNotice
+                  key={registeredId}
+                  character={selectedCharacter}
+                  onContinue={() => previewSheet(registeredId, true)}
+                  onDismiss={() => setRegisteredId("")}
+                />
+              )}
+            {section === "wallet" && (
+              <WalletView
+                key={selectedCharacter?.characterId}
+                timeLocked={!!timeLock}
+                treasury={controller.treasury}
+                purseName={selectedCharacter?.name}
+                recipients={recipients}
+                delegates={permissions.isDm ? recipients : undefined}
+                platinum={platinum}
+                gold={gold}
+                silver={silver}
+                copper={copper}
+                coinWeight={coinWeight}
+                transactions={transactions}
+                onAction={setModal}
+                onSeeFullLedger={() => setModal("ledger")}
+                onManageRecurringExpenses={() => setModal("recurring-expenses")}
+                backupEnabled={Boolean(
+                  selectedCharacter && hasSheetsConnection() && walletReady,
+                )}
+                backupBusy={walletBackupBusy}
+                backupMessage={walletBackupMessage}
+                backupError={walletBackupError}
+                onBackup={backUpCurrentWallet}
+                onRestore={restoreCurrentWalletBackup}
+                walletReady={walletReady}
+                walletRecovering={walletRecovering}
+                walletRecoveryError={walletRecoveryError}
+                backupConflict={walletBackupConflict}
+                onRetryWallet={retryWalletRecovery}
+                restoreEnabled={Boolean(
+                  selectedCharacter && hasSheetsConnection(),
+                )}
+                transferEnabled={Boolean(selectedCharacter)}
+                onExport={exportCurrentWallet}
+                onImport={importWalletFile}
+              />
+            )}
+            {section === "territories" && (
+              <ResourceFeedback
+                name="territories"
+                state={background.resources.territories}
+                retry={() => background.retryResource("territories")}
+                loadCampaignCopy={
+                  d1 ? undefined : refreshTerritoryDataFromCampaign
+                }
+                busy={territorySyncing || background.refreshing}
+              >
+                <TerritorySection
+                  controller={controller}
+                  onRefresh={refreshTerritoryDataFromCampaign}
+                />
+              </ResourceFeedback>
+            )}
+            {section === "journal" && (
+              <ResourceFeedback
+                name="journal"
+                state={background.resources.journal}
+                retry={() => background.retryResource("journal")}
+              >
+                <JournalView
+                  key={selectedCharacterId}
+                  hasDraft={(id) => openNotes.has(noteKey(id))}
+                  characterName={selectedCharacter?.name || ""}
+                  discordEnabled={Boolean(selectedCharacter?.discordConfigured)}
+                  entries={journalEntries}
+                  onAdd={() => {
+                    setEditingJournalEntry(null);
+                    setModal("journal-entry");
+                  }}
+                  onEdit={(entry) => {
+                    setEditingJournalEntry(entry);
+                    setModal("journal-entry");
+                  }}
+                  onSend={onSendJournal}
+                />
+              </ResourceFeedback>
+            )}
+            {section === "retainers" && (
+              <ResourceFeedback
+                name="retainers"
+                state={background.resources.retainers}
+                retry={() => background.retryResource("retainers")}
+              >
+                <RetainersView
+                  key={selectedCharacterId}
+                  targetId={rosterTarget}
+                  playerCharacterId={
+                    d1 && !dm ? selectedCharacterId : undefined
+                  }
+                  dmCharacterId={dm ? selectedCharacterId : undefined}
+                  dataFresh={background.resources.retainers.status === "ready"}
+                  retainers={retainers}
+                  onAdd={(kind) => {
+                    setEditingRetainer(null);
+                    setRetainerKind(kind);
+                    setModal("retainer");
+                  }}
+                  onEdit={(retainer) => {
+                    setEditingRetainer(retainer);
+                    setRetainerKind(retainer.type);
+                    setModal("retainer");
+                  }}
+                  onDelete={removeRetainerRecord}
+                  hasUnsyncedChanges={retainerDraftDirty}
+                  syncing={retainerSyncing}
+                  syncError={retainerSyncError}
+                  lastSyncedAt={retainerLastSyncedAt}
+                  onRefresh={refreshRetainersFromCampaign}
+                />
+              </ResourceFeedback>
+            )}
+            {section === "player-management" &&
+              permissions.playerManagement && (
+                <PlayerManagementView
+                  receipt={controller.rosterResult}
+                  clearReceipt={controller.clearResult}
+                  onReview={
+                    permissions.isDm && !rosterVisible
+                      ? previewSheet
+                      : undefined
+                  }
+                  players={players}
+                  characters={characters}
+                  webhookConfigured={discordWebhookConfigured}
+                  onRefresh={refreshPlayerRoster}
+                  onChangeAccess={changePlayerAccess}
+                  onSaveWebhook={saveDiscordWebhook}
+                  onSaveThread={saveCharacterDiscordThread}
+                />
+              )}
+          </div>
         </div>
       </div>
-
-      <nav className="mobile-nav" aria-label="Mobile navigation">
-        {visibleNavItems.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.id}
-              className={section === item.id ? "active" : ""}
-              onClick={() => setSection(item.id)}
-              aria-label={item.label}
-            >
-              <Icon size={22} />
-              <span>
-                {item.id === "player-management" ? "Players" : item.label}
-              </span>
-            </button>
-          );
-        })}
-      </nav>
 
       {modal &&
         (["retainer", "recurring-expenses"].includes(modal) &&
@@ -882,7 +969,10 @@ export function AppShell({
               <button onClick={() => setModal(null)}>Close</button>
             </div>
           </div>
-        ) : modal === "character" && !rosterReady ? (
+        ) : modal === "character" &&
+          (permissions.isDm ||
+            currentPlayer?.role !== "player") ? null : modal === "character" &&
+          !rosterReady ? (
           <div className="modal-backdrop">
             <div className="modal">
               <h2>
@@ -902,18 +992,25 @@ export function AppShell({
           </div>
         ) : modal === "character" ? (
           <CharacterModal
-            canClose={characters.length > 0}
-            isDm={permissions.isDm}
-            players={characterPlayers}
+            canClose={rosterVisible || characters.length > 0}
             currentPlayer={currentPlayer}
+            characters={characters}
+            refreshRoster={refreshRoster}
+            onPreview={previewSheet}
             onClose={() => setModal(null)}
-            onSave={createCharacter}
+            onSave={async (input) => {
+              const created = await createCharacter(input);
+              if (!created) return;
+              setRegisteredId(created.characterId);
+              navigate("wallet");
+            }}
           />
         ) : modal === "edit-character" ? (
-          selectedCharacter ? (
+          profileCharacter ? (
             <EditCharacterModal
-              key={selectedCharacter.characterId}
-              character={selectedCharacter}
+              key={profileCharacter.characterId}
+              isDm={permissions.isDm}
+              character={profileCharacter}
               onClose={() => setModal(null)}
               onSave={updateCharacter}
               onDelete={() => setModal("delete-character")}
@@ -922,16 +1019,19 @@ export function AppShell({
             />
           ) : null
         ) : modal === "delete-character" ? (
-          selectedCharacter ? (
+          profileCharacter ? (
             <DeleteCharacterModal
-              key={selectedCharacter.characterId}
-              character={selectedCharacter}
+              key={profileCharacter.characterId}
+              character={profileCharacter}
               onClose={() => setModal(null)}
               onDelete={deleteCharacter}
             />
           ) : null
         ) : modal === "ledger" ? (
           <FullLedgerModal
+            isDm={permissions.isDm}
+            key={controller.treasury?.history.key}
+            history={controller.treasury?.history}
             transactions={transactions}
             onDelete={deleteWalletTransaction}
             onClose={() => setModal(null)}
@@ -953,12 +1053,21 @@ export function AppShell({
           />
         ) : modal === "purchase" ? (
           <PurchaseModal
+            databaseWallet={databaseWallet}
+            busy={!!walletBackupBusy}
+            failure={walletBackupError || undefined}
             balances={{ pp: platinum, gp: gold, sp: silver, cp: copper }}
             onClose={() => setModal(null)}
             onPurchase={recordPurchase}
           />
         ) : modal === "journal-entry" ? (
           <JournalEntryModal
+            key={editingKey}
+            draft={openNotes.get(editingKey)}
+            remember={(note) => {
+              if (note) openNotes.set(editingKey, note);
+              else openNotes.delete(editingKey);
+            }}
             entry={editingJournalEntry}
             onClose={() => {
               setEditingJournalEntry(null);
@@ -999,36 +1108,6 @@ export function AppShell({
             onSave={recordTransaction}
           />
         ))}
-      {profileSyncSuccess && (!permissions.isDm || dmOwnsSelectedCharacter) && (
-        <div
-          className="profile-sync-success-toast"
-          role="status"
-          aria-live="polite"
-        >
-          <strong>Character synced successfully</strong>
-          <span>
-            Your latest character data has been synchronized with the campaign
-            Sheet.
-          </span>
-        </div>
-      )}
-      {dmTabPushSuccess && permissions.isDm && (
-        <div
-          className="profile-sync-success-toast"
-          role="status"
-          aria-live="polite"
-        >
-          <strong>
-            {dmTabPushSuccess.charAt(0).toUpperCase() +
-              dmTabPushSuccess.slice(1)}{" "}
-            pushed to Sheet
-          </strong>
-          <span>
-            The player will receive this tab as authoritative data on their next
-            Sync with Sheet.
-          </span>
-        </div>
-      )}
       {portraitViewer?.portraitUrl && (
         <PortraitViewer
           character={portraitViewer}
@@ -1036,5 +1115,12 @@ export function AppShell({
         />
       )}
     </main>
+  );
+  return (
+    <CalendarContext.Provider
+      value={d1 && currentPlayer ? calendar : undefined}
+    >
+      {shell}
+    </CalendarContext.Provider>
   );
 }

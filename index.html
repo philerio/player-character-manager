@@ -2,10 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' http://127.0.0.1:8788 ws://127.0.0.1:5174; img-src 'self' data: blob: http://127.0.0.1:8788; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'self'; base-uri 'self'; object-src 'none'" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="AD&D player character wallet and territory manager"
+      content="Manage AD&amp;D campaigns, characters, correspondence, finances and territories."
     />
     <link
       rel="icon"
@@ -18,11 +19,12 @@
     />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#201711" />
-    <meta name="application-name" content="PC Manager" />
-    <meta name="apple-mobile-web-app-title" content="PC Manager" />
-    <title>Player Character Manager</title>
+    <meta name="application-name" content="Campaign Manager" />
+    <meta name="apple-mobile-web-app-title" content="Campaign Manager" />
+    <title>LOCAL · Campaign Manager</title>
   </head>
   <body>
+    <div style="background:#253945;color:white;text-align:center;font:600 13px/24px system-ui">LOCAL DEVELOPMENT · Synthetic campaign</div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

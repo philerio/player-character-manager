@@ -1,9 +1,16 @@
 import { type TapRevealPoint, TAP_REVEAL_HEXES, TAP_REVEAL_HEX_WIDTH, TAP_REVEAL_HEX_HEIGHT, TAP_REVEAL_CENTER_HEX, tapRevealHexPolygon, nearestTapRevealHex } from "../app/territoryMapGrid";
+import { campaignDate, campaignNow } from "../app/campaignClock";
+import { useDeadline } from "../app/deadlines";
 import { territoryHexKey } from "../app/territoryRules";
 export { territoryHexKey } from "../app/territoryRules";
 import type { TerritoryActions } from "../app/territoryActions";
-import { CalendarClock, Castle, Coins, Landmark, Leaf, LockKeyhole, Pencil, Pickaxe, Plus, ScrollText, Shield, Sprout, Sword, Timer, Trash2, UsersRound, X, Upload } from "lucide-react";
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { CalendarClock, Castle, Coins, Landmark, Leaf, LockKeyhole, Pencil, Pickaxe, Plus, ScrollText, Shield, Sprout, Sword, Timer, Trash2, UsersRound, X } from "lucide-react";
+import { asFields, fieldUnit } from "../../shared/capacity";
+import { silver, projectIncome } from "../app/territoryIncome";
+import { useHoldingRecord } from "./useHoldingRecord";
+import { IncomeSummary } from "./TerritoryIncome";
+import { HarvestPanel } from "./HarvestPanel";
+import { FormEvent, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { rollTerritoryRecruitment, completeTerritoryRecruitment, denyTerritoryRecruitment, resetTerritoryRecruitment, startSettlementFieldExpansion, startFarmlandDevelopment, type SheetCharacter, type SheetTransaction, type SheetRecurringExpense, type SheetRetainer, type SheetTerritory, type SheetScoutingMission, type SheetCustomMission, type SheetTerritoryHex, type TerritoryWorkbookRow, type TerritoryRecruitmentOffer } from "../google-sheets-api";
 import { HEX_I2_CARDS, type HexCardDetails } from "../hex-i2-data";
 import { type CoinBalances, coinValueInCopper, domainTaxRateSp, formatCalendarDate } from "../app/core";
@@ -11,7 +18,11 @@ import { readTerritoryWorkbook } from "../app/workbook";
 import { purseValueInCopper } from "../app/wallet";
 import { SOLDIER_MONTHLY_WAGES_GP, equipmentCatalog, RECRUIT_ARMOR_AC, RECRUIT_SHIELDS, recruitEquipmentRules, recruitWeaponOptions, recruitGearValidation } from "../app/catalog";
 
+import { HoldingCard, useCurrentHex } from "./HoldingCard";
 export function TerritoriesView({
+  propertyLinks,
+  checkingLinks,
+  propertyTask,
   dataFresh = true,
   retainersReady = true,
   actions,
@@ -44,11 +55,11 @@ export function TerritoriesView({
   syncError,
   lastSyncedAt,
   onRefresh,
-  pushingToSheet,
-  pushToSheetSuccess,
-  onPushToSheet,
 }: {
   dataFresh?: boolean;
+  propertyLinks?: Map<string, { code: string; hexId: string; open: () => void }>;
+  checkingLinks?: boolean;
+  propertyTask?: { id: string; hexId: string; kind: "manage" | "missions" | "recruit"; close: () => void };
   retainersReady?: boolean;
   actions: TerritoryActions;
   territories: SheetTerritory[];
@@ -83,6 +94,7 @@ export function TerritoriesView({
     startDate: string;
     durationDays: number;
     allocations: Array<{ retainerId: string; soldierType: string; men: number }>;
+    officerRetainerId?: string;
     additionalNotes?: string;
   }) => Promise<void>;
   onCompleteScoutingForTesting: (missionId: string) => Promise<void>;
@@ -107,17 +119,26 @@ export function TerritoriesView({
   syncError: string;
   lastSyncedAt: string;
   onRefresh: () => Promise<void>;
-  pushingToSheet: boolean;
-  pushToSheetSuccess: boolean;
-  onPushToSheet: () => Promise<void>;
 }) {
   const [viewingMap, setViewingMap] = useState<SheetTerritory | null>(null);
   const [unlockMapOnOpen, setUnlockMapOnOpen] = useState(false);
   const [viewingMissions, setViewingMissions] = useState<SheetTerritory | null>(null);
-  const [managingTerritory, setManagingTerritory] = useState<SheetTerritory | null>(null);
+  const [managingId, setManagingId] = useState<string>();
+  const managingTerritory = territories.find((t) => t.territoryId === managingId && t.characterId === characterId);
   const [recruitingTerritory, setRecruitingTerritory] = useState<SheetTerritory | null>(null);
+  const here = useCurrentHex(!isDm && !propertyTask && propertyLinks?.size ? characterId : "");
+  const [legacy, openLegacy] = useState("");
   const [savingTitheId, setSavingTitheId] = useState("");
-  useEffect(() => { setViewingMap(null); setViewingMissions(null); setManagingTerritory(null); setRecruitingTerritory(null); }, [characterId]);
+  // Clear the previous character's dialogs before paint. A deferred reset
+  // can dismiss a new Active Missions click just after the page opens.
+  useLayoutEffect(() => {
+    const target = propertyTask && territories.find((t) => t.territoryId === propertyTask.id && t.characterId === characterId);
+    setViewingMap(null);
+    setViewingMissions(propertyTask?.kind === "missions" && target || null);
+    setManagingId(propertyTask?.kind === "manage" ? target?.territoryId : undefined);
+    setRecruitingTerritory((propertyTask?.kind === "recruit" && target) || null);
+    openLegacy("");
+  }, [characterId, propertyTask?.id, propertyTask?.kind]);
 
   async function changeChurchTithe(territory: SheetTerritory, payChurchTithe: boolean) {
     if (Boolean(territory.payChurchTithe) === payChurchTithe) return;
@@ -130,49 +151,60 @@ export function TerritoriesView({
   }
 
   return (
-    <section>
+    <section className={!isDm && !propertyTask ? "estate-list" : undefined}>
+      {!propertyTask && <>
       <div className="page-title">
         <div>
-          <p className="eyebrow">Lands & holdings</p>
-          <h1>Territories</h1>
-          <p>Manage the territories attached to {characterName || "this character"}.</p>
+          {isDm ? (
+            <><p className="eyebrow">Lands & holdings</p><h1>Territories</h1></>
+          ) : (
+            <>
+              <h1>My territories</h1>
+              <p>{characterName} · {territories.length} {territories.length === 1 ? "holding" : "holdings"}</p>
+            </>
+          )}
         </div>
         {isDm && (
           <button className="primary-action" onClick={onAdd}><Plus size={19} /> Add Territory</button>
         )}
       </div>
+      {(isDm || hasUnsyncedChanges || syncError || !dataFresh) && <>
       <div className="territory-sync-bar" aria-live="polite">
         <div className="territory-sync-status">
           <strong>{hasUnsyncedChanges ? "Unsynced territory changes" : dataFresh ? "Territory data confirmed" : "Saved territory working copy"}</strong>
           <small>
             {hasUnsyncedChanges
-              ? isDm ? "Local territory changes have not been sent." : "Changes are saved on this device and sent automatically when connected."
+              ? syncing ? "Saving to the campaign…" : "Pending changes stay on this device until the campaign confirms them."
               : !dataFresh ? "Showing data saved on this device. Campaign updates appear after a successful refresh." : lastSyncedAt
                 ? `Last synced ${new Date(lastSyncedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
                 : "Working copy matches the campaign data."}
           </small>
         </div>
         <div className="territory-sync-actions">
-          {isDm && (
-            <>
-              <button className="secondary-action" disabled={syncing || pushingToSheet}
-                onClick={() => void onRefresh().catch((error) => window.alert(error instanceof Error ? error.message : "Could not refresh player data."))}>
-                Refresh Player Data
-              </button>
-              <button className="secondary-action" disabled={syncing || pushingToSheet}
-                onClick={() => void onPushToSheet().catch((error) => window.alert(error instanceof Error ? error.message : "Could not push Territories to the Sheet."))}>
-                <Upload size={16} /> {pushingToSheet ? "Pushing…" : pushToSheetSuccess ? "Pushed" : "Push to Sheet"}
-              </button>
-            </>
-          )}
+          <button className="secondary-action" disabled={syncing} onClick={() => void onRefresh().catch(() => {})}>{hasUnsyncedChanges ? "Review changes" : "Refresh"}</button>
         </div>
-        {!isDm && <button className="secondary-action" disabled={syncing} onClick={() => void onRefresh().catch(() => {})}>Refresh and replace local edits</button>}
         {syncError && <p className="form-error territory-sync-error">{syncError}</p>}
       </div>
+      </>}
       {!retainersReady && <p className="data-refresh-note" role="status">Loading fighting forces… Mission and recruitment options will be available when they are ready.</p>}
-      <div className="territory-list">
-        {territories.map((territory) => (
+      <div className={isDm ? "territory-list" : "estate-cards"}>
+        {territories.map((territory) => {
+          const link = propertyLinks?.get(territory.territoryId);
+          if (!isDm && (link || legacy !== territory.territoryId)) {
+            return (
+              <HoldingCard
+                key={JSON.stringify([characterId, territory.territoryId, link?.hexId])}
+                territory={territory}
+                link={link}
+                here={here}
+                checking={checkingLinks}
+                open={() => openLegacy(territory.territoryId)}
+              />
+            );
+          }
+          return (
           <article className="ornamental-card territory-card" key={territory.territoryId}>
+            {!isDm && <button type="button" className="secondary-action" onClick={() => openLegacy("")}>Back to my territories</button>}
             {isDm && (
               <button
                 className="territory-edit-pencil"
@@ -184,7 +216,12 @@ export function TerritoriesView({
               </button>
             )}
             <div className="territory-card-body">
-              {(territory.mapUrl || territory.mapFileId) ? (
+              {propertyLinks?.has(territory.territoryId) ? (
+                <button className="territory-map-hit-area territory-property" onClick={propertyLinks.get(territory.territoryId)?.open} aria-label={`Open property for ${territory.name}`}>
+                  <span className="large-crest" aria-hidden="true"><Landmark size={28} /></span>
+                  <span className="territory-name"><span>Hex {propertyLinks.get(territory.territoryId)?.code}</span><strong>{territory.name}</strong><small>Open property →</small></span>
+                </button>
+              ) : (territory.mapUrl || territory.mapFileId) ? (
                 <button
                   className="territory-map-hit-area"
                   onClick={() => { setUnlockMapOnOpen(false); setViewingMap(territory); }}
@@ -222,7 +259,7 @@ export function TerritoriesView({
                 <button disabled={!retainersReady} className="primary-action territory-missions" onClick={() => setViewingMissions(territory)}>
                   <Timer size={16} /> <span>Active Missions</span>
                 </button>
-                <button disabled={!retainersReady} className="primary-action territory-manage" onClick={() => setManagingTerritory(territory)}>
+                <button disabled={!retainersReady} className="primary-action territory-manage" onClick={() => setManagingId(territory.territoryId)}>
                   <Landmark size={16} /> <span>Manage Territory</span>
                 </button>
                 <button disabled={!retainersReady} className="primary-action territory-recruit" onClick={() => setRecruitingTerritory(territory)}>
@@ -231,7 +268,8 @@ export function TerritoriesView({
               </div>
             </div>
           </article>
-        ))}
+          );
+        })}
         {!territories.length && (
           <div className="ornamental-card territory-empty">
             <Castle size={34} />
@@ -243,16 +281,15 @@ export function TerritoriesView({
           </div>
         )}
       </div>
-      {!isDm && territories.some((territory) => !territory.mapUrl && !territory.mapFileId) && (
+      {!isDm && territories.some((territory) => !territory.mapUrl && !territory.mapFileId && !propertyLinks?.has(territory.territoryId)) && (
         <p className="territory-map-note">Only the Dungeon Master can upload territory maps.</p>
       )}
+      </>}
       {viewingMap && (
         <TapRevealTerritoryMap
           key={viewingMap.territoryId}
           startUnlocking={unlockMapOnOpen}
-          onPushToSheet={isDm ? onPushToSheet : undefined}
-          pushingToSheet={pushingToSheet}
-          hasUnsyncedChanges={hasUnsyncedChanges}
+          saving={syncing}
           territory={viewingMap}
           territoryHexes={territoryHexes.filter((hex) => hex.territoryId === viewingMap.territoryId)}
           troopsReady={retainersReady}
@@ -279,13 +316,16 @@ export function TerritoriesView({
           onViewResults={onViewScoutingResults}
           onDismissResult={onDismissScoutingResult}
           onCreateCustomMission={onCreateCustomMission}
-          onClose={() => setViewingMissions(null)}
+          onClose={propertyTask?.close ?? (() => setViewingMissions(null))}
         />
       )}
       {managingTerritory && (
         <TerritoryManagementPanel
           actions={actions}
           mode="assets"
+          key={managingTerritory.territoryId}
+          linkedHexId={propertyTask?.hexId ?? propertyLinks?.get(managingTerritory.territoryId)?.hexId}
+          checkingLinks={checkingLinks}
           territory={managingTerritory}
           character={character}
           characterId={characterId}
@@ -308,10 +348,7 @@ export function TerritoriesView({
             )
           )}
           onFieldAllocationSaved={onFieldAllocationSaved}
-          onClose={() => setManagingTerritory(null)}
-          onSaved={(territory) => {
-            setManagingTerritory(territory);
-          }}
+          onClose={propertyTask?.close ?? (() => setManagingId(undefined))}
           onRecruitmentComplete={onRecruitmentComplete}
           hasUnsyncedChanges={hasUnsyncedChanges}
         />
@@ -328,8 +365,7 @@ export function TerritoriesView({
           isDm={isDm}
           territoryHexes={[]}
           onFieldAllocationSaved={() => undefined}
-          onClose={() => setRecruitingTerritory(null)}
-          onSaved={() => undefined}
+          onClose={propertyTask?.close ?? (() => setRecruitingTerritory(null))}
           onRecruitmentComplete={onRecruitmentComplete}
           hasUnsyncedChanges={hasUnsyncedChanges}
         />
@@ -348,7 +384,7 @@ function exactTimeRemaining(completesAt: string | undefined, now: number) {
   return [days ? `${days}d` : "", hours ? `${hours}h` : "", `${minutes}m`].filter(Boolean).join(" ");
 }
 
-function TerritoryManagementPanel({ actions, mode, territory, character, characterId, fightingForces, balances, isDm, territoryHexes, onFieldAllocationSaved, onClose, onSaved, onRecruitmentComplete, hasUnsyncedChanges }: {
+function TerritoryManagementPanel({ actions, mode, territory, character, characterId, fightingForces, balances, isDm, territoryHexes, onFieldAllocationSaved, onClose, linkedHexId, checkingLinks, onRecruitmentComplete, hasUnsyncedChanges }: {
   actions: TerritoryActions;
   mode: "assets" | "recruitment";
   territory: SheetTerritory;
@@ -360,12 +396,14 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
   territoryHexes: SheetTerritoryHex[];
   onFieldAllocationSaved: (hex: SheetTerritoryHex, source?: "local" | "campaign") => void;
   onClose: () => void;
-  onSaved: (territory: SheetTerritory) => void;
+  linkedHexId?: string;
+  checkingLinks?: boolean;
   onRecruitmentComplete: (transaction?: SheetTransaction, schedule?: SheetRecurringExpense) => Promise<void>;
   hasUnsyncedChanges: boolean;
 }) {
   const assets = territory.assets || [];
   const [offer, setOffer] = useState<TerritoryRecruitmentOffer | null>(null);
+  const deadline = useDeadline();
   const [recruitmentRollConsumed, setRecruitmentRollConsumed] = useState(false);
   const [rolling, setRolling] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -415,7 +453,7 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
   }, [effectiveRecruitSoldierType]);
 
   async function roll() {
-    if (hasUnsyncedChanges) { setError("Press Sync with Sheet before making a recruitment roll."); return; }
+    if (hasUnsyncedChanges) { setError("Wait for the campaign to confirm these changes before making a recruitment roll."); return; }
     setRolling(true); setError("");
     try {
       const result = await actions.rollTerritoryRecruitment({ characterId, territoryId: territory.territoryId });
@@ -481,20 +519,17 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
   }
 
   const isRecruitment = mode === "recruitment";
-  const assetQuantity = (type: string) => assets
-    .filter((asset) => asset.type.toLowerCase() === type.toLowerCase())
-    .reduce((total, asset) => total + (Number(asset.quantity) || 0), 0);
-  const developedFarmland = assetQuantity("Farmland");
+  const holding = useHoldingRecord(!isRecruitment && linkedHexId
+    ? { territoryId: territory.territoryId, characterId, hexId: linkedHexId }
+    : undefined);
+  const book = holding.data;
+  const linked = !!linkedHexId || !!checkingLinks;
+  const pool = book?.workforce ?? territory.workforce;
   const mines = assets.filter((asset) => asset.type.toLowerCase() === "mine");
-  const populatedHexes = territoryHexes.filter((hex) => Number(hex.hexPopulationValue || 0) > 0);
-  const displayedPopulation = populatedHexes.reduce((sum, hex) => sum + Math.max(0, Math.floor(Number(hex.hexPopulationValue) || 0)), 0);
-  const monthlyTaxRateSp = domainTaxRateSp(character);
-  const monthlyTaxSp = displayedPopulation * monthlyTaxRateSp;
-  const monthlyTaxGp = monthlyTaxSp / (coinValueInCopper.gp / coinValueInCopper.sp);
-  const currentMonth = new Date().getMonth() + 1;
-  const isFieldIncomeSeason = currentMonth >= 5 && currentMonth <= 10;
-  const supportablePopulation = populatedHexes.reduce((sum, hex) => sum + Math.max(0, Math.floor(Number(hex.cerealFields) || 0)) * 61 + Math.max(0, Math.floor(Number(hex.pastureFields) || 0)) * 32, 0);
-  const availableWorkers = Math.floor(displayedPopulation * 0.5);
+  const populatedHexes = territoryHexes.filter((hex) => [hex.hexPopulationValue, hex.fieldCapacity, hex.cerealFields, hex.cottonFields, hex.pastureFields].some((n) => Number(n) > 0));
+  const displayedPopulation = pool ? pool.residents : populatedHexes.reduce((sum, hex) => sum + Math.max(0, Math.floor(Number(hex.hexPopulationValue) || 0)), 0);
+  const monthlyTaxRateSp = book?.taxRateSp ?? domainTaxRateSp(character);
+  const currentMonth = Number(campaignDate().slice(5, 7));
   // The parent supplies only the starting sub-hex and successfully revealed
   // scouting results. Do not filter this list again by the transient
   // isDiscovered response flag: rows returned by an update action do not carry
@@ -507,31 +542,25 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
   const hasExistingFarmland = (hex: SheetTerritoryHex) =>
     Number(hex.hexPopulationValue || 0) > 0 ||
     Number(hex.cerealFields || 0) + Number(hex.cottonFields || 0) + Number(hex.pastureFields || 0) > 0;
-  const developedPlainsHexes = plainsHexes.filter((hex) => Boolean(hex.farmlandCompletedAt) || hasExistingFarmland(hex));
   const availablePlainsHexes = plainsHexes.filter((hex) =>
     !hex.farmlandStartedAt && !hex.farmlandCompletedAt && !hasExistingFarmland(hex)
   );
-  const reservedWorkers = activeFarmlandProjects.length * 50;
-  const unallocatedWorkers = Math.max(0, availableWorkers - reservedWorkers);
-  const allocationMonthOpen = [0, 1, 2, 3, 10, 11].includes(new Date().getMonth());
+  // A paid project can return its hex before the refreshed holding totals arrive.
+  const unallocatedWorkers = pool ? Math.max(0, pool.available - Math.max(0, activeFarmlandProjects.length * 50 - pool.farmland)) : 0;
+  const allocationMonthOpen = currentMonth <= 4 || currentMonth >= 11;
   const allocationFor = (hex: SheetTerritoryHex) => fieldDrafts[hex.hexId] || {
     cereal: Number(hex.cerealFields || 0), cotton: Number(hex.cottonFields || 0), pasture: Number(hex.pastureFields || 0),
   };
-  const fieldTotals = populatedHexes.reduce((sum, hex) => {
+  // The register already includes verified older farms. Only use legacy
+  // allocations on unlinked territories, never while checking a map link.
+  const fields = linked ? book?.capacity?.fields : populatedHexes.reduce((sum, hex) => {
     const allocation = allocationFor(hex);
-    return { cereal: sum.cereal + allocation.cereal, cotton: sum.cotton + allocation.cotton, pasture: sum.pasture + allocation.pasture };
-  }, { cereal: 0, cotton: 0, pasture: 0 });
-  // Workbook monthly values: cereal 16 gp gross; cotton 6,400 gp gross per
-  // field slot; pasture 1,008 gp gross including proportional wool. The
-  // player character receives the workbook's 10% lord's share.
-  const farmingValueGp = fieldTotals.cereal * 16 + fieldTotals.cotton * 6400 + fieldTotals.pasture * 1008;
-  const monthlyFieldIncomeGp = farmingValueGp * 0.1;
-  const onSeasonIncomeGp = monthlyTaxGp + monthlyFieldIncomeGp;
-  const offSeasonIncomeGp = monthlyTaxGp;
-  const currentMonthlyIncomeGp = isFieldIncomeSeason ? onSeasonIncomeGp : offSeasonIncomeGp;
-  const churchIncomeGp = territory.payChurchTithe ? currentMonthlyIncomeGp * 0.1 : 0;
-  const postTitheIncomeGp = currentMonthlyIncomeGp - churchIncomeGp;
-  const formatGp = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 3 });
+    for (const crop of ["cereal", "cotton", "pasture"] as const) sum[crop] += allocation[crop] * fieldUnit;
+    return sum;
+  }, { cereal: 0, cotton: 0, pasture: 0, orchard: 0, idle: 0 });
+  const tithe = book?.payChurchTithe ?? !!territory.payChurchTithe;
+  const income = projectIncome(fields, pool?.taxable, monthlyTaxRateSp, tithe, book);
+  const activeArea = fields ? fields.cereal + fields.cotton + fields.pasture + fields.orchard : 0;
 
   async function saveHexFields(hex: SheetTerritoryHex) {
     const allocation = allocationFor(hex);
@@ -609,16 +638,19 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
       {canCloseRecruitment && <button className="modal-close" aria-label="Close" onClick={onClose}><X /></button>}
       <p className="eyebrow">Lands & holdings</p><h2>{isRecruitment ? `Recruit Fighting Men · ${territory.name}` : `Manage ${territory.name}`}</h2>
       {!isRecruitment && <div className="territory-development-layout">
-        <p className="territory-layout-note">Layout preview · development controls and calculations will be connected in the next stage.</p>
+        {linked && !fields && (holding.error
+          ? <p className="form-error" role="alert">Couldn’t verify farm capacity. <button onClick={holding.refresh}>Retry</button></p>
+          : <p role="status">Checking farm capacity…</p>)}
 
         <div className="territory-overview-grid" aria-label="Territory overview">
-          <article><UsersRound size={18}/><span>Population</span><strong>{displayedPopulation.toLocaleString()}</strong><small>people living in the hex</small></article>
-          <article><Sprout size={18}/><span>Developed plains</span><strong>{developedPlainsHexes.length.toLocaleString()} mi.</strong><small>{(developedPlainsHexes.length * 8).toLocaleString()} fields unlocked</small></article>
-          <article><Landmark size={18}/><span>Monthly income</span><strong>{formatGp(postTitheIncomeGp)} gp</strong><small>{territory.payChurchTithe ? "after church tithe" : isFieldIncomeSeason ? "fields and domain taxes" : "domain taxes"}</small></article>
-          <article><CalendarClock size={18}/><span>Next territory update</span><strong>30 days</strong><small>development advances monthly</small></article>
+          <article><UsersRound size={18}/><span>Population</span><strong>{displayedPopulation?.toLocaleString() ?? "Unknown"}</strong><small>known residents</small></article>
+          <article><Sprout size={18}/><span>Farm fields</span><strong>{fields ? asFields(activeArea + fields.idle) : "—"}</strong><small>{linked ? "confirmed capacity" : "allocated"}</small></article>
+          <article><Coins size={18}/><span>Monthly silver</span><strong>{silver(income.netSilver)}</strong><small>average{tithe ? " after tithe" : ""}</small></article>
+          <article><Landmark size={18}/><span>Rent in goods</span><strong>{silver(income.netGoods)}</strong><small>monthly value{tithe ? " after tithe" : ""}</small></article>
         </div>
+        {book && <HarvestPanel data={book} refresh={holding.refresh} />}
 
-        <section className="territory-development-card">
+        {book?.heldAt == null && <section className="territory-development-card">
           <div className="territory-card-heading"><span className="territory-section-icon"><Sprout size={19}/></span><div><h3>Land Development</h3><p>Expand the amount of usable farmland within the territory.</p></div></div>
           <div className="territory-development-row">
             <div className="territory-development-fields">
@@ -628,28 +660,33 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
             <button className="primary-action" disabled={!developingPlainsHexId || !developmentSettlementHexId || unallocatedWorkers < 50 || Boolean(savingHexId)} onClick={() => void developPlains()}>{Boolean(developingPlainsHexId) && savingHexId === developingPlainsHexId ? "Starting…" : "Develop Land · 500 gp"}</button>
           </div>
           <p className="territory-progress-note"><UsersRound size={16}/> {unallocatedWorkers.toLocaleString()} unallocated workers · {availablePlainsHexes.length} discovered plains sub-hex{availablePlainsHexes.length === 1 ? "" : "es"} available</p>
-          {activeFarmlandProjects.length ? activeFarmlandProjects.map((hex) => { const target = territoryHexes.find((candidate) => candidate.hexId === hex.farmlandSettlementHexId); return <div className="territory-progress-block" key={hex.hexId}><div><span>Sub-hex {hex.hexNumber} · 50 workers</span><strong>Completes {new Date(String(hex.farmlandCompletesAt)).toLocaleDateString()}</strong></div><small>8 fields are being developed for {target?.settlementName || `settlement sub-hex ${target?.hexNumber || ""}`} and can be allocated November–April.</small></div>; }) : <div className="territory-progress-block"><div><span>Development in progress</span><strong>No active project</strong></div></div>}
-        </section>
+          {activeFarmlandProjects.length ? activeFarmlandProjects.map((hex) => { const target = territoryHexes.find((candidate) => candidate.hexId === hex.farmlandSettlementHexId); return <div className="territory-progress-block" key={hex.hexId}><div><span>Sub-hex {hex.hexNumber} · 50 workers</span><strong>Completes {deadline(Date.parse(String(hex.farmlandCompletesAt)))}</strong></div><small>8 fields are being developed for {target?.settlementName || `settlement sub-hex ${target?.hexNumber || ""}`} and can be allocated November–April.</small></div>; }) : <div className="territory-progress-block"><div><span>Development in progress</span><strong>No active project</strong></div></div>}
+        </section>}
 
         <section className="territory-development-card">
-          <div className="territory-card-heading"><span className="territory-section-icon"><Leaf size={19}/></span><div><h3>Fields & Pastures</h3><p>Allocate developed fields to food, commodities, or grazing land.</p></div></div>
-          <div className="territory-allocation-summary"><span>Active fields <strong>{(fieldTotals.cereal + fieldTotals.cotton + fieldTotals.pasture).toLocaleString()}</strong></span><span>Cereal / Cotton / Pasture <strong>{fieldTotals.cereal} / {fieldTotals.cotton} / {fieldTotals.pasture}</strong></span></div>
-          {!allocationMonthOpen && <p className="territory-season-lock"><LockKeyhole size={16}/> Field allocations are locked until November–April.</p>}
+          <div className="territory-card-heading"><span className="territory-section-icon"><Leaf size={19}/></span><div><h3>Fields &amp; Pastures</h3><p>{linked ? "Change the crop mix in Holding record → Land capacity. Estimates use confirmed allocations." : "Allocate developed fields to food, commodities, or grazing land."}</p></div></div>
+          {fields && <div className="territory-allocation-summary">
+            <span>Active fields <strong>{asFields(activeArea)}</strong></span>
+            <span>Cereal / Cotton / Pasture <strong>{[fields.cereal, fields.cotton, fields.pasture].map(asFields).join(" / ")}</strong></span>
+            {!!fields.orchard && <span>Orchard <strong>{asFields(fields.orchard)}</strong></span>}
+            {!!fields.idle && <span>Unassigned <strong>{asFields(fields.idle)}</strong></span>}
+          </div>}
+          {!!populatedHexes.length && !allocationMonthOpen && <p className="territory-season-lock"><LockKeyhole size={16}/> Settlement allocations are locked until November–April.</p>}
           <div className="territory-hex-field-list">
             {populatedHexes.map((hex) => { const allocation = allocationFor(hex); const savedTotal = Number(hex.cerealFields || 0) + Number(hex.cottonFields || 0) + Number(hex.pastureFields || 0); const capacity = Math.max(savedTotal, Number(hex.fieldCapacity || 0)); const draftTotal = allocation.cereal + allocation.cotton + allocation.pasture; const fieldBank = Math.max(0, capacity - draftTotal); const allocationChanged = allocation.cereal !== Number(hex.cerealFields || 0) || allocation.cotton !== Number(hex.cottonFields || 0) || allocation.pasture !== Number(hex.pastureFields || 0); const expansionActive = Boolean(hex.fieldExpansionStartedAt && !hex.fieldExpansionCompletedAt); const expansionComplete = Boolean(hex.fieldExpansionCompletedAt); const isSettlement = Boolean(String(hex.settlementName || "").trim()); const allocationDisabled = !allocationMonthOpen || Boolean(savingHexId); const adjustField = (key: 'cereal' | 'cotton' | 'pasture', change: number) => setFieldDrafts((current) => ({...current, [hex.hexId]: {...allocation, [key]: Math.max(0, allocation[key] + change)}})); return <article className="territory-hex-fields" key={hex.hexId}>
               <header><div><strong>{String(hex.settlementName || "").trim() || `Sub-hex ${hex.hexNumber}`}</strong><small>{Number(hex.hexPopulationValue || 0).toLocaleString()} people · {draftTotal} allocated fields · {fieldBank} in field bank</small></div></header>
               <div className="territory-field-inputs">
-                {([['cereal','Cereal'],['cotton','Cotton'],['pasture','Pasture']] as const).map(([key,label]) => <div className="territory-field-stepper" key={key}><span>{label}</span><div><button className="territory-field-step territory-field-step-minus" type="button" aria-label={`Remove one ${label.toLowerCase()} field from sub-hex ${hex.hexNumber}`} disabled={allocationDisabled || allocation[key] <= 0} onClick={() => adjustField(key, -1)}>−</button><output aria-live="polite">{allocation[key]}</output><button className="territory-field-step territory-field-step-plus" type="button" aria-label={`Allocate one ${label.toLowerCase()} field in sub-hex ${hex.hexNumber}`} disabled={allocationDisabled || fieldBank <= 0} onClick={() => adjustField(key, 1)}>+</button></div></div>)}
+                {([['cereal','Cereal'],['cotton','Cotton'],['pasture','Pasture']] as const).map(([key,label]) => <div className="territory-field-stepper" key={key}><span>{label}</span><div><button className="territory-field-step territory-field-step-minus" type="button" aria-label={`Remove one ${label.toLowerCase()} field from sub-hex ${hex.hexNumber}`} disabled={book?.heldAt != null || allocationDisabled || allocation[key] <= 0} onClick={() => adjustField(key, -1)}>−</button><output aria-live="polite">{allocation[key]}</output><button className="territory-field-step territory-field-step-plus" type="button" aria-label={`Allocate one ${label.toLowerCase()} field in sub-hex ${hex.hexNumber}`} disabled={book?.heldAt != null || allocationDisabled || fieldBank <= 0} onClick={() => adjustField(key, 1)}>+</button></div></div>)}
               </div>
               <div className="territory-field-bank"><span>Field bank</span><strong>{fieldBank}</strong><small>unallocated field{fieldBank === 1 ? "" : "s"} in this sub-hex</small></div>
-              <button className="secondary-action" disabled={allocationDisabled || !allocationChanged || draftTotal > capacity} onClick={() => void saveHexFields(hex)}>{savingHexId === hex.hexId ? "Saving…" : "Save Allocation"}</button>
-              {isSettlement && capacity < 8 && !expansionActive && <button className="primary-action territory-develop-fields-action" disabled={Boolean(expandingHexId)} onClick={() => void expandSettlementFields(hex)}>{expandingHexId === hex.hexId ? "Starting…" : `Develop ${8 - capacity} More Field${8 - capacity === 1 ? "" : "s"} - 200 gp`}</button>}
-              {expansionActive && <p className="territory-progress-note"><CalendarClock size={16}/> Development completes {new Date(String(hex.fieldExpansionCompletesAt)).toLocaleDateString()}.</p>}
+              <button className="secondary-action" disabled={book?.heldAt != null || allocationDisabled || !allocationChanged || draftTotal > capacity} onClick={() => void saveHexFields(hex)}>{savingHexId === hex.hexId ? "Saving…" : "Save Allocation"}</button>
+              {isSettlement && capacity < 8 && !expansionActive && <button className="primary-action territory-develop-fields-action" disabled={book?.heldAt != null || Boolean(expandingHexId)} onClick={() => void expandSettlementFields(hex)}>{expandingHexId === hex.hexId ? "Starting…" : `Develop ${8 - capacity} More Field${8 - capacity === 1 ? "" : "s"} - 200 gp`}</button>}
+              {expansionActive && <p className="territory-progress-note"><CalendarClock size={16}/> Development completes {deadline(Date.parse(String(hex.fieldExpansionCompletesAt)))}.</p>}
               {expansionComplete && capacity >= 8 && fieldBank > 0 && <p className="territory-progress-note"><Leaf size={16}/> Development complete. {allocationMonthOpen ? `${fieldBank} fields are available in the bank.` : "Banked fields can be allocated during November–April."}</p>}
             </article>; })}
-            {!populatedHexes.length && <div className="territory-empty-resource"><Leaf size={24}/><div><strong>No populated sub-hexes discovered</strong><span>Fields will appear after a scouting mission discovers a Hex Population Value.</span></div></div>}
+            {!linked && !populatedHexes.length && <div className="territory-empty-resource"><Leaf size={24}/><div><strong>No populated sub-hexes discovered</strong><span>Scouting reveals settlements. Fields require development.</span></div></div>}
           </div>
-          <div className="territory-prudent-note"><strong>Discovery allocation</strong><span>65% cereal crops · 35% pasture · no cotton</span></div>
+          {!linked && <div className="territory-prudent-note"><strong>Discovery allocation</strong><span>65% cereal crops · 35% pasture · no cotton</span></div>}
         </section>
 
         <section className="territory-development-card">
@@ -658,14 +695,7 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
           <button className="secondary-action territory-wide-action" disabled><Plus size={16}/> Develop a Mine</button>
         </section>
 
-        <section className="territory-development-card territory-income-card">
-          <div className="territory-card-heading"><span className="territory-section-icon"><Coins size={19}/></span><div><h3>Income & Population</h3><p>Projected results from the current development and allocations.</p></div></div>
-          <div className="territory-income-grid">
-            <div><span>Mining value</span><strong>— gp</strong></div><div><span>Farming value</span><strong>{formatGp(farmingValueGp)} gp</strong></div><div><span>On-season income (fields + taxes)</span><strong>{formatGp(onSeasonIncomeGp)} gp</strong></div><div><span>Off-season income (taxes)</span><strong>{formatGp(offSeasonIncomeGp)} gp</strong></div><div><span>Post-tithe income ({isFieldIncomeSeason ? "on-season" : "off-season"})</span><strong>{formatGp(postTitheIncomeGp)} gp</strong></div><div><span>Church income</span><strong>{formatGp(churchIncomeGp)} gp</strong></div>
-          </div>
-          <div className="territory-population-breakdown"><span><small>Supportable population</small><strong>{supportablePopulation.toLocaleString()} people</strong></span><span><small>Available workers (50%)</small><strong>{unallocatedWorkers.toLocaleString()} people</strong></span><span><small>Current population</small><strong>{displayedPopulation.toLocaleString()} people</strong></span></div>
-          <p className="territory-season-note">Field income is paid May–October. Field allocation is open November–April. All recurring character income is deposited on the last day of each month; harvested food is stockpiled through winter.</p>
-        </section>
+        <IncomeSummary workforce={pool} workers={unallocatedWorkers} rateSp={monthlyTaxRateSp} tithe={tithe} fields={fields} data={book} refresh={holding.refresh} />
       </div>}
       {isRecruitment && <div className="territory-management-section recruitment-section">
         <div className="recruitment-heading"><h3>Available Fighting Men</h3>{isDm && <button className="secondary-action recruitment-reset" disabled={saving} onClick={() => void resetRoll()}>Reset Today’s Roll</button>}</div>
@@ -766,7 +796,7 @@ function ScoutingMissionsPanel({ territory, missions, customMissions, fightingFo
   onCreateCustomMission: (input: { territoryId: string; objective: string; missionLocation: string; startDate: string; durationDays: number; allocations: Array<{ retainerId: string; soldierType: string; men: number }>; officerRetainerId?: string; additionalNotes?: string }) => Promise<void>;
   onClose: () => void;
 }) {
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(campaignNow());
   const [completingMissionId, setCompletingMissionId] = useState("");
   const [completionError, setCompletionError] = useState("");
   const [payingMissionId, setPayingMissionId] = useState("");
@@ -777,7 +807,8 @@ function ScoutingMissionsPanel({ territory, missions, customMissions, fightingFo
   const [savingOrders, setSavingOrders] = useState(false);
   const [objective, setObjective] = useState("");
   const [missionLocation, setMissionLocation] = useState("");
-  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [startDate, setStartDate] = useState(() => campaignDate());
+  const deadline = useDeadline();
   const [durationDays, setDurationDays] = useState(1);
   const [additionalNotes, setAdditionalNotes] = useState("");
   const [orderAllocations, setOrderAllocations] = useState<Record<string, number>>({});
@@ -802,7 +833,7 @@ function ScoutingMissionsPanel({ territory, missions, customMissions, fightingFo
 
   useEffect(() => {
     if (!isDm) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 30000);
+    const timer = window.setInterval(() => setNow(campaignNow()), 30000);
     return () => window.clearInterval(timer);
   }, [isDm]);
 
@@ -835,7 +866,7 @@ function ScoutingMissionsPanel({ territory, missions, customMissions, fightingFo
         <button className="modal-close" aria-label="Close active missions" onClick={onClose}><X size={22} /></button>
         <p className="eyebrow">{territory.name}</p>
         <div className="active-missions-heading"><h2>Active Missions</h2><button className="primary-action" onClick={() => setIssuingOrders(true)}><ScrollText size={17} /> Issue Orders</button></div>
-        {!missions.length && !territoryCustomMissions.length ? (
+        {!missions.some((mission) => !mission.dismissedAt) && !territoryCustomMissions.length ? (
           <div className="scouting-missions-empty">
             <Timer size={28} />
             <p>No missions are currently underway.</p>
@@ -844,8 +875,8 @@ function ScoutingMissionsPanel({ territory, missions, customMissions, fightingFo
           <div className="scouting-missions-list">
             {territoryCustomMissions.map((mission) => (
               <article className="scouting-mission-card custom-mission-card" key={mission.missionId}>
-                <div className="scouting-mission-heading"><div><span>Orders</span><strong>{mission.objective}</strong></div><span className={`scouting-underway scouting-status-${mission.status}`}>{mission.status === "scheduled" ? "Scheduled" : "Underway"}</span></div>
-                <dl className="custom-mission-facts"><div><dt>Location</dt><dd>{mission.missionLocation}</dd></div><div><dt>Start</dt><dd>{new Date(`${mission.startDate}T00:00:00`).toLocaleDateString()}</dd></div><div><dt>Duration</dt><dd>{mission.durationDays} day{mission.durationDays === 1 ? "" : "s"}</dd></div><div><dt>Soldiers</dt><dd>{mission.men}</dd></div></dl>
+                <div className="scouting-mission-heading"><div><span>Orders</span><strong>{mission.objective}</strong></div><span className={`scouting-underway scouting-status-${mission.status}`}>{mission.missionId.startsWith("local-") ? "Awaiting confirmation" : mission.status === "scheduled" ? "Scheduled" : "Underway"}</span></div>
+                <dl className="custom-mission-facts"><div><dt>Location</dt><dd>{mission.missionLocation}</dd></div><div><dt>Start</dt><dd>{mission.startsAt ? deadline(Date.parse(mission.startsAt)) : mission.startDate}</dd></div>{mission.completesAt && <div><dt>Completes</dt><dd>{deadline(Date.parse(mission.completesAt))}</dd></div>}<div><dt>Duration</dt><dd>{mission.durationDays} day{mission.durationDays === 1 ? "" : "s"}</dd></div><div><dt>Soldiers</dt><dd>{mission.men}</dd></div></dl>
                 <div className="scouting-mission-party">{(mission.allocations || []).map((allocation, index) => <p key={`${allocation.retainerId}-${allocation.soldierType}-${index}`}><strong>{allocation.men} {allocation.soldierType}</strong> · {allocation.forceName}</p>)}</div>
                 {mission.officerName && <p className="custom-mission-officer"><strong>Attached officer:</strong> {mission.officerName} ({mission.officerRole})</p>}
                 {mission.additionalNotes && <p className="custom-mission-notes">{mission.additionalNotes}</p>}
@@ -855,7 +886,7 @@ function ScoutingMissionsPanel({ territory, missions, customMissions, fightingFo
               <article className="scouting-mission-card" key={mission.missionId}>
                 <div className="scouting-mission-heading">
                   <div><span>Target sub-hex</span><strong>{mission.hexNumber}</strong></div>
-                  <span className={`scouting-underway scouting-status-${mission.status}`}>{mission.status === "failed" ? "Failed" : mission.status === "completed" ? "Completed" : "Underway"}</span>
+                  <span className={`scouting-underway scouting-status-${mission.status}`}>{mission.missionId.startsWith("local-") ? "Awaiting confirmation" : mission.status === "review" ? "Awaiting DM review" : mission.status === "failed" ? "Failed" : mission.status === "completed" ? "Completed" : "Underway"}</span>
                 </div>
                 <div className="scouting-mission-party">
                   <span>Scouting party</span>
@@ -866,13 +897,17 @@ function ScoutingMissionsPanel({ territory, missions, customMissions, fightingFo
                   ))}
                   <small>{mission.men} soldiers total</small>
                 </div>
-                {mission.status !== "active" && (!mission.resultsViewedAt ? <button className="scouting-results-card scouting-results-button" disabled={Boolean(viewingMissionId)} onClick={() => { setCompletionError(""); setViewingMissionResult(mission); }}><span>View Results</span><strong>Scouting report ready</strong></button> : <div className="scouting-results-card"><span>Mission Results</span><strong>{mission.missionOutcome || (mission.status === "completed" ? "Mission completed." : "The mission failed.")}</strong>{mission.encounterKnownToPlayer && mission.encounteredInhabitants && <small>Encountered: {mission.encounteredInhabitants}</small>}{Number(mission.scoutsKilled || 0) > 0 && <small>{mission.scoutsKilled} scouts were killed; {mission.survivors || 0} returned.</small>}{Number(mission.strandedMen || 0) > 0 && <><small><b>{mission.strandedMen} surviving soldiers are still committed to this mission</b> because their serjeant was killed.</small><button className="secondary-action scouting-promotion-payment" disabled={Boolean(payingMissionId)} onClick={async () => { setCompletionError(""); setPayingMissionId(mission.missionId); try { await onPromoteSerjeants(mission.missionId); } catch (error) { setCompletionError(error instanceof Error ? error.message : "Could not pay the serjeant promotion fee."); } finally { setPayingMissionId(""); } }}>{payingMissionId === mission.missionId ? "Paying…" : `Pay ${mission.promotionFeeGp || 0} gp to promote ${Number(mission.serjeantsKilled || 0) === 1 ? "a new serjeant" : "new serjeants"}`}</button></>}{mission.status === "completed" && <button className="secondary-action scouting-dismiss-result" disabled={Boolean(dismissingMissionId)} onClick={async () => { setCompletionError(""); setDismissingMissionId(mission.missionId); try { await onDismissResult(mission.missionId); } catch (error) { setCompletionError(error instanceof Error ? error.message : "Could not dismiss the mission."); } finally { setDismissingMissionId(""); } }}>{dismissingMissionId === mission.missionId ? "Dismissing…" : "Dismiss"}</button>}</div>)}
-                {isDm && mission.status === "active" ? (
+                {mission.status === "review" && <p>The scouts have returned. Any discoveries will arrive in your Inbox after DM review.</p>}
+                {["completed", "failed"].includes(mission.status) && (!mission.resultsViewedAt ? <button className="scouting-results-card scouting-results-button" disabled={Boolean(viewingMissionId)} onClick={() => { setCompletionError(""); setViewingMissionResult(mission); }}><span>View Results</span><strong>Scouting report ready</strong></button> : <div className="scouting-results-card"><span>Mission Results</span><strong>{mission.missionOutcome || (mission.status === "completed" ? "Mission completed." : "The mission failed.")}</strong>{mission.encounterKnownToPlayer && mission.encounteredInhabitants && <small>Encountered: {mission.encounteredInhabitants}</small>}{Number(mission.scoutsKilled || 0) > 0 && <small>{mission.scoutsKilled} scouts were killed; {mission.survivors || 0} returned.</small>}{Number(mission.strandedMen || 0) > 0 && <><small><b>{mission.strandedMen} surviving soldiers are still committed to this mission</b> because their serjeant was killed.</small><button className="secondary-action scouting-promotion-payment" disabled={Boolean(payingMissionId)} onClick={async () => { setCompletionError(""); setPayingMissionId(mission.missionId); try { await onPromoteSerjeants(mission.missionId); } catch (error) { setCompletionError(error instanceof Error ? error.message : "Could not pay the serjeant promotion fee."); } finally { setPayingMissionId(""); } }}>{payingMissionId === mission.missionId ? "Paying…" : `Pay ${mission.promotionFeeGp || 0} gp to promote ${Number(mission.serjeantsKilled || 0) === 1 ? "a new serjeant" : "new serjeants"}`}</button></>}{mission.status === "completed" && <button className="secondary-action scouting-dismiss-result" disabled={Boolean(dismissingMissionId)} onClick={async () => { setCompletionError(""); setDismissingMissionId(mission.missionId); try { await onDismissResult(mission.missionId); } catch (error) { setCompletionError(error instanceof Error ? error.message : "Could not dismiss the mission."); } finally { setDismissingMissionId(""); } }}>{dismissingMissionId === mission.missionId ? "Dismissing…" : "Dismiss"}</button>}</div>)}
+                {mission.missionId.startsWith("local-") ? (
+                  <p>The scouting clock starts when the campaign confirms this order.</p>
+                ) : isDm && mission.status === "active" ? (
                   <><dl className="scouting-dm-timing">
-                    <div><dt>Rolled duration</dt><dd>{mission.durationDays} day{mission.durationDays === 1 ? "" : "s"}</dd></div>
+                    {mission.trip && <><div><dt>Distance each way</dt><dd>{mission.trip.miles} mi from {mission.trip.origin}</dd></div><div><dt>Search begins</dt><dd>{deadline(mission.trip.arrival)}</dd></div><div><dt>Search ends</dt><dd>{deadline(mission.trip.searched)}</dd></div></>}
+                    <div><dt>Search duration</dt><dd>{mission.durationDays} day{mission.durationDays === 1 ? "" : "s"}</dd></div>
                     <div><dt>Exact time remaining</dt><dd>{exactTimeRemaining(mission.completesAt, now)}</dd></div>
-                    <div><dt>Started</dt><dd>{mission.startedAt ? new Date(mission.startedAt).toLocaleString() : "Unavailable"}</dd></div>
-                    <div><dt>Completes</dt><dd>{mission.completesAt ? new Date(mission.completesAt).toLocaleString() : "Unavailable"}</dd></div>
+                    <div><dt>Started</dt><dd>{mission.startedAt ? deadline(Date.parse(mission.startedAt)) : "Unavailable"}</dd></div>
+                    <div><dt>Completes</dt><dd>{mission.completesAt ? deadline(Date.parse(mission.completesAt)) : "Unavailable"}</dd></div>
                   </dl>
                   <button
                     className="secondary-action scouting-complete-test"
@@ -893,9 +928,9 @@ function ScoutingMissionsPanel({ territory, missions, customMissions, fightingFo
                   </button></>
                 ) : mission.status === "active" ? (
                   <div className="scouting-player-timing">
-                    <span>Mission duration</span>
-                    <strong>1–3 real-world days</strong>
-                    <small>The timer continues while the app is closed. When it expires, this scouting mission will contact the campaign automatically for adjudication.</small>
+                    <span>{mission.scoutPhase || "Mission duration"}</span>
+                    <strong>{mission.milesOut !== undefined ? mission.milesOut + " mi each way · 1–3 search days" : "1–3 search days"}</strong>
+                    <small>The campaign resolves confirmed missions even when the app is closed.</small>
                   </div>
                 ) : null}
               </article>
@@ -937,7 +972,7 @@ function ScoutingMissionsPanel({ territory, missions, customMissions, fightingFo
               <p className="eyebrow">Custom mission</p><h2>Issue Orders</h2>
               <label>Objective<textarea required value={objective} onChange={(event) => setObjective(event.target.value)} placeholder="What must the soldiers accomplish?" /></label>
               <label>Mission location<input required value={missionLocation} onChange={(event) => setMissionLocation(event.target.value)} placeholder="Where will the mission take place?" /></label>
-              <div className="custom-orders-grid"><label>Date to start<input type="date" required min={new Date().toISOString().slice(0, 10)} value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label>Number of days<input type="number" min="1" max="365" required value={durationDays} onChange={(event) => setDurationDays(Math.max(1, Number(event.target.value) || 1))} /></label></div>
+              <div className="custom-orders-grid"><label>Date to start (Eastern)<input type="date" required min={campaignDate()} value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label>Number of days<input type="number" min="1" max="365" required value={durationDays} onChange={(event) => setDurationDays(Math.max(1, Number(event.target.value) || 1))} /></label></div>
               <fieldset className="custom-orders-soldiers"><legend>Soldier squads</legend>{availableTroops.length ? availableTroops.map(({ key, force, troop, available }) => { const deployable = Math.floor(available / 10) * 10; return deployable > 0 ? <label key={key}><span><strong>{troop.soldierType}</strong><small>{force.name} · {deployable} available in complete squads</small></span><input type="number" min="0" max={deployable} step="10" value={orderAllocations[key] || ""} placeholder="0" onChange={(event) => { const requested = Math.floor((Number(event.target.value) || 0) / 10) * 10; setOrderAllocations((current) => ({ ...current, [key]: Math.max(0, Math.min(deployable, requested)) })); }} /></label> : null; }) : <p>No complete, uncommitted 10-man squads are available.</p>}<small>{orderedMen} soldiers assigned · {orderedMen / 10} squad{orderedMen === 10 ? "" : "s"}</small></fieldset>
               <label>Attach an officer<select value={officerRetainerId} onChange={(event) => setOfficerRetainerId(event.target.value)}><option value="">No lieutenant or captain</option>{availableOfficers.map((officer) => <option key={officer.retainerId} value={officer.retainerId}>{officer.name} — {officer.role}</option>)}</select></label>
               <label>Additional notes<textarea value={additionalNotes} onChange={(event) => setAdditionalNotes(event.target.value)} placeholder="Optional instructions or details" /></label>
@@ -997,9 +1032,7 @@ function driveImageSources(url?: string, fileId?: string, width = 2400) {
 export function TapRevealTerritoryMap({
   troopsReady = true,
   startUnlocking = false,
-  onPushToSheet,
-  pushingToSheet = false,
-  hasUnsyncedChanges = false,
+  saving = false,
   territory,
   territoryHexes,
   fightingForces,
@@ -1013,9 +1046,7 @@ export function TapRevealTerritoryMap({
 }: {
   troopsReady?: boolean;
   startUnlocking?: boolean;
-  onPushToSheet?: () => Promise<void>;
-  pushingToSheet?: boolean;
-  hasUnsyncedChanges?: boolean;
+  saving?: boolean;
   territory: SheetTerritory;
   territoryHexes: SheetTerritoryHex[];
   fightingForces: SheetRetainer[];
@@ -1050,14 +1081,14 @@ export function TapRevealTerritoryMap({
       if (!territoryHex.isDiscovered && !territoryHex.dmRevealed) return;
       const hexKey = territoryHexKey(territoryHex.hexNumber);
       const point = TAP_REVEAL_HEXES.find(
-        (hex) => territoryHexKey(HEX_I2_CARDS[hex.id]?.hex) === hexKey,
+        (hex) => territoryHexKey(hex.cellKey) === hexKey,
       );
       if (point) revealed.set(point.id, point);
     });
 
     revealedMissions.forEach((mission) => {
       const missionHexKey = territoryHexKey(mission.hexNumber);
-      const point = TAP_REVEAL_HEXES.find((hex) => territoryHexKey(HEX_I2_CARDS[hex.id]?.hex) === missionHexKey);
+      const point = TAP_REVEAL_HEXES.find((hex) => territoryHexKey(hex.cellKey) === missionHexKey);
       if (point) revealed.set(point.id, point);
     });
     return [...revealed.values()];
@@ -1114,7 +1145,7 @@ export function TapRevealTerritoryMap({
   const [viewingDmScoutingResult, setViewingDmScoutingResult] = useState<SheetScoutingMission | null>(null);
   const [viewingMissionResult, setViewingMissionResult] = useState<SheetScoutingMission | null>(null);
   const [loadingResultId, setLoadingResultId] = useState("");
-  const [mapNow, setMapNow] = useState(Date.now());
+  const [mapNow, setMapNow] = useState(campaignNow());
   const playerMapSource = playerMapSources[playerMapSourceIndex] || "";
   const secondaryMapSource = secondaryMapSources[secondaryMapSourceIndex] || "";
   const playerMapFailed = Boolean(playerMapSources.length && playerMapSourceIndex >= playerMapSources.length);
@@ -1138,7 +1169,7 @@ export function TapRevealTerritoryMap({
 
   useEffect(() => {
     if (!isDm) return;
-    const timer = window.setInterval(() => setMapNow(Date.now()), 30000);
+    const timer = window.setInterval(() => setMapNow(campaignNow()), 30000);
     return () => window.clearInterval(timer);
   }, [isDm]);
 
@@ -1170,7 +1201,7 @@ export function TapRevealTerritoryMap({
     if (mission.status === "completed") {
       const missionHexKey = territoryHexKey(mission.hexNumber);
       const revealedHex = TAP_REVEAL_HEXES.find(
-        (hex) => territoryHexKey(HEX_I2_CARDS[hex.id]?.hex) === missionHexKey,
+        (hex) => territoryHexKey(hex.cellKey) === missionHexKey,
       );
       if (revealedHex) openHexCard(revealedHex);
     }
@@ -1201,14 +1232,14 @@ export function TapRevealTerritoryMap({
   }
 
   async function unlockHex(hex: TapRevealPoint) {
-    if (!isDm || revealingHex || pushingToSheet || !mapReady || reveals.some(item => item.id === hex.id)) return;
+    if (!isDm || revealingHex || saving || !mapReady || reveals.some(item => item.id === hex.id)) return;
     setRevealingHex(true);
     setMissionError("");
     setUnlockMessage("");
     try {
-      const hexNumber = HEX_I2_CARDS[hex.id]?.hex || hex.id;
+      const hexNumber = hex.cellKey;
       await onRevealHex({ territoryId: territory.territoryId, hexNumber, mapX: hex.x, mapY: hex.y });
-      setUnlockMessage(`Hex ${hexNumber} unlocked. Push Territories to the Sheet to share it.`);
+      setUnlockMessage(`Hex ${hexNumber} unlock queued.`);
     } catch (error) {
       setMissionError(error instanceof Error ? error.message : "Could not unlock this hex.");
     } finally {
@@ -1217,7 +1248,7 @@ export function TapRevealTerritoryMap({
   }
 
   function activateHex(hex: TapRevealPoint) {
-    if (!mapReady || revealingHex || (isDm && unlockMode && pushingToSheet)) return;
+    if (!mapReady || revealingHex || (isDm && unlockMode && saving)) return;
     setSelectedHexId(hex.id);
     const isRevealed = reveals.some((reveal) => reveal.id === hex.id);
     if (isDm && unlockMode && !isRevealed) {
@@ -1228,7 +1259,7 @@ export function TapRevealTerritoryMap({
       openHexCard(hex);
       return;
     }
-    const selectedHexKey = territoryHexKey(HEX_I2_CARDS[hex.id]?.hex);
+    const selectedHexKey = territoryHexKey(hex.cellKey);
     const hasPendingResult = pendingResultMissions.some(
       (mission) => territoryHexKey(mission.hexNumber) === selectedHexKey,
     );
@@ -1242,8 +1273,8 @@ export function TapRevealTerritoryMap({
   }
 
   function openHexCard(hex: TapRevealPoint) {
-    const fallback = HEX_I2_CARDS[hex.id];
-    const selectedHexKey = territoryHexKey(fallback?.hex || hex.id);
+    const fallback = territory.hexNumber?.trim().toUpperCase() === "I2" ? HEX_I2_CARDS[hex.id] : undefined;
+    const selectedHexKey = territoryHexKey(hex.cellKey);
     const imported = territoryHexes.find((hex) => territoryHexKey(hex.hexNumber) === selectedHexKey);
     setViewingHexCard(imported ? {
       hex: imported.hexNumber,
@@ -1253,7 +1284,7 @@ export function TapRevealTerritoryMap({
       settlement: imported.settlement || "no",
       details: imported.details || imported.contents || "No details have been recorded for this hex.",
     } : fallback || {
-      hex: hex.id,
+      hex: hex.cellKey,
       terrain: "Unknown",
       inhabitants: "none",
       dungeon: "no",
@@ -1277,17 +1308,11 @@ export function TapRevealTerritoryMap({
           <button className="modal-close territory-map-close" aria-label="Close map" onClick={onClose}><X size={24} /></button>
         </div>
         {isDm && <div className="dm-hex-toolbar">
-          <button type="button" className={unlockMode ? "primary-action" : "secondary-action"} aria-pressed={unlockMode} disabled={revealingHex || pushingToSheet} onClick={() => { setUnlockMode(value => !value); setMissionHex(null); }}><LockKeyhole size={16} /> Unlock mode</button>
+          <button type="button" className={unlockMode ? "primary-action" : "secondary-action"} aria-pressed={unlockMode} disabled={revealingHex || saving} onClick={() => { setUnlockMode(value => !value); setMissionHex(null); }}><LockKeyhole size={16} /> Unlock mode</button>
           <button type="button" className="secondary-action" aria-pressed={previewFullMap} disabled={!dimensionsMatch} onClick={() => setPreviewFullMap(value => !value)}>Preview full DM map</button>
-          <label>Hex number<select aria-label="Hex number to unlock" value={selectedHexId} disabled={revealingHex || pushingToSheet} onChange={event => setSelectedHexId(event.target.value)}>{TAP_REVEAL_HEXES.map(hex => <option key={hex.id} value={hex.id}>{HEX_I2_CARDS[hex.id]?.hex || hex.id}{reveals.some(item => item.id === hex.id) ? " — unlocked" : ""}</option>)}</select></label>
-          <button type="button" className="secondary-action" disabled={!mapReady || revealingHex || pushingToSheet || reveals.some(hex => hex.id === selectedHexId)} onClick={() => { const hex = TAP_REVEAL_HEXES.find(item => item.id === selectedHexId); if (hex) void unlockHex(hex); }}>{revealingHex ? "Unlocking…" : "Unlock selected hex"}</button>
-          {onPushToSheet && <button type="button" className="secondary-action" disabled={revealingHex || pushingToSheet || !hasUnsyncedChanges} onClick={async () => {
-            setMissionError("");
-            setUnlockMessage("");
-            try { await onPushToSheet(); setUnlockMessage("Territories pushed to the Sheet. Players see unlocked hexes on their next sync."); }
-            catch (error) { setMissionError(error instanceof Error ? error.message : "Could not push Territories to the Sheet."); }
-          }}><Upload size={16} /> {pushingToSheet ? "Pushing…" : "Push Territories to Sheet"}</button>}
-          <p>{unlockMode ? "Click a locked hex to unlock it. No scouting mission is needed." : "Open hex details or scouting options by clicking the map."} Unlocks are saved locally until you push Territories to the Sheet.</p>
+          <label>Hex number<select aria-label="Hex number to unlock" value={selectedHexId} disabled={revealingHex || saving} onChange={event => setSelectedHexId(event.target.value)}>{TAP_REVEAL_HEXES.map(hex => <option key={hex.id} value={hex.id}>{hex.cellKey}{reveals.some(item => item.id === hex.id) ? " — unlocked" : ""}</option>)}</select></label>
+          <button type="button" className="secondary-action" disabled={!mapReady || revealingHex || saving || reveals.some(hex => hex.id === selectedHexId)} onClick={() => { const hex = TAP_REVEAL_HEXES.find(item => item.id === selectedHexId); if (hex) void unlockHex(hex); }}>{revealingHex ? "Unlocking…" : "Unlock selected hex"}</button>
+          <p>{unlockMode ? "Click a locked hex to unlock it. No scouting mission is needed." : "Open hex details or scouting options by clicking the map."} Players see unlocked hexes after the campaign confirms the reveal and their map refreshes.</p>
           <span role="status" aria-live="polite">{unlockMessage}</span>
           {missionError && <p className="form-error" role="alert">{missionError}</p>}
         </div>}
@@ -1353,27 +1378,27 @@ export function TapRevealTerritoryMap({
             )}
             {mapReady && <svg className="territory-hex-controls" viewBox="0 0 100 100" preserveAspectRatio="none" role="group" aria-label="Territory hexes">{TAP_REVEAL_HEXES.map(hex => {
               const unlocked = reveals.some(item => item.id === hex.id);
-              const number = HEX_I2_CARDS[hex.id]?.hex || hex.id;
+              const number = hex.cellKey;
               return <g key={hex.id}>
-                <polygon points={tapRevealHexPolygon(hex)} role="button" tabIndex={0} aria-disabled={revealingHex || pushingToSheet} aria-label={`${isDm && unlockMode && !unlocked ? "Unlock" : "Open"} hex ${number}${unlocked ? " (unlocked)" : " (locked)"}`} className={isDm && unlockMode && !unlocked ? "unlock-target" : ""} onClick={event => { event.stopPropagation(); activateHex(hex); }} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); activateHex(hex); } }} />
+                <polygon points={tapRevealHexPolygon(hex)} role="button" tabIndex={0} aria-disabled={revealingHex || saving} aria-label={`${isDm && unlockMode && !unlocked ? "Unlock" : "Open"} hex ${number}${unlocked ? " (unlocked)" : " (locked)"}`} className={isDm && unlockMode && !unlocked ? "unlock-target" : ""} onClick={event => { event.stopPropagation(); activateHex(hex); }} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); activateHex(hex); } }} />
                 {isDm && unlockMode && <text x={hex.x} y={hex.y} textAnchor="middle" dominantBaseline="middle">{number}</text>}
               </g>;
             })}</svg>}
             {activeMissions.map((mission) => {
               const missionHexKey = territoryHexKey(mission.hexNumber);
-              const point = TAP_REVEAL_HEXES.find((hex) => territoryHexKey(HEX_I2_CARDS[hex.id]?.hex) === missionHexKey);
+              const point = TAP_REVEAL_HEXES.find((hex) => territoryHexKey(hex.cellKey) === missionHexKey);
               return point ? (
                 <span
                   className="scouting-marker active tap-reveal-mission-marker"
                   key={mission.missionId}
                   style={{ left: `${point.x}%`, top: `${point.y}%` }}
                   title={isDm && mission.completesAt ? `Scouting completes ${formatCalendarDate(mission.completesAt)}` : "Scouting mission underway"}
-                >⌛{isDm ? ` ${exactTimeRemaining(mission.completesAt, mapNow)}` : ""}</span>
+                >⌛{mission.missionId.startsWith("local-") ? " Pending" : isDm ? ` ${exactTimeRemaining(mission.completesAt, mapNow)}` : ""}</span>
               ) : null;
             })}
             {pendingResultMissions.map((mission) => {
               const missionHexKey = territoryHexKey(mission.hexNumber);
-              const point = TAP_REVEAL_HEXES.find((hex) => territoryHexKey(HEX_I2_CARDS[hex.id]?.hex) === missionHexKey);
+              const point = TAP_REVEAL_HEXES.find((hex) => territoryHexKey(hex.cellKey) === missionHexKey);
               return point ? <button
                 type="button"
                 className="scouting-marker result-ready tap-reveal-result-marker"
@@ -1411,7 +1436,7 @@ export function TapRevealTerritoryMap({
             <div className="scouting-mission-panel scouting-start-panel" role="dialog" aria-modal="true" aria-label="Begin scouting mission">
               <button className="modal-close" aria-label="Close scouting form" onClick={() => setMissionHex(null)}><X size={22} /></button>
               <p className="eyebrow">Scouting mission</p>
-              <h2>Scout Hex {HEX_I2_CARDS[missionHex.id]?.hex || missionHex.id}</h2>
+              <h2>Scout Hex {missionHex.cellKey}</h2>
               <p>Choose one or more complete groups of 10 soldiers. Assigned soldiers remain unavailable until the mission finishes.</p>
               <div className="scouting-allocation-list">
                 {availableTroops.map(({ key, force, troop, available }) => (
@@ -1432,21 +1457,21 @@ export function TapRevealTerritoryMap({
               <div className={`scouting-total ${selectedMen >= 10 && selectedMen % 10 === 0 ? "ready" : ""}`}>
                 <span>Mission strength</span><strong>{selectedMen} soldiers · {selectedMen / 10 || 0} squad{selectedMen === 10 ? "" : "s"}</strong>
               </div>
-              <p className="scouting-duration-note">Duration is rolled locally: 1d3 real-world days. The timer continues while the app is closed; when it expires, the mission is sent for adjudication.</p>
+              <p className="scouting-duration-note">Allow 1–3 campaign days to search, plus travel from 4.4 and back at the slowest squad’s pace. Work continues with the app closed.</p>
               {missionError && <p className="form-error">{missionError}</p>}
               <div className="territory-modal-actions">
                 <button className="secondary-action" onClick={() => setMissionHex(null)}>Cancel</button>
                 {isDm && (
                   <button
                     className="secondary-action"
-                    disabled={revealingHex || pushingToSheet}
+                    disabled={revealingHex || saving}
                     onClick={async () => {
                       setRevealingHex(true);
                       setMissionError("");
                       try {
                         await onRevealHex({
                           territoryId: territory.territoryId,
-                          hexNumber: HEX_I2_CARDS[missionHex.id]?.hex || missionHex.id,
+                          hexNumber: missionHex.cellKey,
                           mapX: missionHex.x,
                           mapY: missionHex.y,
                         });
@@ -1471,10 +1496,10 @@ export function TapRevealTerritoryMap({
                     selectedMen < 10 ||
                     selectedMen % 10 !== 0 ||
                     activeMissions.some((mission) =>
-                      territoryHexKey(mission.hexNumber) === territoryHexKey(HEX_I2_CARDS[missionHex.id]?.hex || missionHex.id)
+                      territoryHexKey(mission.hexNumber) === territoryHexKey(missionHex.cellKey)
                     ) ||
                     pendingResultMissions.some((mission) =>
-                      territoryHexKey(mission.hexNumber) === territoryHexKey(HEX_I2_CARDS[missionHex.id]?.hex || missionHex.id)
+                      territoryHexKey(mission.hexNumber) === territoryHexKey(missionHex.cellKey)
                     )
                   }
                   onClick={async () => {
@@ -1483,7 +1508,7 @@ export function TapRevealTerritoryMap({
                     try {
                       await onStartScouting({
                         territoryId: territory.territoryId,
-                        hexNumber: HEX_I2_CARDS[missionHex.id]?.hex || missionHex.id,
+                        hexNumber: missionHex.cellKey,
                         mapX: missionHex.x,
                         mapY: missionHex.y,
                         allocations: availableTroops.filter(({ key }) => Number(allocations[key] || 0) > 0).map(({ key, force, troop }) => ({
@@ -1590,7 +1615,7 @@ function TerritoryMapViewer({
   const [allocations, setAllocations] = useState<Record<string, number>>({});
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [mapNow, setMapNow] = useState(Date.now());
+  const [mapNow, setMapNow] = useState(campaignNow());
   const activeMissions = missions.filter((mission) => mission.status === "active");
   const completedMissions = missions.filter((mission) => mission.status === "completed");
   const reserved = useMemo(() => {
@@ -1612,7 +1637,7 @@ function TerritoryMapViewer({
   const selectedMen = Object.values(allocations).reduce((sum, men) => sum + Number(men || 0), 0);
   useEffect(() => {
     if (!isDm) return;
-    const timer = window.setInterval(() => setMapNow(Date.now()), 30000);
+    const timer = window.setInterval(() => setMapNow(campaignNow()), 30000);
     return () => window.clearInterval(timer);
   }, [isDm]);
   useEffect(() => {
@@ -1676,7 +1701,7 @@ function TerritoryMapViewer({
                 key={mission.missionId}
                 style={{ left: `${mission.mapX}%`, top: `${mission.mapY}%` }}
                 title={isDm && mission.completesAt ? `Hex ${mission.hexNumber} completes ${formatCalendarDate(mission.completesAt)}` : `Hex ${mission.hexNumber} scouting underway`}
-              >⌛{isDm ? ` ${exactTimeRemaining(mission.completesAt, mapNow)}` : ""}</span>
+              >⌛{mission.missionId.startsWith("local-") ? " Pending" : isDm ? ` ${exactTimeRemaining(mission.completesAt, mapNow)}` : ""}</span>
             ))}
             {completedMissions.map((mission) => {
               const details = hexes.find((hex) => hex.hexNumber.toLowerCase() === mission.hexNumber.toLowerCase());
@@ -1765,7 +1790,7 @@ function TerritoryMapViewer({
           <div className={`scouting-total ${selectedMen === 10 ? "ready" : ""}`}>
             <span>Mission strength</span><strong>{selectedMen} / 10 men</strong>
           </div>
-          <p className="scouting-duration-note">Travel time is rolled automatically: 1d3 real-world days.</p>
+          <p className="scouting-duration-note">Allow 1–3 campaign days to search, plus travel from 4.4 and back at the slowest squad’s pace.</p>
           {error && <p className="form-error">{error}</p>}
           <div className="territory-modal-actions">
             <button className="secondary-action" onClick={() => setSelection(null)}>Cancel</button>

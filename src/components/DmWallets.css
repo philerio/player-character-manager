@@ -1,0 +1,96 @@
+.dm-funds {
+  margin-top: 10px;
+  min-width: 0;
+}
+.dm-wallets {
+  color: var(--ink);
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dm-wallets.dm-wallets-compact {
+  margin: 12px 0;
+  padding: 10px;
+}
+.dm-wallets.dm-wallets-compact h2 {
+  font:
+    bold 20px/1.2 Georgia,
+    serif;
+}
+.dm-wallets.dm-wallets-compact .dm-wallet-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.dm-wallets .dm-wallet-actions {
+  justify-content: flex-start;
+  min-width: 0;
+}
+.dm-wallets button {
+  min-height: 40px;
+  white-space: normal;
+  max-width: 100%;
+}
+.dm-wallets .dm-wallet-row form {
+  min-width: 0;
+}
+.dm-wallet-row label {
+  min-width: 0;
+}
+.dm-wallet-row input,
+.dm-wallet-row select,
+.dm-wallets > input {
+  box-sizing: border-box;
+}
+.dm-wallets .dm-financial-record {
+  padding: 0 0 12px;
+  margin-top: 8px;
+  border-top: 1px solid #b69a76;
+}
+.dm-wallets .dm-financial-record .dm-wallet-row:first-child {
+  border-top: none;
+}
+.dm-wallets .dm-treasury-row {
+  border-left: 3px solid #997146;
+  margin: 0 0 6px 3px;
+  padding: 10px 6px 10px 12px;
+  background: #94734a0d;
+}
+.dm-wallets .dm-unsettled {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.dm-wallets .dm-unsettled input {
+  width: auto;
+}
+.dm-wallets .dm-bills {
+  margin: 10px 0 0;
+  padding: 10px;
+  background: #f4ecdd;
+  border-left: 3px solid #946841;
+}
+.dm-wallets .dm-bill {
+  margin-top: 10px;
+  padding: 10px 0 4px;
+  border-top: 1px solid #b99f7d88;
+}
+.dm-wallets .dm-bill p {
+  margin: 2px 0;
+}
+.dm-wallets .dm-bill ol {
+  padding-left: 16px;
+}
+.dm-wallets .dm-bill button {
+  margin-top: 6px;
+}
+@media (max-width: 500px) {
+  .dm-wallets.dm-wallets-compact .dm-wallet-row label {
+    flex-basis: 100%;
+  }
+  .dm-wallets .dm-wallet-row button {
+    min-height: 44px;
+  }
+}

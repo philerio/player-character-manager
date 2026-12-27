@@ -1,8 +1,8 @@
+import type { SessionAccess } from "./permissions";
 import { ApiError } from "./errors";
 import { authRateLimit, tokenHash } from "./accounts";
 import { clubToday } from "./clubSchedule";
 
-type Actor = { id: string; site_admin: number };
 type Input = Record<string, unknown>;
 const validKeyId = (value: unknown) => {
   if (typeof value !== "string" || !value || value.length > 100)
@@ -11,12 +11,11 @@ const validKeyId = (value: unknown) => {
 };
 export const guestKeysAction = async (
   db: D1Database,
-  actor: Actor,
+  access: SessionAccess,
   action: string,
   input: Input,
 ) => {
-  if (actor.site_admin !== 1)
-    throw new ApiError(403, "Site administrator access required.");
+  const actor = access.player;
   const now = new Date().toISOString();
   if (action === "site.guestKeys.list") {
     const rows = await db
@@ -49,12 +48,13 @@ export const guestKeysAction = async (
       .replaceAll("=", "");
     const id = crypto.randomUUID(),
       hint = secret.slice(-4);
-    const row = await db
-      .prepare(
-        "INSERT INTO guest_access_keys(id,key_hash,key_hint,created_at,expires_at,created_by) SELECT ?,?,?,?,?,id FROM players WHERE id=? AND active=1 AND site_admin=1 RETURNING id",
-      )
-      .bind(id, await tokenHash(secret), hint, now, expiry, actor.id)
-      .first();
+    const row = await access.first(
+      db
+        .prepare(
+          "INSERT INTO guest_access_keys(id,key_hash,key_hint,created_at,expires_at,created_by) SELECT ?,?,?,?,?,id FROM players WHERE id=? AND active=1 AND site_admin=1 RETURNING id",
+        )
+        .bind(id, await tokenHash(secret), hint, now, expiry, actor.id),
+    );
     if (!row) throw new ApiError(403, "Site administrator access required.");
     return {
       ok: true,
@@ -83,7 +83,7 @@ export const guestKeysAction = async (
       throw new ApiError(400, "Enter the guest's first and last name.");
     const first = input.firstName.trim(),
       last = input.lastName.trim();
-    const result = await db.batch([
+    const result = await access.batch([
       db
         .prepare(
           "UPDATE guest_access_keys SET first_name=?, last_name=? WHERE id=? AND first_name IS NOT NULL AND EXISTS(SELECT 1 FROM players WHERE id=? AND active=1 AND site_admin=1)",
@@ -100,12 +100,13 @@ export const guestKeysAction = async (
     return { ok: true };
   }
   if (action === "site.guestKeys.revoke") {
-    const row = await db
-      .prepare(
-        "UPDATE guest_access_keys SET revoked_at=? WHERE id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM players WHERE id=? AND active=1 AND site_admin=1) RETURNING id",
-      )
-      .bind(now, validKeyId(input.keyId), actor.id)
-      .first();
+    const row = await access.first(
+      db
+        .prepare(
+          "UPDATE guest_access_keys SET revoked_at=? WHERE id=? AND revoked_at IS NULL AND EXISTS(SELECT 1 FROM players WHERE id=? AND active=1 AND site_admin=1) RETURNING id",
+        )
+        .bind(now, validKeyId(input.keyId), actor.id),
+    );
     if (!row)
       throw new ApiError(404, "Guest key not found or already revoked.");
     return { ok: true };

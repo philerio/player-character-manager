@@ -1,0 +1,83 @@
+.ship-marker {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-80%, -75%);
+  display: block;
+  width: 42px;
+  filter: drop-shadow(0 1px 1px #152738aa);
+  pointer-events: none;
+}
+.ship-marker svg {
+  display: block;
+  width: 100%;
+}
+.atlas-art polygon.ship-channel {
+  fill: #45d9f22e;
+  stroke: #abfbff;
+  stroke-width: 1.3px;
+  filter: none;
+}
+.course-prompt {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 4;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 8px 16px;
+  border-radius: 18px;
+  max-width: 95%;
+  font-weight: 600;
+  text-align: center;
+}
+.ship-controls:empty {
+  display: none;
+}
+.dock-ship,
+.ship-controls section {
+  margin: 10px 0;
+  padding: 12px 0;
+  border-block: 1px solid var(--rule);
+}
+.dock-ship h3,
+.ship-controls h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  font: 700 21px var(--font-heading);
+}
+.ship-controls button,
+.dock-ship button,
+.dock-ship summary {
+  width: 100%;
+  min-height: 42px;
+  text-align: left;
+  color: var(--oxblood);
+  font-weight: 600;
+  border-bottom: 1px solid var(--rule);
+  padding: 10px 4px;
+  cursor: pointer;
+}
+.ship-actions .atlas-open,
+.ship-controls .atlas-open {
+  padding: 10px 14px;
+  text-align: center;
+  background: var(--oxblood);
+  color: white;
+  border-radius: 5px;
+}
+.dock-ship form {
+  display: grid;
+  gap: 10px;
+}
+.dock-ship label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.dock-ship input {
+  width: 106px;
+}

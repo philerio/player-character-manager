@@ -1,0 +1,97 @@
+.player-guide {
+  padding: 0;
+  width: min(42rem, 94vw);
+  max-height: 88dvh;
+  margin: auto;
+  color: #2b2017;
+  background: #fdf9f1;
+  border: 1px solid #bd996e;
+  border-radius: 10px;
+  box-shadow: 0 12px 48px #24140647;
+  line-height: 1.5;
+  overscroll-behavior: contain;
+}
+.player-guide::backdrop {
+  background: #1d120c99;
+}
+.guide-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 10px 18px 14px;
+  border-bottom: 1px solid #cbb797;
+  background: #f2e9da;
+}
+.guide-head > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.guide-head h2 {
+  margin: 0 auto 0 0;
+  font-size: clamp(17px, 4vw, 23px);
+}
+.guide-head a,
+.guide-head button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: #81162b;
+  font-size: 14px;
+  min-height: 44px;
+}
+.guide-head button {
+  width: 44px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.guide-head input {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  font: inherit;
+  border-radius: 4px;
+  border: 1px solid #a58462;
+  background: #fffdf9;
+  color: inherit;
+}
+.guide-topics {
+  padding: 0 20px 20px;
+}
+.guide-topics details {
+  border-top: 1px solid #d7c6ad;
+}
+.guide-topics summary {
+  padding: 13px 0;
+  cursor: pointer;
+  color: #215239;
+  font-weight: 700;
+}
+.guide-topics details[open] summary {
+  color: #81162b;
+}
+.guide-topics h3 {
+  font-size: 18px;
+  margin: 18px 0 4px;
+}
+.guide-topics details p {
+  margin: 0 0 12px;
+}
+.guide-topics aside {
+  padding: 12px;
+  background: #eee8d8;
+  border-left: 3px solid #346145;
+  margin-bottom: 18px;
+}
+@media (max-width: 380px) {
+  .guide-head a svg {
+    display: none;
+  }
+  .guide-head {
+    padding-inline: 10px;
+  }
+}

@@ -1,0 +1,190 @@
+.circle-travel {
+  width: min(32rem, calc(100vw - 1.5rem));
+  max-width: none;
+  max-height: 90dvh;
+  background: #fcf7ee;
+  color: #301d15;
+  border: 1px solid #ad8451;
+  padding: 0;
+  box-shadow: 0 1.6rem 4rem #180a0640;
+  border-radius: 0.7rem;
+  overscroll-behavior: contain;
+}
+.circle-travel::backdrop {
+  background: #251a14;
+}
+.circle-travel header,
+.circle-title,
+.circle-fare,
+.circle-person,
+.circle-person label,
+.circle-travel button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.circle-travel header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: linear-gradient(110deg, #2f190f, #542d1c);
+  color: #fff6df;
+  padding: 0.85rem 1rem;
+  border-bottom: 2px solid #b38848;
+}
+.circle-content:has(.return-services) .talk-link {
+  margin-bottom: 0;
+}
+.circle-travel .talk-link {
+  width: 100%;
+  margin-bottom: 1rem;
+  color: var(--oxblood);
+}
+@media (max-width: 480px) {
+  .circle-travel header {
+    gap: 6px;
+    padding: 6px;
+  }
+  .circle-travel header h2 {
+    font-size: 1rem;
+  }
+  .circle-travel header button {
+    gap: 3px;
+    padding: 5px;
+    font-size: 0.875rem;
+  }
+  .circle-travel header div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+.circle-travel header div {
+  flex: 1;
+}
+.circle-travel h2,
+.circle-travel h3 {
+  margin: 0;
+  color: inherit;
+  font-family: Georgia, serif;
+  font-size: 1.3rem;
+}
+.circle-travel small {
+  display: block;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+.circle-travel header small {
+  color: #efcea1;
+}
+.circle-content {
+  padding: clamp(0.85rem, 3vw, 1.4rem);
+  line-height: 1.45;
+}
+.circle-travel fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.circle-travel p {
+  margin: 0.75rem 0;
+}
+.circle-title,
+.circle-person,
+.circle-fare {
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+}
+.circle-fare {
+  background: #f2e8d7;
+  margin-bottom: 1rem;
+  padding: 0.8rem;
+  border-radius: 0.4rem;
+}
+.circle-fare div + div {
+  text-align: right;
+}
+.circle-fare strong {
+  font-size: 1.08rem;
+}
+.circle-title {
+  margin-top: 1rem;
+}
+.circle-person {
+  padding: 0.5rem 0;
+  min-height: 44px;
+  border-bottom: 1px solid #d6c4aa;
+}
+.circle-person > strong:last-child {
+  flex: none;
+}
+.circle-person input[type="checkbox"] {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: #225139;
+}
+.circle-travel form > label {
+  font-weight: 700;
+}
+.circle-travel select,
+.circle-travel button,
+.circle-person input[type="number"] {
+  background: #fffbf3;
+  border: 1px solid #bb9d76;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.35rem;
+  min-height: 44px;
+  color: #421e13;
+  font: inherit;
+}
+.circle-travel select {
+  display: block;
+  width: 100%;
+  margin: 0.4rem 0;
+  font-weight: 400;
+}
+.circle-travel button {
+  justify-content: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.circle-travel header button {
+  background: transparent;
+  color: inherit;
+  min-width: 44px;
+}
+.circle-travel button:disabled {
+  cursor: default;
+  opacity: 0.58;
+}
+.circle-travel button:enabled:hover {
+  filter: brightness(0.93);
+}
+.circle-person input[type="number"] {
+  width: 5.3rem;
+}
+.circle-travel .circle-rates {
+  font-size: 0.9rem;
+  color: #674932;
+  text-align: center;
+}
+.circle-travel .circle-main,
+.circle-travel .circle-secondary {
+  width: 100%;
+  margin-top: 0.7rem;
+}
+.circle-travel .circle-main {
+  color: white;
+  background: #80172a;
+  border-color: #721122;
+}
+.circle-travel [role="alert"] {
+  color: #8d1920;
+}
+.circle-travel [role="status"] {
+  color: #154832;
+}
+.circle-note {
+  color: #674932;
+  font-size: 0.94rem;
+}

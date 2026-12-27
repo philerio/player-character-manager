@@ -1,0 +1,65 @@
+.dm-advancement {
+  margin-top: 0.65rem;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.dm-advancement .decision-detail {
+  padding: 0.55rem 0;
+  border-top: 1px solid #cebc9f;
+  margin: 0.75rem 0;
+}
+.dm-advancement button {
+  white-space: normal;
+  min-height: 44px;
+  max-width: 100%;
+}
+.dm-advancement .decision-queue {
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+  min-width: 0;
+}
+.dm-advancement .xp-tools button {
+  color: var(--oxblood);
+  border: 1px solid #927350;
+  background: #fffaf1;
+  border-radius: 4px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.dm-advancement .xp-tools button.magic-primary {
+  background: var(--oxblood);
+  color: white;
+}
+.dm-advancement button:disabled {
+  opacity: 0.58;
+}
+.dm-advancement fieldset {
+  min-width: 0;
+  margin: 0;
+}
+.dm-advancement .review-actions {
+  flex-wrap: wrap;
+}
+.dm-advancement .xp-tools progress {
+  max-width: 100%;
+}
+.dm-advancement p {
+  margin: 0.45rem 0;
+}
+.training-preview {
+  border-top: 1px solid #b99a71;
+  padding: 0.7rem 0;
+  font-size: 16px;
+}
+.decision-detail fieldset,
+.decision-detail .xp-form {
+  min-width: 0;
+  max-width: 100%;
+}
+.decision-detail .xp-form select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+}

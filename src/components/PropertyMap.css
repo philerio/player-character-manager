@@ -1,0 +1,74 @@
+.property-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(355px, 37%, 485px);
+  box-shadow: 0 1px 5px #2b1c111f;
+}
+.property-layout .property-map {
+  height: var(--height);
+  position: relative;
+  top: 0;
+}
+.property .property-map .atlas-frame {
+  border-radius: 5px 0 0 5px;
+  background: radial-gradient(ellipse at center, #4b2f1b, #210e0a 88%);
+  box-shadow: none;
+  border: 0;
+}
+.property-map .atlas-surface {
+  inset: 49px 10px 86px;
+}
+.property-map .atlas-controls {
+  background: var(--sheet);
+}
+.property-map .local-art {
+  overflow: visible;
+}
+.property-layers {
+  position: absolute;
+  left: 10px;
+  top: 6px;
+  max-width: calc(100% - 20px);
+  z-index: 1;
+}
+.property-next {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+}
+.property-next svg:first-child {
+  color: #ffcc6a;
+}
+.property-next,
+.property-layers > button {
+  min-height: 38px;
+  padding: 0 11px;
+  color: #fff6df;
+  border: 1px solid #c1a583;
+  border-radius: 4px;
+  background: #382014;
+}
+#property-options {
+  margin-top: 4px;
+  border-radius: 5px;
+  background: var(--sheet);
+  padding: 6px 12px;
+  box-shadow: 0 4px 20px #1609047a;
+  overflow: auto;
+  max-height: calc(var(--height) - 110px);
+}
+.property-layers .local-toggles {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+.property-layers label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  cursor: pointer;
+}

@@ -1,5 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 const input = {
+  scores: {
+    strength: 17,
+    intelligence: 10,
+    wisdom: 12,
+    dexterity: 13,
+    constitution: 16,
+    charisma: 11,
+  },
   playerName: "Player",
   name: "Hero",
   className: "Fighter",
@@ -31,7 +39,13 @@ it("preserves character creation request IDs across lost responses and reloads, 
   const network = vi
     .spyOn(globalThis, "fetch")
     .mockRejectedValueOnce(new TypeError("Connection lost"))
-    .mockImplementation(async () => Response.json({ ok: true, character }));
+    .mockImplementation(async () =>
+      Response.json({
+        ok: true,
+        character: { ...character, sheetRevision: 1 },
+        sheetRevision: 1,
+      }),
+    );
   await expect(api.saveSheetCharacter(input)).rejects.toMatchObject({
     code: "uncertain",
   });

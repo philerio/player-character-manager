@@ -1,0 +1,94 @@
+.commodity-stores fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.commodity-stores {
+  container-type: inline-size;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.commodity-stores .store-row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 2fr) repeat(3, minmax(0, 1fr));
+  text-align: right;
+  gap: 8px;
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  align-items: center;
+  border: 0;
+  border-top: 1px solid #d4c3a8;
+  border-radius: 0;
+  padding: 10px 6px;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.commodity-stores button.store-row {
+  cursor: pointer;
+}
+.commodity-stores button.store-row:is(:hover, [aria-expanded="true"]) {
+  background: #edf0db;
+}
+.commodity-stores .store-row span:first-child {
+  text-align: left;
+}
+.commodity-stores .store-row strong {
+  color: #205238;
+}
+.commodity-stores button.store-row strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.commodity-stores small {
+  display: block;
+  font-size: 0.85rem;
+  margin-top: 3px;
+}
+.commodity-stores .store-head {
+  font-weight: bold;
+  font-size: 0.87rem;
+}
+.commodity-stores article {
+  border-left: 3px solid #805729;
+  padding: 8px 12px;
+  margin: 10px 0;
+  background: #f8f0df;
+}
+.commodity-stores form {
+  padding: 12px;
+  background: #f8f0df;
+}
+.upkeep.commodity-stores form label {
+  flex: 1 1 160px;
+  max-width: none;
+}
+.commodity-stores .store-wide,
+.upkeep.commodity-stores form label.store-wide {
+  flex-basis: 100%;
+}
+.commodity-stores details {
+  margin-top: 12px;
+}
+.commodity-stores summary {
+  cursor: pointer;
+  color: #821923;
+  font-weight: 600;
+}
+
+.commodity-stores .store-head {
+  background: #f2eada;
+}
+@container (max-width: 460px) {
+  .commodity-stores .store-row {
+    grid-template-columns: minmax(0, 1.25fr) 0.85fr 1.2fr 0.95fr;
+    gap: 4px;
+    font-size: clamp(0.75rem, 4cqw, 0.9rem);
+    padding: 10px 1px;
+  }
+  .commodity-stores .store-head {
+    font-size: clamp(0.68rem, 3.55cqw, 0.82rem);
+    hyphens: auto;
+  }
+}

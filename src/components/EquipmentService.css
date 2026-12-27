@@ -1,0 +1,76 @@
+.equipment-service {
+  overflow-wrap: anywhere;
+}
+.equipment-service label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 600;
+  margin: 1rem 0;
+}
+.equipment-service input,
+.equipment-service select,
+.equipment-service textarea {
+  background: #fffbf2;
+  color: #321e16;
+  font:
+    400 1rem/1.45 system-ui,
+    sans-serif;
+  border: 1px solid #b49572;
+  border-radius: 0.35rem;
+  min-height: 44px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.55rem 0.75rem;
+  box-sizing: border-box;
+}
+.equipment-service textarea {
+  resize: vertical;
+}
+.equipment-service input[type="number"] {
+  width: 8rem;
+}
+.equipment-service .service-row span {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 0.2rem;
+}
+.equipment-service .service-row strong {
+  text-align: left;
+  min-width: 0;
+}
+.equipment-service dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  border-bottom: 1px solid #d5c4aa;
+  padding: 0.65rem 0;
+}
+.equipment-service dd {
+  margin: 0;
+  text-align: right;
+  font-weight: bold;
+}
+.equipment-service .equipment-note {
+  background: #f3eadb;
+  padding: 0.75rem;
+  border-left: 3px solid #99724b;
+  line-height: 1.5;
+}
+.equipment-service p {
+  line-height: 1.5;
+}
+@media (max-width: 460px) {
+  .equipment-service .service-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .equipment-service .service-row span {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .equipment-service .service-buy {
+    width: 100%;
+  }
+}

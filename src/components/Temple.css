@@ -1,0 +1,88 @@
+.temple-requests {
+  border-top: 1px solid #d5c4aa;
+  margin-top: 0.75rem;
+}
+.temple-requests button {
+  margin-bottom: 0.4rem;
+}
+.temple-balance,
+.temple-amount {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 1rem 0;
+  flex-wrap: wrap;
+}
+.temple-balance {
+  padding: 0.8rem;
+  background: #f2ead9;
+  border-radius: 0.3rem;
+}
+.temple-amount label {
+  display: grid;
+  gap: 0.3rem;
+  flex: 1 1 7rem;
+  min-width: 0;
+}
+.temple-amount input,
+.temple-amount select {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  font: inherit;
+  padding: 0.55rem;
+  color: #372414;
+  background: #fffbf2;
+  border: 1px solid #b59875;
+  border-radius: 0.3rem;
+}
+.temple-spells {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.temple-spells legend {
+  font-weight: 600;
+  padding: 0.3rem 0;
+}
+.temple-spells label {
+  display: grid;
+  grid-template-columns: 1.3rem 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid #d5c4aa;
+  padding: 0.65rem 0.3rem;
+  cursor: pointer;
+}
+.temple-spells label:has(:checked) {
+  background: #e4edd4;
+  color: #164329;
+}
+.temple-spells input[type="radio"] {
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  accent-color: #295537;
+  margin: 0;
+}
+.temple-spells small {
+  display: block;
+  margin-top: 0.2rem;
+}
+.temple-spells:disabled label {
+  cursor: default;
+  color: #6c5946;
+}
+.temple p {
+  line-height: 1.45;
+}
+.temple-log {
+  max-height: 22rem;
+  overflow-y: auto;
+}
+.temple-log strong {
+  overflow-wrap: anywhere;
+}

@@ -1,7 +1,12 @@
+import type { SessionAccess } from "./permissions";
 import { ApiError } from "./errors";
 import { validWebhook } from "./admin";
 import type { Row } from "./ruleContext";
-export async function queueJournal(db: D1Database, player: Row, input: Row) {
+export async function queueJournal(
+  db: D1Database,
+  access: SessionAccess,
+  input: Row,
+) {
   const row = await db
     .prepare(
       "SELECT data,updated_at FROM records WHERE kind='journal' AND id=? AND character_id=? AND NOT COALESCE(json_extract(data,'$.deleted'),0)",
@@ -28,7 +33,7 @@ export async function queueJournal(db: D1Database, player: Row, input: Row) {
   const now = new Date().toISOString();
   const parts = String(entry.notes || "").match(/[\s\S]{1,3500}/gu) || [""];
   const ids = parts.map((_, index) => baseId + ":" + index);
-  await db.batch(
+  await access.batch(
     parts.map((notes, index) =>
       db
         .prepare(
@@ -55,10 +60,12 @@ export async function queueJournal(db: D1Database, player: Row, input: Row) {
 /** Durable delivery, with a lease to prevent concurrent cron/request sends. */
 export async function deliverNotifications(
   db: D1Database,
-  send: typeof fetch = fetch,
+  send?: typeof fetch,
   onlyId?: string,
   limit = 5,
 ) {
+  // The fork keeps the local outbox. Only tests supply an in-memory sender.
+  if (!send || send === globalThis.fetch) return;
   const now = new Date().toISOString();
   const pending = await db
     .prepare(

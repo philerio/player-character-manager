@@ -1,0 +1,105 @@
+.sheet-review {
+  margin: 10px 0;
+  border-block: 1px solid #b99260;
+  padding: 9px 0;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  color: #422c1b;
+  text-align: left;
+}
+.review-inbox {
+  background: #f7ecd9;
+  padding: 10px 14px;
+}
+.sheet-review p {
+  margin: 4px 0;
+  white-space: pre-wrap;
+}
+.sheet-review small {
+  display: block;
+  line-height: 1.4;
+}
+.sheet-review button {
+  min-height: 38px;
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid #aa7944;
+  border-radius: 4px;
+  background: #fffaf1;
+  color: var(--oxblood);
+  font-weight: bold;
+  white-space: normal;
+}
+.sheet-review .review-toggle,
+.review-actions,
+.sheet-review li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sheet-review .review-toggle {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.review-actions {
+  margin: 8px 0;
+}
+.sheet-review ul {
+  padding: 0;
+  margin: 8px 0;
+}
+.sheet-review li {
+  padding: 10px 0;
+  border-top: 1px solid #c6ac84;
+}
+.sheet-review li > div {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+.sheet-review fieldset {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border: 0;
+  padding: 8px 0;
+}
+.sheet-review fieldset label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-weight: bold;
+}
+.sheet-review textarea,
+.sheet-review select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  font-weight: normal;
+  border: 1px solid #aa7944;
+  background: #fffdf8;
+  color: #422c1b;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.sheet-review textarea {
+  min-height: 65px;
+  resize: vertical;
+}
+.sheet-review fieldset button {
+  background: var(--oxblood);
+  color: white;
+  justify-self: start;
+}
+.review-flag,
+.sheet-review [role="alert"] {
+  color: var(--oxblood);
+  font-weight: bold;
+}
+.sheet-review button:disabled {
+  opacity: 0.6;
+}

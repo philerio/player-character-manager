@@ -1,0 +1,113 @@
+.conditions-panel {
+  border: 0;
+  padding: 0;
+  margin: 12px 0 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.condition-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.condition-entry {
+  margin: 12px 0;
+  border-left: 3px solid #ab7a42;
+  background: #f2e5cc;
+  padding: 12px;
+}
+.condition-entry strong,
+.conditions-panel summary {
+  color: var(--oxblood);
+}
+.conditions-panel summary {
+  cursor: pointer;
+  padding-block: 8px;
+}
+.condition-entry p,
+.sheet-conditions p {
+  margin: 6px 0;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+.conditions-panel small {
+  display: block;
+  line-height: 1.4;
+  margin: 7px 0;
+  color: #644b36;
+}
+.condition-form {
+  margin-top: 12px;
+  border-top: 1px solid #b18e60;
+  padding-top: 10px;
+}
+.condition-grid,
+.effect-edit {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  align-items: end;
+}
+.effect-edit {
+  background: #f2e5cc;
+  margin: 8px 0;
+  padding: 8px;
+}
+.effect-edit button {
+  margin-bottom: 6px;
+}
+.condition-form label {
+  display: grid;
+  gap: 5px;
+  font-weight: bold;
+  margin: 6px 0;
+  min-width: 0;
+}
+.condition-form input,
+.condition-form select,
+.condition-form textarea {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px;
+  border: 1px solid #b18e60;
+  background: #fffdf8;
+  color: #422c1b;
+  font:
+    normal 1rem Georgia,
+    serif;
+}
+.condition-form textarea {
+  resize: vertical;
+  min-height: 60px;
+}
+.condition-form .condition-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 0;
+}
+.condition-check input {
+  width: 18px;
+  min-width: 18px;
+  height: 18px;
+  accent-color: var(--oxblood);
+}
+.sheet-conditions [role="alert"] {
+  color: var(--oxblood);
+}
+.condition-form .condition-row {
+  margin-top: 12px;
+}
+.conditions-panel button {
+  max-width: 100%;
+  white-space: normal;
+}
+@container (max-width:350px) {
+  .effect-edit {
+    grid-template-columns: 1fr;
+  }
+}

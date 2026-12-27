@@ -1,19 +1,19 @@
-import { apiBackend, isDemoMode } from "./runtime";
-import { retainerDraftHasChanges } from "./retainerStorage";
+import { apiBackend, isDemoMode, databaseWallet } from "./runtime";
 import { loadJournalDraft } from "./journalStorage";
 import { useBackgroundSync } from "./useBackgroundSync";
-import { AppError, errorMessage } from "./errors";
+import { errorMessage } from "./errors";
 import type { AppModal, DataStatus } from "./core";
 import { useSession } from "./useSession";
 import { useWallet } from "./useWallet";
 import { useRetainers } from "./useRetainers";
 import { useTerritories } from "./useTerritories";
 import { useJournal } from "./useJournal";
+import type { DraftReview } from "./services/review";
 
-import { LockKeyhole } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   clearSession,
+  rememberedCharacter,
   loadCachedSheetData,
   saveCachedSheetData,
   loadSharedRosterCache,
@@ -21,29 +21,16 @@ import {
   hasSheetsConnection,
   loadLoginOptions,
   loadAccountRoster,
-  loadSheetData,
-  loadTerritoryStatus,
-  loadRetainerData,
-  loadJournalData,
-  loadTabSyncRevisions,
-  markTabAuthoritative,
+  rosterConfirmation,
+  dismissRosterConfirmation,
   type SheetCharacter,
   type SheetBootstrap,
-  type SheetSyncTab,
 } from "../google-sheets-api";
-import { type Section } from "./core";
-import {
-  loadTerritoryDraft,
-  clearTerritoryDraft,
-  reconcileLocalScoutingTimersWithAuthoritative,
-} from "./territoryStorage";
-import { loadRetainerDraft, clearRetainerDraft } from "./retainerStorage";
+import type { CharacterSection, Section } from "./core";
+import { loadTerritoryDraft } from "./territoryStorage";
+import { loadRetainerDraft } from "./retainerStorage";
 import { loadLocalWalletState, migrateLegacyWalletToLocal } from "./wallet";
-import {
-  loadAcceptedTabSyncRevisions,
-  saveAcceptedTabSyncRevisions,
-} from "./syncStorage";
-import { navItems } from "./catalog";
+import { coinsPerPound } from "../../shared/coins";
 
 export function useAppController() {
   const {
@@ -57,6 +44,8 @@ export function useAppController() {
     saveCharacterPortrait,
     removeCharacterPortrait,
     selectCharacter,
+    openDmRecord,
+    leaveCharacter: clearSelection,
     deleteCharacter,
     refreshRoster,
     updateCharacter,
@@ -89,23 +78,16 @@ export function useAppController() {
     setProfileSyncError,
     profileLastSyncedAt,
     setProfileLastSyncedAt,
-    profileSyncSuccess,
-    setProfileSyncSuccess,
     rosterReady,
     setRosterReady,
     rosterRefreshing,
     setRosterRefreshing,
     rosterRefreshError,
     setRosterRefreshError,
-    dmTabPushing,
-    setDmTabPushing,
-    dmTabPushSuccess,
-    setDmTabPushSuccess,
-    dmTabPushError,
-    setDmTabPushError,
   } = useSession(() => ({
     setEditingCampaignName,
     selectedCharacter,
+    profileCharacter,
     walletLoadedCharacterIdRef,
     setPlatinum,
     setGold,
@@ -122,13 +104,20 @@ export function useAppController() {
     setCustomMissions,
     setTerritoryHexes,
     setTerritoryDraftDirty,
-    setCharacterMenu,
     setModal,
     setDataStatus,
     setPortraitViewer,
     applySheetData,
   }));
+  const [section, setSection] = useState<Section>("wallet");
+  const [rosterResult, clearResult] = useState(rosterConfirmation);
+  useEffect(() => {
+    dismissRosterConfirmation();
+  }, []);
+  const dmTools =
+    apiBackend === "d1" && !isDemoMode && currentPlayer?.role === "dm";
   const {
+    treasury,
     applySystemWalletTransactionLocally,
     recordTransaction,
     deleteWalletTransaction,
@@ -170,7 +159,10 @@ export function useAppController() {
       setModal,
       setSection,
     }),
-    selectedCharacterId,
+    dmTools && section !== "wallet" && section !== "territories"
+      ? ""
+      : selectedCharacterId,
+    !dmTools,
   );
   const {
     persistLocalRetainers,
@@ -203,7 +195,6 @@ export function useAppController() {
   const {
     persistLocalTerritoryState,
     queueTerritoryOperation,
-    submitExpiredLocalScoutingTimer,
     syncTerritoryData,
     refreshTerritoryDataFromCampaign: replaceTerritoryDataFromCampaign,
     saveTerritoryRecord,
@@ -231,21 +222,17 @@ export function useAppController() {
     setTerritoryLastSyncedAt,
     editingTerritory,
     setEditingTerritory,
-    scoutingAutoSubmitInFlightRef,
-  } = useTerritories(
-    () => ({
-      characterLoadRequestRef,
-      selectedCharacter,
-      selectedCharacterIdRef,
-      setRetainers,
-      retainerDraftDirty,
-      setModal,
-      permissions,
-      selectedCharacterId,
-      cacheBaseRef,
-    }),
-    { authenticated, selectedCharacterId },
-  );
+  } = useTerritories(() => ({
+    characterLoadRequestRef,
+    selectedCharacter,
+    selectedCharacterIdRef,
+    setRetainers,
+    retainerDraftDirty,
+    setModal,
+    permissions,
+    selectedCharacterId,
+    cacheBaseRef,
+  }));
   const {
     persistJournalCache,
     saveCampaignJournalEntry,
@@ -254,6 +241,7 @@ export function useAppController() {
     setJournalDraftDirty,
     journalSyncing,
     journalSyncError,
+    setJournalSyncError,
     journalProgress,
     syncJournalToCampaign,
     journalEntries,
@@ -261,16 +249,14 @@ export function useAppController() {
     editingJournalEntry,
     setEditingJournalEntry,
   } = useJournal(() => ({
+    characterLoadRequestRef,
     cacheBaseRef,
     selectedCharacter,
     selectedCharacterIdRef,
     setModal,
   }));
 
-  const [section, setSection] = useState<Section>("wallet");
   const [modal, setModal] = useState<AppModal>(null);
-  const [characterMenu, setCharacterMenu] = useState(false);
-  const [expandedPlayerId, setExpandedPlayerId] = useState("");
   const [editingCampaignName, setEditingCampaignName] = useState(false);
   const [portraitViewer, setPortraitViewer] = useState<SheetCharacter | null>(
     null,
@@ -279,11 +265,20 @@ export function useAppController() {
     hasSheetsConnection() ? "loading" : "demo",
   );
 
-  const selectedCharacter: SheetCharacter | undefined =
-    characters.find(
-      (character) => character.characterId === selectedCharacterId,
-    ) || characters[0];
+  const selectedCharacter: SheetCharacter | undefined = characters.find(
+    (character) => character.characterId === selectedCharacterId,
+  );
 
+  const [editId, setEditId] = useState("");
+  const profileCharacter =
+    dmTools && editId
+      ? characters.find((c) => c.characterId === editId)
+      : selectedCharacter;
+  useEffect(() => {
+    if (modal !== "edit-character" && modal !== "delete-character")
+      setEditId("");
+    else if (!profileCharacter) setModal(null);
+  }, [modal, profileCharacter]);
   const dmOwnsSelectedCharacter = Boolean(
     permissions.isDm &&
     currentPlayer &&
@@ -291,11 +286,11 @@ export function useAppController() {
     selectedCharacter.playerId === currentPlayer.playerId,
   );
 
-  // DM-owned characters automatically use the player-style presentation.
-  // This does NOT downgrade permissions: DM-only actions still check the real
-  // permissions.isDm flag and remain available.
-  const dmViewAsPlayer = dmOwnsSelectedCharacter;
   const interfaceIsDm = permissions.isDm;
+  useEffect(() => {
+    if (currentPlayer?.role === "dm" && currentPlayer.campaignName)
+      setCampaignName(currentPlayer.campaignName);
+  }, [currentPlayer?.campaignName, currentPlayer?.role]);
 
   const characterPlayers = useMemo(() => {
     const knownPlayers = [...players].sort((left, right) =>
@@ -327,7 +322,12 @@ export function useAppController() {
       cacheBaseRef.current = data;
       setRosterReady(true);
       setCharacters(data.characters);
-      setCampaignName(data.campaignName || "Evermoor Campaign");
+      if (
+        data.currentPlayer?.role !== "dm" ||
+        isDemoMode ||
+        apiBackend !== "d1"
+      )
+        setCampaignName(data.campaignName || "Evermoor Campaign");
       setDiscordWebhookConfigured(Boolean(data.discordWebhookConfigured));
       setPlayers(data.players || []);
       setCurrentPlayer(data.currentPlayer || null);
@@ -365,16 +365,9 @@ export function useAppController() {
         setSilver(localWallet?.balance.sp || 0);
         setCopper(localWallet?.balance.cp || 0);
         setTransactions(localWallet?.transactions || []);
-        setJournalEntries(
-          loadJournalDraft(data.selectedCharacterId)?.entries ||
-            data.journal ||
-            [],
-        );
-        setJournalDraftDirty(
-          Boolean(
-            loadJournalDraft(data.selectedCharacterId)?.operations.length,
-          ),
-        );
+        const journal = loadJournalDraft(data.selectedCharacterId);
+        setJournalEntries(journal?.entries || data.journal || []);
+        setJournalDraftDirty(Boolean(journal?.operations.length));
         setRecurringExpenses(localWallet?.recurringExpenses || []);
         const savedRetainerDraft = loadRetainerDraft(data.selectedCharacterId);
         if (savedRetainerDraft) {
@@ -418,17 +411,35 @@ export function useAppController() {
         setCustomMissions([]);
         setTerritoryHexes([]);
         setTerritoryDraftDirty(false);
-        if (openEmptyCharacterModal) setModal("character");
+        if (openEmptyCharacterModal && data.currentPlayer?.role === "player")
+          setModal("character");
       }
     },
     [],
   );
 
   useEffect(() => {
-    if (!authenticated) return;
-
+    if (!authenticated) {
+      // Don't enable the next account's cards until its initial page is set.
+      setRosterReady(false);
+      setRosterRefreshError("");
+      setRosterRefreshing(false);
+      return;
+    }
     // Hydrate the saved working copy immediately; background reads preserve it while refreshing.
-    const cached = loadCachedSheetData();
+    const accountState = loadSharedRosterCache();
+    const localCampaign = apiBackend === "d1" && !isDemoMode;
+    const dmHome = localCampaign && accountState?.currentPlayer.role === "dm";
+    setSection(
+      dmHome
+        ? rosterResult
+          ? "player-management"
+          : "command-center"
+        : "wallet",
+    );
+    // Only a specific record tool may hydrate a DM's earlier working copy.
+    const cached =
+      dmHome || (localCampaign && !accountState) ? null : loadCachedSheetData();
 
     if (cached) {
       applySheetData(cached, false);
@@ -440,9 +451,10 @@ export function useAppController() {
     // character roster are cached independently. Never erase a valid roster
     // merely because this account has not cached a character bootstrap yet.
     cacheBaseRef.current = null;
-    const accountState = loadSharedRosterCache();
     const accountCharacters = accountState?.characters || [];
-    const initialCharacterId = accountCharacters[0]?.characterId || "";
+    const initialCharacterId = dmHome
+      ? ""
+      : rememberedCharacter(accountCharacters);
     selectedCharacterIdRef.current = initialCharacterId;
     setRosterReady(Boolean(accountState));
     setCharacters(accountCharacters);
@@ -462,16 +474,9 @@ export function useAppController() {
     setSilver(initialLocalWallet?.balance.sp || 0);
     setCopper(initialLocalWallet?.balance.cp || 0);
     setTransactions(initialLocalWallet?.transactions || []);
-    setJournalEntries([]);
+    if (initialCharacterId) restoreDrafts(initialCharacterId);
     setRecurringExpenses(initialLocalWallet?.recurringExpenses || []);
-    setRetainers([]);
-    setRetainerDraftDirty(false);
-    setTerritories([]);
     setManagedTerritories([]);
-    setScoutingMissions([]);
-    setCustomMissions([]);
-    setTerritoryHexes([]);
-    setTerritoryDraftDirty(false);
     setDataStatus(hasSheetsConnection() ? "cached" : "demo");
 
     if (!accountState && hasSheetsConnection()) {
@@ -486,21 +491,24 @@ export function useAppController() {
           setPlayers(roster.players || []);
           setCharacters(roster.characters || []);
           setPermissions(accountPermissions(roster.currentPlayer));
-          const firstCharacterId = roster.characters?.[0]?.characterId || "";
-          selectedCharacterIdRef.current = firstCharacterId;
-          setSelectedCharacterId(firstCharacterId);
-          const recoveredWallet = firstCharacterId
-            ? loadLocalWalletState(firstCharacterId)
+          const dm = localCampaign && roster.currentPlayer.role === "dm";
+          if (dm) setSection("command-center");
+          const restoredId = dm ? "" : rememberedCharacter(roster.characters);
+          selectedCharacterIdRef.current = restoredId;
+          setSelectedCharacterId(restoredId);
+          const recoveredWallet = restoredId
+            ? loadLocalWalletState(restoredId)
             : null;
           walletLoadedCharacterIdRef.current =
             apiBackend === "d1" && !isDemoMode && !recoveredWallet
               ? ""
-              : firstCharacterId;
+              : restoredId;
           setPlatinum(recoveredWallet?.balance.pp || 0);
           setGold(recoveredWallet?.balance.gp || 0);
           setSilver(recoveredWallet?.balance.sp || 0);
           setCopper(recoveredWallet?.balance.cp || 0);
           setTransactions(recoveredWallet?.transactions || []);
+          if (restoredId) restoreDrafts(restoredId);
           setRecurringExpenses(recoveredWallet?.recurringExpenses || []);
           setDataStatus("connected");
         })
@@ -512,6 +520,21 @@ export function useAppController() {
           }
         });
     }
+    // A confirmed roster can outlive the disposable bootstrap cache.
+    function restoreDrafts(id: string) {
+      const journal = loadJournalDraft(id),
+        roster = loadRetainerDraft(id),
+        map = loadTerritoryDraft(id);
+      setJournalEntries(journal?.entries ?? []);
+      setJournalDraftDirty(!!journal?.operations.length);
+      setRetainers(roster?.retainers ?? []);
+      setRetainerDraftDirty(!!roster);
+      setTerritories(map?.territories ?? []);
+      setScoutingMissions(map?.scoutingMissions ?? []);
+      setCustomMissions(map?.customMissions ?? []);
+      setTerritoryHexes(map?.territoryHexes ?? []);
+      setTerritoryDraftDirty(!!map?.operations.length);
+    }
   }, [authenticated, applySheetData]);
 
   useEffect(() => {
@@ -520,9 +543,17 @@ export function useAppController() {
       !cacheBaseRef.current
     )
       return;
+    // A tab refresh can replace the snapshot between this render and the
+    // delayed write. Never merge earlier screen values into that newer copy.
+    const base = cacheBaseRef.current;
     const timeout = window.setTimeout(() => {
-      const base = cacheBaseRef.current;
-      if (!base) return;
+      if (
+        base !== cacheBaseRef.current ||
+        !selectedCharacterId ||
+        base.selectedCharacterId !== selectedCharacterId ||
+        selectedCharacterIdRef.current !== selectedCharacterId
+      )
+        return;
       saveCachedSheetData({
         ...base,
         campaignName,
@@ -597,95 +628,11 @@ export function useAppController() {
   const retryLoginOptions = () => setLoginRetry((value) => value + 1);
 
   const coinWeight = useMemo(
-    () => ((platinum + gold + silver + copper) / 10).toFixed(1),
+    () => ((platinum + gold + silver + copper) / coinsPerPound).toFixed(1),
     [platinum, gold, silver, copper],
   );
   const profileHasUnsyncedChanges =
     retainerDraftDirty || territoryDraftDirty || journalDraftDirty;
-  const visibleNavItems = useMemo(() => {
-    const items = navItems.filter((item) => {
-      if (item.id === "territories") return permissions.territories;
-      if (item.id === "retainers") return permissions.retainers;
-      return true;
-    });
-    if (permissions.playerManagement) {
-      items.push({
-        id: "player-management",
-        label: "Player Management",
-        icon: LockKeyhole,
-      });
-    }
-    return items;
-  }, [permissions]);
-
-  async function pushDmTabToSheet(tab: SheetSyncTab) {
-    if (!selectedCharacter || !permissions.isDm || dmTabPushing) return;
-    const characterId = selectedCharacter.characterId;
-
-    setDmTabPushing(tab);
-    setDmTabPushError("");
-    setDmTabPushSuccess("");
-
-    try {
-      if (tab === "wallet") {
-        throw new Error(
-          "Wallet data is local-only and is never sent to the Sheet.",
-        );
-      } else if (tab === "retainers") {
-        await syncRetainersToCampaign(true);
-      } else if (tab === "journal") {
-        await syncJournalToCampaign();
-      } else if (tab === "territories") {
-        if (loadTerritoryDraft(characterId)?.operations.length) {
-          await syncTerritoryData();
-        }
-      }
-
-      const newerEdits = () =>
-        tab === "retainers"
-          ? Boolean(
-              loadRetainerDraft(characterId) &&
-              retainerDraftHasChanges(loadRetainerDraft(characterId)!),
-            )
-          : tab === "territories"
-            ? Boolean(loadTerritoryDraft(characterId)?.operations.length)
-            : tab === "journal"
-              ? Boolean(loadJournalDraft(characterId)?.operations.length)
-              : false;
-      if (newerEdits())
-        throw new AppError(
-          "conflict",
-          "Changes made during the push remain saved locally. Push again after editing is finished to publish them.",
-        );
-      const pushed = await markTabAuthoritative({ characterId, tab });
-      const accepted = loadAcceptedTabSyncRevisions(characterId);
-      saveAcceptedTabSyncRevisions(characterId, {
-        ...accepted,
-        [tab]: pushed.revision,
-      });
-
-      if (selectedCharacterIdRef.current !== characterId) return;
-      if (newerEdits())
-        throw new AppError(
-          "conflict",
-          "Confirmed changes were published; newer edits remain saved locally for the next push.",
-        );
-      setDmTabPushSuccess(tab);
-      window.setTimeout(() => {
-        setDmTabPushSuccess((current) => (current === tab ? "" : current));
-      }, 4000);
-      setDataStatus("connected");
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : `Could not push ${tab} to the Sheet.`;
-      setDmTabPushError(message);
-      throw error;
-    } finally {
-      setDmTabPushing("");
-    }
-  }
 
   const background = useBackgroundSync(
     () => ({
@@ -702,12 +649,20 @@ export function useAppController() {
       setPermissions,
       accountPermissions,
       setJournalEntries,
+      setJournalDraftDirty,
+      setRetainerDraftDirty,
+      setTerritoryDraftDirty,
       setRetainers,
       setTerritories,
       setManagedTerritories,
       setScoutingMissions,
       setCustomMissions,
       setTerritoryHexes,
+      clearSaveError(name) {
+        if (name === "journal") setJournalSyncError("");
+        else if (name === "retainers") setRetainerSyncError("");
+        else setTerritorySyncError("");
+      },
       syncRetainersToCampaign,
       syncTerritoryData,
       syncJournalToCampaign,
@@ -718,7 +673,8 @@ export function useAppController() {
     {
       characterId: selectedCharacterId,
       authenticated,
-      autoSyncAllowed: !permissions.isDm || dmOwnsSelectedCharacter,
+      section,
+      modal,
       retainerDirty: retainerDraftDirty,
       territoryDirty: territoryDraftDirty,
       journalDirty: journalDraftDirty,
@@ -746,10 +702,34 @@ export function useAppController() {
     )
       background.confirmResource("territories");
   }
+  function applyRecovery(data: Awaited<ReturnType<DraftReview["accept"]>>) {
+    if (selectedCharacterIdRef.current !== selectedCharacterId) return;
+    if ("journal" in data) {
+      setJournalEntries(data.journal);
+      setJournalDraftDirty(false);
+      setJournalSyncError("");
+      background.confirmResource("journal");
+    } else if ("retainers" in data) {
+      setRetainers(data.retainers);
+      setRetainerDraftDirty(false);
+      setRetainerSyncError("");
+      background.confirmResource("retainers");
+    } else {
+      setTerritories(data.territories);
+      setTerritoryHexes(data.territoryHexes);
+      setScoutingMissions(data.scoutingMissions);
+      setCustomMissions(data.customMissions);
+      setTerritoryDraftDirty(false);
+      setTerritorySyncError("");
+      background.confirmResource("territories");
+    }
+    const base = cacheBaseRef.current;
+    if (base?.selectedCharacterId === selectedCharacterId)
+      cacheBaseRef.current = { ...base, ...data };
+  }
   async function syncWholeProfile() {
     setProfileSyncing(true);
     setProfileSyncError("");
-    setProfileSyncSuccess(false);
     try {
       await background.refreshNow();
     } finally {
@@ -759,6 +739,7 @@ export function useAppController() {
 
   return {
     background,
+    applyRecovery,
     retainerProgress,
     territoryProgress,
     journalProgress,
@@ -784,7 +765,6 @@ export function useAppController() {
     loginOptions,
     setPermissions,
     accountPermissions,
-    visibleNavItems,
     section,
     setSection,
     permissions,
@@ -794,20 +774,33 @@ export function useAppController() {
     setEditingCampaignName,
     selectedCharacter,
     setPortraitViewer,
-    characterMenu,
-    setCharacterMenu,
     setModal,
     profileHasUnsyncedChanges,
     profileSyncing,
     dmOwnsSelectedCharacter,
+    profileCharacter,
+    editProfile(id: string) {
+      if (!dmTools && id !== selectedCharacterId) return;
+      setEditId(id);
+      setModal("edit-character");
+    },
     profileSyncError,
-    profileSyncSuccess,
     syncWholeProfile,
     characterPlayers,
-    expandedPlayerId,
-    setExpandedPlayerId,
     selectedCharacterId,
     selectCharacter,
+    manageRecord(id: string, target: CharacterSection) {
+      if (!openDmRecord(id)) return;
+      setSection(target);
+      if (window.scrollY) window.scrollTo(0, 0);
+    },
+    leaveCharacter() {
+      clearSelection();
+      setManagedTerritories([]);
+      setJournalSyncError("");
+      setRetainerSyncError("");
+      setTerritorySyncError("");
+    },
     rosterRefreshing,
     rosterRefreshError,
     refreshRoster,
@@ -818,10 +811,13 @@ export function useAppController() {
     copper,
     coinWeight,
     transactions,
-    walletReady: Boolean(
-      selectedCharacterId &&
-      walletLoadedCharacterIdRef.current === selectedCharacterId,
-    ),
+    treasury,
+    walletReady: databaseWallet
+      ? !!treasury
+      : Boolean(
+          selectedCharacterId &&
+          walletLoadedCharacterIdRef.current === selectedCharacterId,
+        ),
     walletRecovering,
     walletRecoveryError,
     walletBackupConflict,
@@ -844,9 +840,6 @@ export function useAppController() {
     territorySyncError,
     territoryLastSyncedAt,
     refreshTerritoryDataFromCampaign,
-    dmTabPushing,
-    dmTabPushSuccess,
-    pushDmTabToSheet,
     applySystemWalletTransactionLocally,
     setRecurringExpenses,
     retainerDraftDirty,
@@ -869,6 +862,8 @@ export function useAppController() {
     refreshRetainersFromCampaign,
     discordWebhookConfigured,
     refreshPlayerRoster,
+    rosterResult,
+    clearResult,
     changePlayerAccess,
     saveDiscordWebhook,
     saveCharacterDiscordThread,

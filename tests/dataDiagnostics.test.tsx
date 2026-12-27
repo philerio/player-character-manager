@@ -195,11 +195,16 @@ it("updates the DM details panel as issues are detected and resolved", () => {
   );
   expect(screen.getByText(/No active validation issues/)).toBeTruthy();
 });
-it("does not show DM diagnostic controls in the player character menu", async () => {
+it("keeps DM diagnostics out of the player's Characters screen", async () => {
   render(<App />);
+  await screen.findByRole("group", { hidden: true, name: "Rowan Ashford" });
   fireEvent.click(
-    await screen.findByRole("button", { hidden: true, name: "Rowan Ashford" }),
+    screen.getAllByRole("button", { hidden: true, name: "Characters" })[0],
   );
+  await screen.findByRole("complementary", {
+    hidden: true,
+    name: "Data and save status",
+  });
   expect(screen.queryByText(/^Data checks/)).toBeNull();
 });
 

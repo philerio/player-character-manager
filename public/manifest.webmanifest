@@ -1,6 +1,6 @@
 {
-  "name": "Player Character Manager",
-  "short_name": "PC Manager",
+  "name": "Campaign Manager",
+  "short_name": "Campaign Manager",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#201711",

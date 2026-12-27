@@ -7,10 +7,13 @@ import {
 } from "../google-sheets-api";
 
 export type RetainerLocalDraft = {
+  autoSave?: boolean;
   characterId: string;
   baseRetainers: SheetRetainer[];
   retainers: SheetRetainer[];
-  creating?: { localId: string; mutationId: string };
+  // Older drafts only have IDs. Remember the submitted row so a later
+  // edit survives reconciliation after a lost creation response.
+  creating?: { localId: string; mutationId: string; sent?: SheetRetainer };
   updatedAt: string;
 };
 
@@ -20,22 +23,32 @@ function retainerDraftKey(characterId: string) {
   return `${RETAINER_DRAFT_PREFIX}${getDraftScope()}:${characterId}`;
 }
 
+function rawRetainerDraft(characterId: string) {
+  return (
+    appStorage.getItem(retainerDraftKey(characterId)) ??
+    appStorage.getItem(
+      `${RETAINER_DRAFT_PREFIX}${getSessionToken() || "anonymous"}:${characterId}`,
+    )
+  );
+}
+export function retainerDraftPresent(characterId: string) {
+  return rawRetainerDraft(characterId) !== null;
+}
 export function loadRetainerDraft(
   characterId: string,
 ): RetainerLocalDraft | null {
   if (!characterId || typeof window === "undefined") return null;
   try {
-    const raw =
-      appStorage.getItem(retainerDraftKey(characterId)) ||
-      appStorage.getItem(
-        `${RETAINER_DRAFT_PREFIX}${getSessionToken() || "anonymous"}:${characterId}`,
-      );
+    const raw = rawRetainerDraft(characterId);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as RetainerLocalDraft;
     if (
       parsed.characterId !== characterId ||
       !Array.isArray(parsed.retainers) ||
-      !Array.isArray(parsed.baseRetainers)
+      !Array.isArray(parsed.baseRetainers) ||
+      [...parsed.retainers, ...parsed.baseRetainers].some(
+        (r) => r?.characterId !== characterId || !r.retainerId,
+      )
     ) {
       return null;
     }
@@ -47,6 +60,13 @@ export function loadRetainerDraft(
 
 export function saveRetainerDraft(draft: RetainerLocalDraft) {
   if (typeof window === "undefined") return;
+  if (
+    appStorage.getItem(retainerDraftKey(draft.characterId)) !== null &&
+    !loadRetainerDraft(draft.characterId)
+  )
+    throw new Error(
+      "The previous roster draft cannot be read. Download the working copy before editing.",
+    );
   appStorage.setItem(
     retainerDraftKey(draft.characterId),
     JSON.stringify(draft),
@@ -55,6 +75,7 @@ export function saveRetainerDraft(draft: RetainerLocalDraft) {
 
 export function clearRetainerDraft(characterId: string) {
   if (!characterId || typeof window === "undefined") return;
+  if (!loadRetainerDraft(characterId)) return;
   appStorage.removeItem(retainerDraftKey(characterId));
   appStorage.removeItem(
     `${RETAINER_DRAFT_PREFIX}${getSessionToken() || "anonymous"}:${characterId}`,

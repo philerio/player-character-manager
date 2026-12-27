@@ -1,0 +1,108 @@
+.holding-register .county-market {
+  margin: 14px 0;
+}
+.county-market {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+.county-market .county-outlook {
+  display: grid;
+  gap: 3px;
+  margin: 12px 0;
+  padding: 12px;
+  border-left: 4px solid #315a3c;
+  background: #f1efdc;
+}
+.county-market .county-outlook strong {
+  color: #214e37;
+  font-size: 1.08rem;
+}
+.county-market h4 {
+  margin: 12px 0 4px;
+}
+.county-market summary {
+  padding: 10px 0;
+  color: #6e1c1c;
+  font-weight: 700;
+  cursor: pointer;
+}
+.county-market details {
+  margin: 0;
+  border-top: 1px solid #cfbfa9;
+}
+.county-market p,
+.county-market small {
+  margin: 6px 0 12px;
+  color: #594939;
+  font-size: 0.92rem;
+}
+.county-market .county-goods {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.county-market .county-goods li {
+  padding: 9px 0;
+  border-top: 1px solid #d9cdb9;
+}
+.county-market .county-goods li > div {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  font-size: 0.92rem;
+}
+.county-market .county-goods strong {
+  font-size: 1rem;
+}
+.county-market .county-goods b {
+  color: #215338;
+}
+.county-market .county-settings label {
+  display: grid;
+  gap: 6px;
+}
+.county-market .county-settings select {
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 6px;
+}
+.county-market .freight-period h4 {
+  margin: 0;
+}
+.county-market .freight-short .county-outlook {
+  background: #faead8;
+  border-left-color: #883515;
+}
+.county-market .freight-short .county-outlook strong {
+  color: #883515;
+}
+.county-market .subsidy-outlook {
+  border-left-color: #9b6d29;
+  background: #f7eddb;
+  font-size: 0.92rem;
+}
+.county-market .freight-period .county-outlook dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  margin: 8px 0 0;
+  padding: 8px 0 0;
+  gap: 7px;
+  border-top: 1px solid #c8bda2;
+}
+.county-market .freight-period dt {
+  font-size: 0.85rem;
+  color: #594939;
+}
+.county-market .freight-period dd {
+  font-weight: 700;
+  margin: 0;
+}
+.county-market .food-imports .county-goods li > div + div {
+  margin-top: 3px;
+}
+.county-market .freight-period + .freight-period {
+  margin-top: 12px;
+}

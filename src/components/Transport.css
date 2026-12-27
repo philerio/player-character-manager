@@ -1,0 +1,173 @@
+.transport-panel select,
+.transport-panel meter {
+  width: 100%;
+  min-width: 0;
+  color: #33291e;
+}
+.transport-panel select {
+  background: #fffdf8;
+  border: 1px solid #948670;
+  border-radius: 4px;
+  padding: 7px;
+  min-height: 42px;
+  font:
+    15px system-ui,
+    sans-serif;
+}
+.transport-panel small,
+.transport-panel p,
+.transport-panel label {
+  margin: 6px 0;
+}
+.transport-panel .wagon-card {
+  padding: 12px 0;
+  border-top: 1px solid var(--rule);
+  margin-top: 12px;
+}
+.transport-panel .wagon-card > strong {
+  overflow-wrap: anywhere;
+  font:
+    bold 19px Georgia,
+    serif;
+}
+.transport-panel .wagon-card > button {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+}
+.transport-panel .cargo-tabs {
+  display: flex;
+  border-block: 1px solid var(--rule);
+  margin-top: 9px;
+}
+.transport-panel .cargo-tabs button {
+  flex: 1;
+}
+.transport-panel .cargo-tabs [aria-pressed="true"] {
+  border-bottom: 3px solid #245238;
+  border-radius: 0;
+  background: #f0ecdd;
+}
+.transport-panel .cargo-coins {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.transport-panel .cargo-coins input {
+  padding: 4px;
+  font-size: 16px;
+}
+.transport-panel .cargo-confirm {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.transport-panel summary {
+  padding: 9px 0;
+  cursor: pointer;
+  border-top: 1px solid var(--rule);
+  color: #235234;
+  font-weight: bold;
+}
+.transport-panel [role="alert"] {
+  color: #821922;
+}
+.march-preview small {
+  display: block;
+}
+
+.transport-panel small {
+  display: block;
+}
+.transport-panel fieldset {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.mount-actions,
+.mount-tack {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.transport-panel .mount-actions button,
+.transport-panel .mount-tack button {
+  border: 1px solid #c6af8d;
+  min-height: 40px;
+}
+.transport-panel .mount-actions button {
+  flex: 1 1 auto;
+}
+.transport-panel .mount-tack button {
+  font-size: 14px;
+}
+.transport-panel .pack-store {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 10px 0;
+  background: #f5efdf;
+}
+.pack-store summary {
+  padding-bottom: 0;
+}
+.character-record .transport-panel {
+  max-width: 680px;
+  margin: auto;
+}
+.character-record .transport-panel button:not(.party-primary) {
+  background: #fffaf0;
+  border: 1px solid var(--rule);
+}
+.character-record .transport-panel button[aria-pressed="true"] {
+  background: #e6eddd;
+  border-bottom: 3px solid #245238;
+}
+.transport-panel summary {
+  min-height: 38px;
+}
+.departure-choices .party-refresh {
+  display: none;
+}
+.departure-choices .wagon-card:first-child {
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+}
+.player-region .atlas-selection:has(.departure-choices) {
+  padding-right: 0;
+}
+.atlas-selection:has(.departure-choices) > h2 {
+  padding-right: 35px;
+}
+.departure-choices {
+  margin-top: 12px;
+}
+.departure-choices .transport-panel {
+  padding: 0;
+}
+.transport-panel .cargo-coins label {
+  min-width: 0;
+}
+.transport-panel .cargo-coins input {
+  width: 100%;
+  min-width: 0;
+}
+.transport-panel .cargo-tabs button {
+  color: #235234;
+}
+
+.rider-weight {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, 1fr);
+  gap: 0.4rem;
+  align-items: center;
+}
+.rider-weight small {
+  grid-column: 1/-1;
+}
+.rider-weight input {
+  width: 100%;
+  min-width: 0;
+}

@@ -1,0 +1,46 @@
+.event-period {
+  display: grid;
+  gap: 8px 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.event-timing,
+.event-preview {
+  padding: 12px;
+  background: #f1e8d9;
+  margin: 10px 0;
+}
+.event-timing label,
+.ruling-editor .event-timing label {
+  display: block;
+  min-width: 0;
+  margin: 6px 0;
+}
+.event-timing input,
+.event-timing select,
+.event-timing .mail-due {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.event-timing small {
+  display: block;
+  margin: 6px 0;
+}
+.event-options {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.event-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.event-choice input {
+  width: 100%;
+  min-width: 0;
+}
+.event-choice button {
+  flex: none;
+}

@@ -1,6 +1,9 @@
 import { useAppController } from "../src/app/useAppController";
 import { useTerritoryCommands } from "../src/app/useTerritoryCommands";
-import { loadTerritoryDraft } from "../src/app/territoryStorage";
+import {
+  loadTerritoryDraft,
+  loadLocalScoutingTimers,
+} from "../src/app/territoryStorage";
 import { useState } from "react";
 import {
   act,
@@ -16,10 +19,11 @@ import { createMockBootstrap } from "../src/app/mockData";
 import type { SheetTerritoryHex } from "../src/google-sheets-api";
 
 function renderMap({
+  parent = "I2",
   isDm = true,
   singleMap = false,
   failure = false,
-  pushingToSheet = false,
+  saving = false,
 } = {}) {
   const data = createMockBootstrap(isDm ? "dm" : "player");
   const onRevealHex = vi.fn(
@@ -38,9 +42,10 @@ function renderMap({
     return (
       <TapRevealTerritoryMap
         startUnlocking={isDm}
-        pushingToSheet={pushingToSheet}
+        saving={saving}
         territory={{
           ...data.territories[0],
+          hexNumber: parent,
           poiMapUrl: singleMap ? undefined : data.territories[0].poiMapUrl,
         }}
         territoryHexes={hexes}
@@ -80,6 +85,19 @@ function renderMap({
 }
 
 describe("territory map controls", () => {
+  it("shows the printed key and no borrowed I2 details on another map", () => {
+    renderMap({ parent: "F5", isDm: false });
+    fireEvent.click(
+      screen.getByRole("button", {
+        hidden: true,
+        name: "Open hex 4.4 (unlocked)",
+      }),
+    );
+    expect(screen.getByText("Hex 4.4")).toBeTruthy();
+    expect(
+      screen.getByText("No details have been recorded for this hex."),
+    ).toBeTruthy();
+  });
   it("lets the DM unlock a hex with one click without starting scouting", async () => {
     const { onRevealHex, onStartScouting } = renderMap();
     fireEvent.click(
@@ -104,7 +122,7 @@ describe("territory map controls", () => {
         name: "Begin scouting mission",
       }),
     ).toBeNull();
-    expect(screen.getByText(/Hex 2.0 unlocked/)).toBeTruthy();
+    expect(screen.getByText(/Hex 2.0 unlock queued/)).toBeTruthy();
     const button = screen.getByRole<HTMLButtonElement>("button", {
       hidden: true,
       name: "Unlock selected hex",
@@ -209,6 +227,40 @@ describe("territory map controls", () => {
   });
 });
 
+it("03.7 stages scouting without rolling a deadline or starting a browser timer", async () => {
+  const { result } = renderHook(() => {
+    const controller = useAppController();
+    return { controller, commands: useTerritoryCommands(controller) };
+  });
+  await waitFor(() =>
+    expect(result.current.controller.selectedCharacterId).toBe(
+      "demo-character",
+    ),
+  );
+  await act(() =>
+    result.current.commands.onStartScouting({
+      territoryId: "demo-territory",
+      hexNumber: "2.0",
+      mapX: 1,
+      mapY: 2,
+      allocations: [{ retainerId: "scouts", soldierType: "Footman", men: 10 }],
+    }),
+  );
+  const draft = loadTerritoryDraft("demo-character")!;
+  const operation = draft.operations.find(
+    (op) => op.kind === "scouting-start",
+  )!;
+  const row = draft.scoutingMissions.find(
+    (m) => m.missionId === operation.localMissionId,
+  )!;
+  expect(row.clientMissionId).toBe(operation.localMissionId);
+  for (const field of ["startedAt", "completesAt", "durationDays"]) {
+    expect(operation).not.toHaveProperty(field);
+    expect(row).not.toHaveProperty(field);
+  }
+  expect(loadLocalScoutingTimers("demo-character")).toEqual([]);
+});
+
 it("persists DM unlocks in the territory draft and restores them after reopening", async () => {
   function useMapController() {
     const controller = useAppController();
@@ -283,8 +335,8 @@ it("lets the DM preview the full map without unlocking player hexes", () => {
   expect(onRevealHex).not.toHaveBeenCalled();
 });
 
-it("blocks new unlocks while Territories are being pushed", () => {
-  const { onRevealHex } = renderMap({ pushingToSheet: true });
+it("blocks new unlocks while a territory save is in progress", () => {
+  const { onRevealHex } = renderMap({ saving: true });
   fireEvent.click(
     screen.getByRole("button", {
       hidden: true,

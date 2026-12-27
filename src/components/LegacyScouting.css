@@ -1,0 +1,133 @@
+.world-atlas .legacy-review {
+  width: min(760px, 96vw);
+  max-height: 90dvh;
+  max-width: 96vw;
+  margin: auto;
+  box-sizing: border-box;
+  padding: clamp(14px, 3vw, 26px);
+  background: #fffaf0;
+  border: 1px solid #967451;
+  color: #302319;
+  box-shadow: 0 8px 40px #25140955;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.legacy-review::backdrop {
+  background: #140d09a1;
+}
+.legacy-review header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  border-bottom: 1px solid #b6a182;
+  padding-bottom: 12px;
+}
+.world-atlas .legacy-review h2 {
+  flex: 1 0 190px;
+  margin: 0;
+}
+.legacy-review h3 {
+  margin: 16px 0 6px;
+  font:
+    bold 19px Georgia,
+    serif;
+}
+.world-atlas .legacy-review p {
+  margin: 9px 0;
+  font-size: 15px;
+}
+.world-atlas .legacy-review label {
+  display: block;
+  font-weight: 600;
+  font-size: 14px;
+  margin: 8px 0;
+}
+.world-atlas .legacy-review :is(select, input, textarea) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #aa9679;
+  border-radius: 3px;
+  background: white;
+  padding: 8px;
+  font: 400 16px/1.35 system-ui;
+  color: #302319;
+  min-height: 42px;
+}
+.world-atlas .legacy-review button {
+  background: #234c39;
+  color: white;
+  padding: 9px 12px;
+  border: 1px solid #234c39;
+  border-radius: 4px;
+  font-size: 15px;
+  min-height: 42px;
+  cursor: pointer;
+}
+.world-atlas .legacy-review button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.world-atlas .legacy-review header button {
+  background: transparent;
+  color: #332314;
+  border-color: #98734c;
+}
+.legacy-review details,
+.legacy-review article {
+  border-top: 1px solid #cebea8;
+  margin-top: 14px;
+  padding-top: 10px;
+}
+.legacy-review summary {
+  color: #214b33;
+  cursor: pointer;
+  font-weight: bold;
+  padding: 5px 0;
+}
+.legacy-note,
+.legacy-form {
+  background: #f4ebd9;
+  padding: 10px;
+}
+.legacy-counts,
+.legacy-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+  gap: 5px 12px;
+}
+.legacy-pair {
+  grid-template-columns: 1fr 1fr;
+}
+@media (max-width: 520px) {
+  .legacy-counts {
+    grid-template-columns: 1fr 1fr;
+  }
+  .legacy-pair {
+    grid-template-columns: 1fr;
+  }
+}
+.legacy-counts span {
+  font-size: 14px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+.legacy-counts b {
+  font-size: 19px;
+  color: #194e36;
+}
+.legacy-review [role="alert"] {
+  color: #872b26;
+  background: #ffede5;
+  padding: 10px;
+}
+.legacy-review [role="status"] {
+  color: #1d523b;
+  background: #e6f0e7;
+  padding: 10px;
+}

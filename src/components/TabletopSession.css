@@ -1,0 +1,221 @@
+.tabletop-session {
+  margin: auto;
+  padding: 0;
+  width: min(680px, 96vw);
+  height: min(820px, 94dvh);
+  max-height: none;
+  max-width: none;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid #af906f;
+  border-radius: 10px;
+  box-shadow: 0 20px 80px #27130b66;
+}
+.tabletop-session[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.tabletop-session::backdrop {
+  background: rgb(28 17 11 / 58%);
+}
+.tabletop-session header,
+.session-name,
+.tabletop-session footer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+.tabletop-session :is(h2, h3, p) {
+  margin: 0;
+}
+.tabletop-session header {
+  padding: 16px 22px;
+  background: #412819;
+  color: #fffaf0;
+  border-bottom: 3px double #c29b68;
+}
+.tabletop-session header small {
+  font:
+    bold 12px Arial,
+    sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #e6c494;
+}
+.tabletop-session h2 {
+  font-size: 26px;
+  margin-top: 3px;
+}
+.tabletop-session header button {
+  color: inherit;
+  background: none;
+  border: 1px solid #ffffff77;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.tabletop-session button {
+  cursor: pointer;
+}
+.tabletop-session button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.session-rows {
+  padding: 18px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.session-rows p,
+.tabletop-session footer p {
+  font:
+    15px/1.45 Arial,
+    sans-serif;
+}
+.session-pc {
+  padding-block: 17px;
+  border-bottom: 1px solid #cbb99c;
+  display: grid;
+  gap: 10px;
+}
+.session-pc h3 {
+  font-size: 22px;
+}
+.session-pc h3 small {
+  font:
+    15px Arial,
+    sans-serif;
+  color: #6e5442;
+}
+.session-name button,
+.session-find button {
+  background: transparent;
+  border: 0;
+  color: var(--green);
+  padding: 6px 0;
+  text-decoration: underline;
+}
+.session-pc details {
+  font:
+    14px/1.4 Arial,
+    sans-serif;
+  color: #664732;
+}
+.session-pc summary {
+  cursor: pointer;
+}
+.session-pc fieldset {
+  display: grid;
+  gap: 16px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.session-location,
+.session-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.session-location {
+  grid-template-columns: 1fr 2fr 1fr;
+}
+.session-rows label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-weight: bold;
+}
+.session-rows :is(input, select, textarea) {
+  box-sizing: border-box;
+  border: 1px solid #bba387;
+  min-width: 0;
+  width: 100%;
+  font:
+    16px/1.3 Arial,
+    sans-serif;
+  min-height: 42px;
+  padding: 8px;
+  border-radius: 5px;
+  background: #fffdf7;
+  color: var(--ink);
+}
+.session-dates small {
+  font:
+    14px Arial,
+    sans-serif;
+  color: var(--green);
+}
+.session-find {
+  margin-top: 16px;
+}
+.session-find button {
+  display: block;
+  padding: 10px 0;
+}
+.session-note {
+  white-space: pre-wrap;
+}
+.session-lock {
+  background: #f4e4c6;
+  padding: 10px 14px;
+  border-left: 4px solid #9a652a;
+  color: #523420;
+}
+.tabletop-session footer {
+  padding: 14px 22px;
+  border-top: 1px solid #cbb99c;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.tabletop-session [role="alert"] {
+  color: var(--oxblood);
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .tabletop-session {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+  .tabletop-session header,
+  .tabletop-session footer,
+  .session-rows {
+    padding: 14px;
+  }
+  .tabletop-session h2 {
+    font-size: 21px;
+  }
+  .tabletop-session footer {
+    padding-bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  .session-location {
+    grid-template-columns: minmax(80px, 1fr) minmax(0, 2fr);
+    gap: 8px;
+  }
+  .session-dates {
+    gap: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .session-dates input {
+    font-size: 14px;
+    padding: 6px 3px;
+  }
+  .tabletop-session footer button {
+    font-size: 15px;
+    padding: 10px;
+    min-height: 44px;
+  }
+}
+@media (max-width: 350px) {
+  .session-dates {
+    grid-template-columns: 1fr;
+  }
+}

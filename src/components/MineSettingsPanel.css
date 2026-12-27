@@ -1,0 +1,111 @@
+.holding-register .mine-settings {
+  margin: 12px 0;
+  border: 1px solid var(--edge);
+  border-radius: 5px;
+  padding: 0 14px;
+  container-type: inline-size;
+}
+.mine-settings summary {
+  cursor: pointer;
+  color: #215338;
+  padding: 13px 0;
+  font-weight: 700;
+}
+.mine-settings svg {
+  vertical-align: middle;
+  margin: 0 4px;
+}
+.mine-settings p {
+  margin: 6px 0 12px;
+  font-size: 14px;
+}
+.mine-settings .mine-trial,
+.mine-settings .mine-buttons {
+  display: flex;
+  gap: 8px 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.mine-settings .mine-trial {
+  background: #efe8d9;
+  padding: 10px;
+  border-radius: 4px;
+}
+.mine-settings .mine-trial strong {
+  margin-right: auto;
+}
+.mine-settings .mine-trial label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.holding-register .mine-settings input[type="number"] {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 6px;
+  min-height: 40px;
+  border: 1px solid #bda88b;
+  border-radius: 4px;
+  background: #fffdf7;
+  color: #342318;
+  font: inherit;
+}
+.mine-settings .mine-commission {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.holding-register .mine-settings .mine-trial input[type="number"],
+.holding-register .mine-settings .mine-commission input[type="number"] {
+  width: 4.5em;
+}
+.mine-settings .mine-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr 1.25fr 1.25fr;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--edge);
+  font-variant-numeric: tabular-nums;
+}
+.mine-settings .mine-grid span {
+  display: none;
+}
+.mine-settings .mine-grid output,
+.mine-settings .mine-head strong:nth-last-child(-n + 2) {
+  text-align: right;
+  color: #195634;
+  font-weight: 650;
+}
+.mine-settings .mine-grid output.loss,
+.mine-settings [role="alert"] {
+  color: #8b1220;
+}
+@container (max-width: 560px) {
+  .mine-settings .mine-trial strong {
+    width: 100%;
+  }
+  .mine-settings .mine-head {
+    display: none;
+  }
+  .mine-settings .mine-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 12px;
+    padding: 10px 0;
+  }
+  .mine-settings .mine-grid strong {
+    grid-column: 1/-1;
+  }
+  .mine-settings .mine-grid span {
+    display: block;
+    font-size: 13px;
+    font-weight: 400;
+    color: #66513e;
+  }
+  .mine-settings .mine-grid output {
+    text-align: left;
+  }
+}

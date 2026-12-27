@@ -1,6 +1,13 @@
 import { ApiError } from "./errors";
+import {
+  validGroups,
+  populationName,
+  populationTotals,
+} from "../shared/population";
+import { monsterSite } from "../shared/knowledge";
+import type { SessionAccess } from "./permissions";
+import { checkLinkedCells } from "./geography";
 import { commitGame, fromLegacy, loadGameContext } from "./game";
-import { runGameRules } from "./gameRules";
 import type { Row } from "./ruleContext";
 import {
   assertFileCapacity,
@@ -20,7 +27,11 @@ export const mediaActions = new Set([
 ]);
 export async function serveMedia(request: Request, env: MediaEnv, id: string) {
   const file = await env.DB.prepare(
-    "SELECT * FROM media_files WHERE id=? AND active=1",
+    `SELECT f.* FROM media_files f JOIN characters c ON c.id=f.character_id AND c.active=1
+     WHERE f.id=? AND f.active=1 AND f.category IN ('territory.map.upload','territory.poi-map.upload','character.portrait.upload','upload.create')
+     AND (f.category NOT IN ('territory.map.upload','territory.poi-map.upload') OR
+          EXISTS(SELECT 1 FROM territories t WHERE t.character_id=c.id AND t.active=1
+            AND ('d1:'||f.id) IN (json_extract(t.data,'$.mapFileId'),json_extract(t.data,'$.poiMapFileId'))))`,
   )
     .bind(id)
     .first<Row>();
@@ -61,7 +72,7 @@ export async function serveMedia(request: Request, env: MediaEnv, id: string) {
   return new Response(bytes as Uint8Array<ArrayBuffer>, {
     headers: {
       "Content-Type": file.mime_type,
-      "Cache-Control": "private, max-age=300",
+      "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
       "Referrer-Policy": "no-referrer",
@@ -87,6 +98,7 @@ function imageSignature(bytes: Uint8Array, mime: string) {
 export async function mediaAction(
   request: Request,
   env: MediaEnv,
+  access: SessionAccess,
   player: Row,
   input: Row,
   action: string,
@@ -134,7 +146,7 @@ export async function mediaAction(
       clock,
       char,
       player,
-      { mutation: commandId, action, payloadHash, result },
+      { mutation: commandId, action, payloadHash, result, access },
       [
         env.DB.prepare(
           "UPDATE characters SET data=?,version=version+1 WHERE id=?",
@@ -193,6 +205,11 @@ export async function mediaAction(
         400,
         "The territory workbook must contain exactly 61 populated hex rows.",
       );
+    await checkLinkedCells(
+      env.DB,
+      String(input.territoryId),
+      input.rows.map((row: Row) => row?.hexNumber),
+    );
     const seen = new Set<string>(),
       now = new Date().toISOString();
     for (const row of input.rows) {
@@ -242,17 +259,109 @@ export async function mediaAction(
           throw new ApiError(400, `Invalid workbook field: ${field}.`);
         next[field] = row[field];
       }
-      for (const field of [
-        "hexPopulationValue",
-        "potentialHostileEncounterPopulation",
-      ]) {
+      if (row.establishedFields !== undefined) {
+        if (typeof row.establishedFields !== "boolean")
+          throw new ApiError(
+            400,
+            "Choose Yes or No for Fields at " + number + ".",
+          );
+        next.establishedFields = row.establishedFields;
+      }
+      const validCount = (n: unknown) =>
+        typeof n === "number" &&
+        Number.isSafeInteger(n) &&
+        n >= 0 &&
+        n <= 100000000;
+      if (
+        !validCount(row.potentialHostileEncounterPopulation) ||
+        (row.hexPopulationValue !== null &&
+          !validCount(row.hexPopulationValue)) ||
+        (row.taxablePopulation !== undefined &&
+          !validCount(row.taxablePopulation))
+      )
+        throw new ApiError(
+          400,
+          "Check the population counts at " + number + ".",
+        );
+      next.potentialHostileEncounterPopulation =
+        row.potentialHostileEncounterPopulation;
+      const residents =
+        row.hexPopulationValue ??
+        old?.submittedPopulation ??
+        old?.hexPopulationValue;
+      const taxable =
+        row.taxablePopulation ??
+        old?.submittedTaxable ??
+        old?.taxablePopulation;
+      if (residents != null && taxable != null && taxable > residents)
+        throw new ApiError(
+          400,
+          "Taxable population exceeds residents at " + number + ".",
+        );
+      if (row.populationGroups !== undefined) {
+        if (!validGroups(row.populationGroups))
+          throw new ApiError(
+            400,
+            "Invalid Population groups at " + number + ".",
+          );
+        const totals = populationTotals(row.populationGroups);
         if (
-          typeof row[field] !== "number" ||
-          !Number.isSafeInteger(row[field]) ||
-          row[field] < 0
+          totals.hexPopulation !== row.hexPopulationValue ||
+          totals.taxablePopulation !== row.taxablePopulation ||
+          totals.hostiles !== row.potentialHostileEncounterPopulation
         )
-          throw new ApiError(400, `Invalid workbook field: ${field}.`);
-        next[field] = row[field];
+          throw new ApiError(
+            400,
+            "Population breakdown differs from totals at " + number + ".",
+          );
+        next.populationGroups = row.populationGroups;
+      } else if (old?.populationGroups) {
+        const totals = populationTotals(old.populationGroups);
+        if (
+          totals.hexPopulation !== residents ||
+          totals.taxablePopulation !== taxable ||
+          totals.hostiles !== next.potentialHostileEncounterPopulation
+        )
+          throw new ApiError(
+            400,
+            "Update the Population rows for " +
+              number +
+              " before changing its counts.",
+          );
+      }
+      // This legacy endpoint receives just the primary site. Taxable groups
+      // can still belong to a different, named village in the same subhex.
+      if (taxable && monsterSite(row.settlement.trim())) {
+        const groups = next.populationGroups;
+        if (
+          !validGroups(groups) ||
+          groups.some(
+            (g) =>
+              g.kind === "Taxable residents" &&
+              (!g.siteName ||
+                populationName(g.siteName) ===
+                  populationName(row.settlementName)),
+          )
+        )
+          throw new ApiError(
+            400,
+            "Monsters are never taxable. Check Population at " + number + ".",
+          );
+      }
+      // Preserve the original pair on a revision. A new taxable figure can
+      // fill an unknown value when the resident total is unchanged.
+      if (
+        old?.hexPopulationValue != null &&
+        (residents !== old.hexPopulationValue ||
+          (old.taxablePopulation != null && old.taxablePopulation !== taxable))
+      ) {
+        next.submittedPopulation = residents;
+        next.submittedTaxable = taxable;
+      } else {
+        next.hexPopulationValue = residents;
+        next.taxablePopulation = taxable;
+        next.submittedPopulation = undefined;
+        next.submittedTaxable = undefined;
       }
       if (old) Object.assign(old, next);
       else context.sheets["Territory Hexes"].push(next);
@@ -260,7 +369,6 @@ export async function mediaAction(
     // Preserve existing discoveries and records for hexes omitted by an upload.
     territory!.workbookFileId = fileId;
     territory!.workbookFileName = name;
-    runGameRules(context, "initialize-fields", { characterId: char });
     result = {
       ok: true,
       territory: fromLegacy(territory!),
@@ -320,7 +428,7 @@ export async function mediaAction(
       clock,
       char,
       player,
-      { mutation: commandId, action, payloadHash, result },
+      { mutation: commandId, action, payloadHash, result, access },
       [
         env.DB.prepare(
           "INSERT INTO transaction_guards(id,valid) VALUES(?,CASE WHEN (SELECT COALESCE(sum(encoded_length),0) FROM media_files WHERE storage='d1')-COALESCE((SELECT encoded_length FROM media_files WHERE id=? AND character_id=? AND storage='d1'),0)+?<=? THEN 1 ELSE 0 END)",

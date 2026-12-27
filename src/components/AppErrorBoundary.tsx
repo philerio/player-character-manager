@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { downloadWorkingCopy } from "../app/storage";
+import { downloadWorkingCopy } from "../app/workingCopy";
 export class AppErrorBoundary extends Component<
   { children: ReactNode },
   { failed: boolean }

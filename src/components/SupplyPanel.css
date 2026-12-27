@@ -1,0 +1,90 @@
+.supply-panel,
+.trade-help {
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+}
+.supply-panel ul {
+  padding: 0;
+  list-style: none;
+  margin: 10px 0;
+}
+.supply-panel li {
+  padding: 11px 0;
+  border-top: 1px solid #ccb89c;
+  line-height: 1.6;
+}
+.trade-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 10px 0;
+}
+.trade-actions button,
+.trade-form button {
+  min-height: 42px;
+  flex: 1 1 auto;
+}
+.trade-form,
+.trade-form label,
+.trade-preview,
+.trade-help {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.trade-form {
+  margin: 14px 0;
+  gap: 12px;
+}
+.trade-form label {
+  font-weight: 600;
+}
+.trade-form input,
+.trade-form select {
+  font-weight: 400;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 7px;
+  font-size: 1rem;
+}
+.trade-form .trade-toggle {
+  display: flex;
+  align-items: center;
+}
+.trade-form input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+}
+.trade-preview,
+.trade-help {
+  background: #f3ecdd;
+  border-left: 4px solid #9a6928;
+  padding: 12px;
+  margin: 8px 0;
+}
+.trade-preview strong,
+.trade-help strong {
+  color: #4c2d17;
+}
+.trade-status {
+  display: inline-block;
+  padding: 1px 6px;
+  margin-left: 6px;
+  color: #24452d;
+  background: #e9ebd7;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.trade-form [role="alert"],
+.supply-panel [role="alert"],
+.trade-help [role="alert"],
+.supply-panel [role="status"] {
+  color: #8b1c23;
+}
+.trade-help .trade-actions,
+.trade-help small,
+.trade-preview small {
+  margin: 0;
+}

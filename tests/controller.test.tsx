@@ -30,6 +30,22 @@ describe("local-first character data", () => {
     expect(network).not.toHaveBeenCalled();
   });
 
+  it("04.3 rejects unknown choices and returns to the roster after deletion", async () => {
+    const { result } = renderHook(() => useAppController());
+    await waitFor(() =>
+      expect(result.current.selectedCharacterId).toBe("demo-character"),
+    );
+    await act(() => result.current.selectCharacter("absent"));
+    expect(result.current.selectedCharacterId).toBe("demo-character");
+    await act(() => result.current.deleteCharacter());
+    expect(result.current.characters.map((c) => c.characterId)).toContain(
+      "demo-character-2",
+    );
+    expect(result.current.selectedCharacterId).toBe("");
+    expect(result.current.selectedCharacter).toBeFalsy();
+    expect(result.current.gold).toBe(0);
+  });
+
   it("preserves wallets and unsynced drafts independently across switches and reopening", async () => {
     const { result, unmount } = renderHook(() => useAppController());
     await waitFor(() =>

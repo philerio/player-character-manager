@@ -1,0 +1,138 @@
+.moneychanger fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.moneychanger label {
+  display: grid;
+  gap: 0.25rem;
+  font-weight: 600;
+  min-width: 0;
+}
+.moneychanger select,
+.moneychanger input {
+  min-height: 44px;
+  min-width: 0;
+  width: 100%;
+  border-radius: 0.35rem;
+  border: 1px solid #b49572;
+  background: #fffbf2;
+  color: #3b2116;
+  font: inherit;
+  padding: 0.45rem;
+}
+.counter-tabs,
+.counter-amounts {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0.45rem;
+}
+.moneychanger .counter-tabs {
+  grid-auto-flow: row;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 1rem 0;
+}
+.counter-tabs button {
+  padding: 0.4rem 0.1rem;
+  font-size: clamp(0.82rem, 3.7vw, 1rem);
+}
+.counter-tabs button[aria-pressed="true"] {
+  background: #27533b;
+  border-color: #27533b;
+  color: #fff;
+}
+.counter-enter,
+.moneychanger dl div {
+  display: flex;
+  gap: 0.6rem;
+  justify-content: space-between;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.counter-enter {
+  margin: 0.75rem 0 0.4rem;
+}
+.moneychanger dl {
+  padding: 0.35rem 0;
+  margin: 0.75rem 0;
+  border-block: 1px solid #d6c2a4;
+  font-variant-numeric: tabular-nums;
+}
+.moneychanger dl div {
+  padding: 0.35rem 0;
+}
+.moneychanger dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 650;
+}
+.moneychanger .counter-preview {
+  border-top: none;
+}
+.counter-preview div:first-child {
+  color: #205331;
+}
+.counter-hint {
+  color: #604830;
+  font-size: 0.93rem;
+  line-height: 1.45;
+}
+.moneychanger .service-buy {
+  width: 100%;
+  margin: 0;
+}
+.moneychanger .service-buy:enabled:hover {
+  background: #641220;
+  color: #fff;
+}
+.settlement-view .moneychanger {
+  padding: 12px 18px 20px;
+}
+
+.moneychanger .counter-tabs {
+  margin: 10px 0 16px;
+  gap: 5px;
+}
+.moneychanger label + label {
+  margin-top: 10px;
+}
+.moneychanger .counter-tabs button[aria-pressed="true"],
+.moneychanger .service-buy:enabled {
+  background: var(--oxblood);
+  border-color: var(--oxblood);
+  color: white;
+}
+.moneychanger .transfer-review {
+  padding: 14px;
+  margin: 10px 0;
+}
+.moneychanger .transfer-emblems {
+  display: none;
+}
+.moneychanger .transfer-review h3 {
+  margin: 0 0 5px;
+  font-size: 1.23rem;
+}
+.moneychanger .transfer-review p {
+  margin: 0;
+}
+.moneychanger .transfer-review dl {
+  border: 0;
+  padding: 0;
+  margin: 8px 0 0;
+}
+.moneychanger .transfer-review dl div:last-child {
+  border: 0;
+}
+@media (min-width: 370px) {
+  .moneychanger .counter-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin-top: 0;
+  }
+  .moneychanger .counter-tabs button {
+    font-size: 0.85rem;
+    padding-inline: 0;
+  }
+}

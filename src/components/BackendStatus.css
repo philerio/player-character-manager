@@ -1,0 +1,41 @@
+.dm-character-menu:has(.backend-status[open]) {
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(720px, calc(100dvh - 118px));
+}
+.backend-status {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  text-align: left;
+}
+.backend-status section {
+  border-top: 1px solid var(--line-soft);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.backend-status h4 {
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+.backend-status p {
+  margin: 5px 0;
+}
+.backend-status .attention {
+  color: var(--oxblood);
+  font-weight: 600;
+}
+.backend-status dl {
+  margin: 6px 0;
+}
+.backend-status dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.backend-status .check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0;
+}
+.backend-status progress {
+  width: 100%;
+}

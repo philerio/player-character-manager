@@ -1,0 +1,390 @@
+.roster-editor .sheet-body.character-record {
+  margin: 0 22px 22px;
+  padding: 22px;
+  border: 3px double #b18e60;
+  background: linear-gradient(120deg, #fffaf0, #f4e8d0);
+  border-radius: 3px;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 164px;
+}
+.character-record:focus {
+  outline: none;
+}
+.sheet-magic {
+  margin: 18px 0;
+  border-block: 1px solid var(--line-soft);
+  padding: 12px 0;
+  container-type: inline-size;
+}
+.magic-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.character-record .magic-heading h4 {
+  margin: 0 auto 0 0;
+}
+.sheet-magic button {
+  border: 1px solid #b18e60;
+  border-radius: 4px;
+  color: var(--oxblood);
+  background: #fffaf1;
+  cursor: pointer;
+  padding: 9px 13px;
+  min-height: 40px;
+  font:
+    bold 1rem Georgia,
+    serif;
+}
+.sheet-magic button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.sheet-magic button:enabled:hover {
+  box-shadow: inset 0 -3px #b18e60;
+}
+.sheet-magic button.magic-primary {
+  background: var(--oxblood);
+  color: #fffaf0;
+}
+.character-record header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.character-record header > div {
+  flex: 1;
+  min-width: 0;
+}
+.character-record .record-mode {
+  flex: none;
+}
+.character-record .record-value {
+  white-space: pre-wrap;
+  margin-top: 4px;
+  color: var(--ink);
+  font:
+    1.15rem/1.35 Georgia,
+    serif;
+}
+.record-abilities .record-value {
+  font-weight: bold;
+  font-size: 1.45rem;
+}
+.record-abilities > div:has(.record-value) {
+  background: #fffaf1;
+  padding: 9px 2px;
+  border: 1px solid #cbaf87;
+  border-radius: 5px;
+}
+.record-lists > div {
+  border-left: 2px solid var(--line-soft);
+  padding: 3px 10px;
+}
+.record-lists .record-value {
+  font-size: 1rem;
+}
+.character-record .sheet-actions .record-mode {
+  background: var(--oxblood);
+  color: var(--paper);
+}
+.character-record img {
+  width: 72px;
+  height: 86px;
+  border: 1px solid var(--line-soft);
+  object-fit: cover;
+  border-radius: 4px;
+}
+.character-record h3 {
+  font-weight: normal;
+  font-size: clamp(1.7rem, 4vw, 2.2rem);
+  margin: 4px 0;
+  color: var(--oxblood);
+}
+.character-record .eyebrow {
+  font-size: 0.72rem;
+  margin: 0;
+  color: #79552a;
+}
+.character-record h4 {
+  font-weight: normal;
+  font-size: 1.3rem;
+  margin: 18px 0 6px;
+  color: var(--oxblood);
+}
+.character-record .record-hint,
+.character-record .sheet-status {
+  font:
+    14px/1.4 Arial,
+    sans-serif;
+  color: #634c38;
+  margin: 10px 0;
+}
+.character-record :is(.record-details, .record-abilities, .record-lists) {
+  display: grid;
+  margin: 12px 0 18px;
+  gap: 12px;
+  font:
+    600 0.8rem/1.4 Arial,
+    sans-serif;
+  color: #634c38;
+}
+.character-record label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.character-record input,
+.character-record textarea {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #b9a17e;
+  border-radius: 5px;
+  background: #fffaf1;
+  color: var(--ink);
+  font:
+    1.1rem/1.35 Georgia,
+    serif;
+  padding: 8px;
+  scroll-margin-block: 100px;
+}
+.character-record textarea {
+  resize: vertical;
+  min-height: 74px;
+  font-size: 1rem;
+}
+.character-record textarea::placeholder {
+  color: #786754;
+}
+.character-record textarea:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+.record-details {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-block: 1px solid var(--line-soft);
+  padding: 14px 0;
+}
+.record-abilities {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  text-align: center;
+}
+.record-pair {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+.record-pair label {
+  flex: 1;
+}
+.record-abilities input,
+.record-pair input,
+.record-details input[name="armorClass"] {
+  text-align: center;
+  padding-inline: 2px;
+}
+.record-abilities input {
+  font-weight: bold;
+  font-size: 1.3rem;
+}
+.character-record input[type="number"] {
+  appearance: textfield;
+}
+.character-record input::-webkit-inner-spin-button,
+.character-record input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.record-lists {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (max-width:790px) {
+  .roster-editor .sheet-body.character-record {
+    margin: 0 12px 14px;
+    padding: 14px;
+  }
+  .character-record .record-abilities {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    font-size: 0.75rem;
+  }
+  .record-details {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:540px) {
+  .character-record header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+  }
+  .character-record header img {
+    width: 52px;
+    height: 64px;
+    grid-row: 2;
+    grid-column: 2;
+  }
+  .character-record header > div {
+    grid-row: 1 / span 2;
+    grid-column: 1;
+  }
+  .character-record header .record-mode {
+    grid-row: 1;
+    grid-column: 2;
+    font-size: 0.94rem;
+    padding: 8px;
+  }
+  .record-lists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (max-width:345px) {
+  .character-record .record-abilities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.record-commands {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.character-record
+  :is(.print-trigger, .chart-toggle, .attack-tools .weapon-toggle) {
+  background: #fffaf1;
+  color: var(--oxblood);
+  border: 1px solid #b18e60;
+  cursor: pointer;
+  padding: 8px 12px;
+  border-radius: 5px;
+  font:
+    bold 0.96rem Georgia,
+    serif;
+  margin: 0;
+  min-height: 38px;
+}
+.character-record .print-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.character-record .print-trigger:enabled:hover,
+.character-record .chart-toggle:hover,
+.record-fold summary:hover {
+  background: #f2dfbe;
+}
+.character-record .record-scores-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.character-record .record-abilities {
+  margin-bottom: 12px;
+}
+.character-record .record-abilities > div:has(.record-value) {
+  padding-block: 7px;
+}
+.record-abilities small,
+.quick-stats small {
+  display: block;
+  font-size: 0.75rem;
+}
+.record-workflows {
+  margin-block: 16px 0;
+  border-top: 1px solid #bc9e72;
+}
+.character-record .record-workflows .sheet-magic {
+  margin: 0;
+  padding: 9px 0;
+  border-top: 0;
+}
+.record-workflows .magic-heading h4 {
+  font-size: 1.12rem;
+}
+.record-workflows .magic-heading button {
+  font-size: 0.94rem;
+  min-height: 36px;
+  padding: 7px 11px;
+}
+.record-fold {
+  border-bottom: 1px solid #d4bd9c;
+}
+.record-fold summary {
+  font:
+    1.1rem Georgia,
+    serif;
+  color: var(--oxblood);
+  cursor: pointer;
+  padding: 13px 6px;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.record-fold summary::-webkit-details-marker {
+  display: none;
+}
+.record-fold summary::after {
+  content: "+";
+  font:
+    bold 1.2rem/1 Georgia,
+    serif;
+}
+.record-fold[open] summary::after {
+  content: "−";
+}
+.record-fold[open] {
+  padding-bottom: 12px;
+}
+.record-fold > h4,
+.record-fold > .sheet-traits > h4 {
+  display: none;
+}
+@container (max-width:540px) {
+  .character-record header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .character-record header > div {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .character-record header img {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .character-record header .record-commands {
+    grid-row: 2;
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 105px), 1fr));
+  }
+  .character-record header .record-commands button {
+    grid-column: auto;
+    grid-row: auto;
+    font-size: 0.94rem;
+    padding: 8px 4px;
+  }
+  .record-workflows .magic-heading h4 {
+    font-size: 1.05rem;
+  }
+}
+@media print {
+  body:has(.character-record, .character-modal .sheet-body):not(
+      :has(.sheet-printer)
+    )
+    #root {
+    display: none !important;
+  }
+  body:has(.character-record, .character-modal .sheet-body):not(
+      :has(.sheet-printer)
+    )::before {
+    content: "Open Character Sheet and choose Print sheet for a player copy.";
+    font:
+      12pt Georgia,
+      serif;
+  }
+}

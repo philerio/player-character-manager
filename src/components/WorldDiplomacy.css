@@ -1,0 +1,52 @@
+.region-screen .atlas-index .local-authority {
+  order: -3;
+  padding: 12px 0;
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--rule);
+}
+.local-authority h3 {
+  margin: 0;
+  font: 700 22px var(--font-heading);
+}
+.atlas-index .local-authority label {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 2em 1fr;
+}
+.atlas-index .local-authority select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 4px;
+  color: var(--ink);
+  background: var(--paper);
+  border-radius: 4px;
+  border: 1px solid var(--rule);
+  font-size: 16px;
+}
+.atlas-index .local-authority button {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  color: var(--oxblood);
+  background: transparent;
+  gap: 10px;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  font-weight: 600;
+  min-height: 44px;
+  padding: 7px 0;
+}
+.local-authority button svg {
+  width: 19px;
+  flex: none;
+}
+.local-authority small {
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+.local-authority button:hover {
+  text-decoration: underline;
+}

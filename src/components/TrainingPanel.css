@@ -1,0 +1,85 @@
+.xp-tools {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
+.xp-tools fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.xp-tools p {
+  margin: 7px 0;
+  line-height: 1.4;
+}
+.xp-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.xp-line strong {
+  margin-right: auto;
+  color: var(--oxblood);
+}
+.xp-class {
+  padding: 12px 0;
+  border-top: 1px solid #cfb993;
+  margin: 10px 0;
+}
+.xp-class progress {
+  display: block;
+  width: 100%;
+  height: 9px;
+  margin-top: 9px;
+  accent-color: var(--oxblood);
+}
+.xp-tools small {
+  display: block;
+  margin: 6px 0;
+  color: #644b36;
+  line-height: 1.45;
+}
+.xp-tools summary {
+  cursor: pointer;
+  color: var(--oxblood);
+  padding: 12px 0;
+}
+.xp-tools li {
+  margin: 8px 0;
+}
+.xp-form,
+.xp-latest {
+  background: #f2e5cc;
+  border-left: 3px solid #ab7a42;
+  padding: 12px;
+  margin: 10px 0;
+}
+.xp-form label {
+  display: grid;
+  gap: 4px;
+  font-weight: bold;
+  min-width: 0;
+  margin: 8px 0;
+}
+.xp-form input,
+.xp-form select {
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: normal;
+  width: 100%;
+  min-width: 0;
+  max-width: 360px;
+  background: #fffdf8;
+  border: 1px solid #b18e60;
+  padding: 9px;
+  color: #422c1b;
+}
+.xp-tools button {
+  max-width: 100%;
+  margin: 3px 4px 3px 0;
+  white-space: normal;
+}
+.xp-tools [role="alert"] {
+  color: var(--oxblood);
+}

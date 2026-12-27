@@ -1,0 +1,335 @@
+.world-atlas .holding-register details.register-close {
+  padding: 10px 14px;
+  margin: 12px 0;
+  font-variant-numeric: tabular-nums;
+  border-inline-start: 3px solid #376247;
+  background: #f0efdf;
+}
+.register-close summary {
+  cursor: pointer;
+  padding: 5px 0;
+  color: #214e35;
+  font-weight: 600;
+}
+.register-close strong {
+  display: block;
+  color: #39281c;
+}
+.register-close div {
+  margin: 4px 0;
+  line-height: 1.65;
+}
+.holding-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.world-atlas .holding-title .holding-open,
+.world-atlas .legacy-review .holding-open {
+  font:
+    600 15px/1.3 system-ui,
+    sans-serif;
+  color: #215338;
+  background: transparent;
+  border: 1px solid #96a38b;
+  border-radius: 4px;
+  padding: 8px 10px;
+  min-height: 42px;
+  cursor: pointer;
+}
+.world-atlas .legacy-review .holding-open {
+  margin: 0 8px 8px 0;
+}
+.world-atlas .holding-register {
+  --edge: #cebea8;
+  width: min(810px, 96vw);
+  max-width: 96vw;
+  max-height: 90dvh;
+  margin: auto;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 clamp(14px, 3vw, 28px) 22px;
+  background: #fffaf0;
+  color: #342318;
+  border: 1px solid #967451;
+  border-radius: 6px;
+  box-shadow: 0 8px 40px #25140955;
+  font:
+    15px/1.4 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.holding-register::backdrop {
+  background: #140d09a1;
+}
+.register-head {
+  position: sticky;
+  top: 0;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 14px 0 10px;
+  background: #fffaf0;
+  border-bottom: 1px solid var(--edge);
+  z-index: 1;
+}
+.register-head div {
+  flex: 1;
+  min-width: 0;
+}
+.register-head small {
+  color: #23533a;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+.world-atlas .register-head h2 {
+  margin: 0;
+  font:
+    bold clamp(23px, 3vw, 32px)/1.1 Georgia,
+    serif;
+}
+.world-atlas .holding-register h3 {
+  font:
+    bold 22px/1.2 Georgia,
+    serif;
+  margin: 20px 0 6px;
+}
+.world-atlas .holding-register p {
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  color: #594634;
+  margin: 6px 0 10px;
+}
+.world-atlas .holding-register button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  background: transparent;
+  border: 1px solid var(--edge);
+  color: #204d33;
+  min-height: 42px;
+  min-width: 42px;
+  padding: 6px;
+  font: 600 16px system-ui;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.world-atlas .holding-open:hover,
+.world-atlas .holding-register button:hover {
+  background: #e6eedc;
+}
+.register-totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+  padding: 12px;
+  background: #f3ebdd;
+  border-radius: 4px;
+}
+.register-totals dt {
+  font-size: 13px;
+  color: #594634;
+}
+.register-totals dd {
+  margin: 2px 0 0;
+  font:
+    bold 18px/1.25 Georgia,
+    serif;
+}
+.register-review .register-totals {
+  background: none;
+  padding: 0;
+}
+.world-atlas .holding-register details {
+  padding: 10px 0;
+  margin: 0;
+  border-block: 1px solid var(--edge);
+}
+.world-atlas .holding-register summary {
+  color: #215338;
+  font-weight: 650;
+  cursor: pointer;
+}
+.world-atlas .register-review summary,
+.register-list div div strong {
+  color: #862f1a;
+}
+.register-review details {
+  margin-bottom: 8px;
+}
+.holding-register ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+.holding-register li + li {
+  margin-top: 5px;
+}
+.register-find {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 160px;
+  gap: 8px;
+  margin: 12px 0;
+}
+.world-atlas .holding-register .register-find :is(input, select),
+.world-atlas .property-title select {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px;
+  border: 1px solid #aa9679;
+  border-radius: 4px;
+  color: #342318;
+  background: white;
+  margin: 0;
+  font:
+    16px system-ui,
+    sans-serif;
+}
+.world-atlas .property-title select {
+  margin-top: 6px;
+}
+.register-list [data-parcel] {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--edge);
+  font-variant-numeric: tabular-nums;
+}
+.register-list span,
+.register-list div div strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+}
+.register-list span {
+  color: #5a493d;
+}
+@media (max-width: 640px) {
+  .register-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .register-find {
+    grid-template-columns: 1fr;
+  }
+  .world-atlas .holding-title .holding-open {
+    font-size: 14px;
+    padding: 6px;
+  }
+}
+.world-atlas .holding-register .census-panel {
+  scroll-margin-top: 100px;
+}
+.world-atlas .holding-register .census-panel fieldset {
+  margin: 6px 0 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.census-panel .census-numbers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.world-atlas .holding-register .census-panel label.census-grant {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.world-atlas .holding-register .census-panel input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  min-height: 20px;
+  flex: none;
+  accent-color: #215338;
+}
+.world-atlas .holding-register .census-panel button[type="submit"] {
+  background: #234c39;
+  color: white;
+  padding: 8px 14px;
+  margin: 6px 0;
+}
+.world-atlas .holding-register .census-panel [role="alert"] {
+  color: #862f1a;
+  font-weight: bold;
+}
+.world-atlas .holding-register .capacity fieldset {
+  padding: 0;
+  min-width: 0;
+  margin: 4px 0;
+  border: none;
+}
+.world-atlas .holding-register .capacity-site {
+  padding: 10px 0;
+  border-top: 1px solid var(--edge);
+}
+.world-atlas .holding-register .capacity-site details {
+  border: none;
+  padding: 5px 0;
+}
+.world-atlas .holding-register .capacity form {
+  padding: 8px 0;
+}
+.world-atlas .holding-register .capacity label {
+  display: grid;
+  gap: 5px;
+  margin-bottom: 10px;
+  font: 600 14px system-ui;
+}
+.world-atlas .holding-register .capacity :is(select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  font: 16px system-ui;
+  padding: 7px;
+  margin: 0;
+  color: #342318;
+  background: white;
+  min-height: 42px;
+  border: 1px solid #aa9679;
+  border-radius: 4px;
+}
+.world-atlas .holding-register .capacity button[type="submit"] {
+  background: #214a36;
+  color: white;
+}
+.world-atlas .holding-register .capacity button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.world-atlas .holding-register .capacity [role="alert"] {
+  color: #8c2515;
+}
+.capacity-crops {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.capacity-crops small {
+  font-weight: 400;
+}
+.capacity-catalog table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+.capacity-catalog :is(td, th) {
+  text-align: left;
+  border-bottom: 1px solid var(--edge);
+  padding: 5px 3px;
+}
+.capacity-catalog :is(td, th):last-child {
+  text-align: right;
+}
+.holding-register .register-work h3 {
+  margin-top: 10px;
+}

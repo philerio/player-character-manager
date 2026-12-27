@@ -1,0 +1,85 @@
+.roster-archive,
+.roster-admin {
+  margin: 1rem 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.roster-archive > summary {
+  cursor: pointer;
+  padding: 0.75rem 0;
+  color: var(--oxblood);
+  font-weight: bold;
+}
+.roster-admin .roster-action-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0.55rem 0;
+}
+.roster-admin .roster-owner,
+.roster-admin .roster-plan-pc {
+  border-bottom: 1px solid var(--line);
+  padding: 0.45rem 0;
+  margin-bottom: 0.65rem;
+}
+.roster-admin fieldset {
+  border: 1px solid #c6af8c;
+  background: #fcf7ed;
+  min-inline-size: 0;
+  margin: 1rem 0;
+  padding: clamp(0.6rem, 2vw, 1rem);
+}
+.roster-admin legend,
+.roster-admin strong {
+  font-weight: bold;
+  color: var(--oxblood);
+}
+.roster-admin .retirement,
+.roster-admin [role="alert"] {
+  color: #872326;
+}
+.roster-admin p,
+.roster-admin label {
+  font:
+    16px/1.45 system-ui,
+    sans-serif;
+  margin: 0.65rem 0;
+  display: block;
+}
+.roster-admin button,
+.roster-admin select,
+.roster-admin input:not([type="checkbox"]) {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  white-space: normal;
+  height: auto;
+}
+.roster-admin input:not([type="checkbox"]),
+.roster-admin select {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  background: #fffef9;
+  border: 1px solid #a48d71;
+  border-radius: 4px;
+  padding: 8px;
+  margin: 0.4rem 0;
+}
+.roster-admin input[type="checkbox"] {
+  width: auto;
+  accent-color: var(--oxblood);
+}
+.roster-admin button:disabled {
+  opacity: 0.52;
+}
+.roster-admin .primary-action {
+  background: var(--oxblood);
+  color: white;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+}

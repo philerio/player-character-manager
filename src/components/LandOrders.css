@@ -1,0 +1,346 @@
+.land-dialog,
+.land-panel {
+  color: #392519;
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+dialog.land-dialog {
+  margin: auto;
+  padding: 0 22px 22px;
+  width: min(550px, calc(100vw - 20px));
+  max-height: 88dvh;
+  overflow: auto;
+  border: 1px solid #a88e76;
+  border-radius: 7px;
+  background: #fffaf1;
+  box-shadow: 0 14px 60px #190f0c66;
+}
+.land-dialog::backdrop {
+  background: #210f0a99;
+}
+.land-dialog > header {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  background: #fffaf1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 0;
+  border-bottom: 1px solid #c8b9a9;
+  margin-bottom: 10px;
+}
+.land-dialog h2,
+.land-dialog h3,
+.land-panel h3 {
+  font:
+    bold 24px/1.15 Georgia,
+    serif;
+  margin: 0;
+}
+.land-dialog h3,
+.land-panel h3 {
+  font-size: 19px;
+  margin: 10px 0 5px;
+}
+:is(.land-dialog, .land-panel) fieldset {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+:is(.land-dialog, .land-entry) label {
+  display: grid;
+  gap: 5px;
+  margin: 12px 0;
+  min-width: 0;
+  font-weight: 600;
+}
+:is(.land-dialog, .land-entry) input,
+:is(.land-dialog, .land-entry) select,
+:is(.land-dialog, .land-entry) textarea {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  color: #2f221a;
+  background: #fffdf8;
+  font: inherit;
+  font-weight: 400;
+  font-size: 16px;
+  padding: 9px;
+  border: 1px solid #aa907c;
+  border-radius: 4px;
+}
+.land-dialog p,
+.land-panel p {
+  margin: 8px 0;
+  font-size: 14px;
+  white-space: pre-wrap;
+}
+.land-dialog blockquote {
+  margin: 10px 0;
+  padding: 10px 15px;
+  background: #f2e9db;
+  border-left: 3px solid #746048;
+  white-space: pre-wrap;
+}
+.land-dialog button,
+.land-panel button {
+  color: #731628;
+  min-height: 40px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+.land-dialog button:disabled,
+.land-panel button:disabled {
+  color: #776f65;
+  cursor: default;
+  opacity: 1;
+}
+:is(.land-dialog, .land-entry) button.land-link,
+.land-panel .land-row button {
+  color: #1e5938;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:is(.land-dialog, .land-entry) button.land-primary,
+.land-panel button.land-primary {
+  background: #7b1425;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 12px;
+  width: 100%;
+  border-radius: 4px;
+  margin: 8px 0;
+}
+:is(.land-dialog, .land-entry) button.land-primary:disabled,
+.land-panel button:disabled {
+  opacity: 0.5;
+}
+.land-dialog summary,
+.land-panel summary {
+  cursor: pointer;
+  color: #194d32;
+  min-height: 40px;
+  font-weight: 650;
+  padding: 9px 0;
+}
+.land-dialog details,
+.land-panel article {
+  border-top: 1px solid #d0c1af;
+  margin-top: 8px;
+}
+.land-panel button.land-choice:enabled:hover {
+  background: #f3e9da;
+}
+.land-progress > div,
+.land-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.land-progress progress {
+  accent-color: #195334;
+  width: 100%;
+  height: 13px;
+}
+.land-progress small,
+:is(.land-dialog, .land-entry) small {
+  display: block;
+  font-size: 13px;
+  color: #6e5340;
+  font-weight: 400;
+}
+.land-row {
+  justify-content: flex-start;
+}
+.land-dialog .land-row button.land-primary {
+  width: auto;
+}
+.land-modifier {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px auto;
+  gap: 6px;
+}
+.land-odds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 12px;
+}
+:is(.land-dialog, .land-entry) .land-error {
+  position: sticky;
+  bottom: 0;
+  color: #831824;
+  background: #f8e1d8;
+  padding: 8px;
+}
+.land-dialog .land-confirm,
+:is(.land-dialog, .land-entry) .land-estimate,
+.land-dialog .land-controls {
+  padding: 8px 12px;
+  margin: 10px 0;
+  background: #f6eedf;
+}
+:is(.land-dialog, .land-entry) .land-estimate {
+  border-left: 3px solid #195334;
+}
+.land-progress details.land-dates {
+  border: 0;
+  padding: 0;
+  margin: 4px 0;
+}
+.land-progress .land-dates summary {
+  font-size: 13px;
+  padding: 3px 0;
+}
+.land-panel {
+  margin-top: 8px;
+}
+.land-effects {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+.land-effects:empty {
+  display: none;
+}
+@media (max-width: 520px) {
+  dialog.land-dialog {
+    padding: 0 13px 13px;
+  }
+  .land-dialog h2 {
+    font-size: 21px;
+  }
+  .land-modifier {
+    grid-template-columns: minmax(0, 1fr) 84px;
+  }
+  .land-modifier label:first-child {
+    grid-column: 1/-1;
+  }
+  .land-odds {
+    gap: 0 8px;
+  }
+}
+
+.land-panel {
+  min-width: 0;
+}
+.land-panel button,
+.land-panel summary {
+  min-height: 44px;
+}
+.land-options {
+  margin: 18px 0 8px;
+}
+.land-options header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.land-panel .land-options h3 {
+  margin: 0;
+  font-size: 22px;
+}
+.land-options header span {
+  color: #52654d;
+  font-size: 14px;
+}
+.land-panel button.land-choice,
+.land-panel .land-build > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 8px;
+  min-height: 46px;
+  text-align: left;
+  padding: 10px 5px;
+  font:
+    18px/1.3 Georgia,
+    serif;
+  color: #3b261a;
+  border-top: 1px solid #d6c9b7;
+}
+.land-build > summary::-webkit-details-marker {
+  display: none;
+}
+.land-build[open] > summary svg {
+  transform: rotate(90deg);
+}
+.land-panel .land-build[open] > summary,
+.land-panel .land-build > summary:hover {
+  background: #f3e9da;
+}
+.land-panel button.land-choice:hover,
+.land-panel .land-build > summary:hover {
+  color: #741629;
+}
+.land-panel .land-build button.land-choice {
+  padding-left: 18px;
+}
+.land-options .land-prerequisite {
+  margin: 10px 0;
+  color: #695442;
+  font-size: 14px;
+}
+.land-options .land-requirements {
+  border-top: 1px solid #bfad98;
+}
+.land-options .land-requirements summary {
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.land-requirements h4 {
+  margin: 14px 0 6px;
+  font:
+    bold 18px Georgia,
+    serif;
+}
+.land-reason {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 9px 4px;
+  border-top: 1px solid #ded2c2;
+  color: #645346;
+}
+.land-reason small {
+  font-size: 13px;
+}
+.land-panel .land-entry-title:focus {
+  outline: none;
+}
+.land-entry form {
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+.land-entry .land-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.land-entry textarea {
+  resize: vertical;
+}
+.land-entry .land-size summary {
+  color: #533e2a;
+  font-weight: 500;
+}
+.land-entry .land-estimate small {
+  margin-top: 3px;
+}
+.land-entry button.land-primary {
+  min-height: 46px;
+}

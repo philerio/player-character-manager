@@ -1,0 +1,246 @@
+.settlement-view {
+  margin: auto;
+  width: min(920px, 95vw);
+  max-height: 94dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  border: 1px solid #ad9367;
+  border-radius: 8px;
+  background: #fbf6eb;
+  color: #351f13;
+  box-shadow: 0 20px 70px #15090688;
+  font:
+    16px/1.4 system-ui,
+    sans-serif;
+}
+.settlement-view::backdrop {
+  background: #1b0d09aa;
+}
+.settlement-body {
+  overflow-wrap: anywhere;
+}
+.settlement-body > p {
+  padding: 18px;
+}
+.settlement-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 22px;
+  background: linear-gradient(105deg, #28130d, #502919);
+  color: #fff7df;
+  border-bottom: 2px solid #ad863f;
+}
+.settlement-title div {
+  flex: 1;
+  min-width: 0;
+}
+.settlement-title small {
+  color: #e8d2a7;
+  white-space: pre-wrap;
+  font:
+    600 13px/1.4 system-ui,
+    sans-serif;
+  letter-spacing: 0.06em;
+}
+.settlement-title h2 {
+  font:
+    bold clamp(23px, 4vw, 36px)/1.13 Georgia,
+    serif;
+  margin: 2px 0 0;
+  color: inherit;
+}
+.settlement-view button {
+  font:
+    600 15px system-ui,
+    sans-serif;
+  border: 1px solid #b39972;
+  border-radius: 5px;
+  min-height: 42px;
+  min-width: 42px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 7px 10px;
+}
+.settlement-view button:hover {
+  background: #c49d6538;
+}
+.settlement-view button:disabled {
+  opacity: 0.4;
+}
+.settlement-banner {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 50dvh;
+  object-fit: contain;
+  background: #2e1e15;
+  border-bottom: 2px solid #ab8957;
+}
+.settlement-banner.fortified {
+  aspect-ratio: 2.3/1;
+  object-fit: cover;
+  object-position: 50% 45%;
+}
+.settlement-scale {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+}
+.settlement-plan {
+  overflow: auto;
+  max-height: 65dvh;
+  background: #35271a;
+}
+.settlement-plan img {
+  max-width: none;
+  display: block;
+  height: auto;
+}
+.visitor-notes {
+  padding: 20px 26px;
+  display: grid;
+  gap: 28px;
+}
+.visitor-notes.split {
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+}
+.visitor-notes h3 {
+  font:
+    bold 23px/1.35 Georgia,
+    serif;
+  margin: 0 0 5px;
+  border-bottom: 1px solid #b79973;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding-bottom: 5px;
+}
+.visitor-notes svg {
+  color: #76542d;
+  flex: none;
+}
+.visitor-service {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 13px;
+  align-items: center;
+  padding: 13px 2px;
+}
+.visitor-service + .visitor-service,
+.visitor-note + .visitor-note {
+  border-top: 1px solid #ddcdb7;
+}
+.visitor-notes strong {
+  display: block;
+  font:
+    bold 18px/1.3 Georgia,
+    serif;
+}
+.visitor-service small {
+  font-size: 14px;
+  color: #745238;
+}
+.visitor-service span {
+  font-weight: 600;
+  color: #1e5d3b;
+  font-size: 14px;
+}
+.visitor-service .closed {
+  color: #8c2d23;
+}
+.settlement-view .shop-link {
+  background: #781724;
+  color: #fff9eb;
+  border-color: #61101d;
+  padding-inline: 16px;
+}
+.settlement-view .shop-link:hover {
+  background: #57101c;
+}
+.visitor-notes p {
+  font:
+    15px/1.48 system-ui,
+    sans-serif;
+  margin: 3px 0;
+  white-space: pre-line;
+}
+.visitor-notes section + section {
+  margin-top: 17px;
+}
+.visitor-note {
+  padding: 7px 0;
+  display: flow-root;
+}
+.visitor-note .talk-link {
+  float: right;
+  margin-left: 10px;
+}
+.visit-actions {
+  display: flex;
+  gap: 5px;
+}
+.visitor-service.equipment-shop {
+  grid-template-columns: auto minmax(0, 1fr);
+  row-gap: 8px;
+}
+.equipment-shop .visit-actions {
+  grid-column: 1 / -1;
+  flex-flow: row wrap;
+}
+.settlement-view .equipment-shop .visit-actions button {
+  min-height: 44px;
+  flex: 1 1 auto;
+  padding-inline: 0.65rem;
+}
+.settlement-view .talk-link {
+  background: #fffaf0;
+  color: #5b301b;
+}
+@media (max-width: 510px) {
+  .visit-actions {
+    flex-direction: column-reverse;
+  }
+}
+@media (max-width: 680px) {
+  .settlement-title {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  .settlement-title small {
+    font-size: 11px;
+  }
+  .settlement-view button {
+    font-size: 14px;
+    padding: 6px 8px;
+  }
+  .settlement-map svg {
+    display: none;
+  }
+  .settlement-banner.fortified {
+    aspect-ratio: 1.6/1;
+  }
+  .visitor-notes.split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .visitor-notes {
+    padding: 15px;
+    gap: 14px;
+  }
+  .visitor-notes h3 {
+    font-size: 21px;
+  }
+  .visitor-service {
+    gap: 10px;
+  }
+}

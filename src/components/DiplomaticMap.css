@@ -1,0 +1,29 @@
+.diplomatic-map {
+  margin-block: 12px;
+  min-width: 0;
+}
+.diplomatic-map .atlas-frame {
+  height: clamp(236px, 42dvh, 430px);
+}
+.diplomatic-map .atlas-controls .atlas-locate {
+  display: none;
+}
+.diplomatic-map .atlas-controls button {
+  border: 0;
+  min-width: 36px;
+  padding-inline: 8px;
+  background: transparent;
+  color: var(--ink);
+}
+.diplomatic-map .atlas-controls button:last-child {
+  margin-left: auto;
+}
+.diplomatic-map .atlas-controls button:last-child span {
+  display: none;
+}
+.diplomatic-map p {
+  margin: 8px 0;
+}
+.diplomatic-map > button {
+  margin: 3px;
+}

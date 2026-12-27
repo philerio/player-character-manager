@@ -131,54 +131,73 @@ async function dmController() {
   expect(result.current.currentPlayer?.role).toBe("dm");
   return { result, dmApi, storage };
 }
-it("does not poll every debounce period for DM drafts on another player's character, but keeps reads and explicit pushes working", async () => {
+it("automatically saves DM changes on a player’s character once after the last edit", async () => {
   const { result, dmApi, storage } = await dmController();
   expect(result.current.dmOwnsSelectedCharacter).toBe(false);
-  const read = vi.spyOn(dmApi, "loadTabSyncRevisions");
   const create = vi.spyOn(dmApi, "saveJournalEntry");
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const advance = (ms: number) =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
   await act(() =>
     result.current.saveCampaignJournalEntry({
-      title: "DM working note",
+      title: "DM note",
       tags: [],
-      notes: "Publish explicitly",
+      notes: "First draft",
     }),
   );
-  await act(async () => {
-    await vi.advanceTimersByTimeAsync(10_000);
-  });
-  expect(read).not.toHaveBeenCalled();
-  expect(create).not.toHaveBeenCalled();
-  expect(storage.loadJournalDraft("demo-character")?.operations).toHaveLength(
-    1,
+  await advance(1500);
+  act(() =>
+    result.current.setEditingJournalEntry(result.current.journalEntries[0]),
   );
-  expect(result.current.background.refreshing).toBe(false);
+  await act(() =>
+    result.current.saveCampaignJournalEntry({
+      title: "DM note",
+      tags: [],
+      notes: "Final draft",
+    }),
+  );
+  await advance(2499);
+  expect(create).not.toHaveBeenCalled();
+  await advance(1);
   vi.useRealTimers();
-  vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31_000);
-  act(() => window.dispatchEvent(new Event("focus")));
-  await waitFor(() => expect(read).toHaveBeenCalled());
-  await waitFor(() => expect(result.current.background.refreshing).toBe(false));
-  expect(create).not.toHaveBeenCalled();
-  expect(storage.loadJournalDraft("demo-character")?.operations).toHaveLength(
-    1,
+  await waitFor(() =>
+    expect(storage.loadJournalDraft("demo-character")).toBeNull(),
   );
-  await act(() => result.current.pushDmTabToSheet("journal"));
   expect(create).toHaveBeenCalledTimes(1);
-  expect(storage.loadJournalDraft("demo-character")).toBeNull();
-  expect(result.current.dmTabPushSuccess).toBe("journal");
-}, 30_000);
+  expect(create.mock.calls[0][0].notes).toBe("Final draft");
+  expect((await dmApi.loadTabSyncRevisions("demo-character")).journal).toBe(1);
+}, 30000);
 it("continues automatically saving journal changes for a DM-owned character", async () => {
   const { result, dmApi, storage } = await dmController();
-  await act(() =>
+  await expect(
     result.current.createCharacter({
       playerName: "Demo DM",
       targetPlayerId: "demo-dm",
-      name: "DM adventurer",
+      name: "New PC",
       className: "Fighter",
       level: 1,
+      scores: {
+        strength: 17,
+        intelligence: 10,
+        wisdom: 12,
+        dexterity: 13,
+        constitution: 16,
+        charisma: 11,
+      },
     }),
+  ).rejects.toThrow(/Players can register/);
+  // Simulate a pre-existing DM-owned PC without granting creation rights.
+  act(() =>
+    result.current.setCharacters((items) =>
+      items.map((c) =>
+        c.characterId === result.current.selectedCharacterId
+          ? { ...c, playerId: "demo-dm" }
+          : c,
+      ),
+    ),
   );
-  await ready(result);
   expect(result.current.dmOwnsSelectedCharacter).toBe(true);
   const id = result.current.selectedCharacterId;
   const create = vi.spyOn(dmApi, "saveJournalEntry");

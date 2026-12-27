@@ -2,21 +2,16 @@ import { territoryHexKey } from "./territoryRules";
 
 import {
   loadSheetData,
-  notifyScoutingMissionStarted,
   completeScoutingMissionForTesting,
   promoteScoutingSerjeants,
   type SheetScoutingMission,
   type SheetCustomMission,
   type SheetTerritoryHex,
 } from "../google-sheets-api";
-import {
-  localMissionStamp,
-  loadTerritoryDraft,
-  upsertLocalScoutingTimer,
-} from "./territoryStorage";
+import { localMissionStamp, loadTerritoryDraft } from "./territoryStorage";
 import { loadRetainerDraft } from "./retainerStorage";
 
-import { TerritoriesView } from "../components/TerritoryViews";
+import type { TerritoriesView } from "../components/TerritoryViews";
 
 import type { useAppController } from "./useAppController";
 import type { ComponentProps } from "react";
@@ -286,11 +281,6 @@ export function useTerritoryCommands(controller: CommandContext) {
 
     if (!selectedCharacter) return;
     const localMissionId = `local-${crypto.randomUUID()}`;
-    const now = localMissionStamp();
-    const durationDays = Math.floor(Math.random() * 3) + 1;
-    const completesAt = new Date(
-      new Date(now).getTime() + durationDays * 86400000,
-    ).toISOString();
     const forceNames = new Map(
       retainers
         .filter((item) => item.type === "force")
@@ -313,38 +303,7 @@ export function useTerritoryCommands(controller: CommandContext) {
         0,
       ),
       status: "active",
-      startedAt: now,
-      durationDays,
-      completesAt,
     };
-    // Scouting remains local-only at dispatch. This targeted request
-    // sends the DM Discord notification but does not create or
-    // update a Scouting Missions row in the campaign Sheet.
-    await notifyScoutingMissionStarted({
-      characterId: selectedCharacter.characterId,
-      territoryId: input.territoryId,
-      clientMissionId: localMissionId,
-      hexNumber: input.hexNumber,
-      mapX: input.mapX,
-      mapY: input.mapY,
-      allocations: input.allocations,
-      startedAt: now,
-      durationDays,
-      completesAt,
-    });
-    upsertLocalScoutingTimer({
-      characterId: selectedCharacter.characterId,
-      clientMissionId: localMissionId,
-      territoryId: input.territoryId,
-      hexNumber: input.hexNumber,
-      mapX: input.mapX,
-      mapY: input.mapY,
-      allocations: input.allocations,
-      officerRetainerId: input.officerRetainerId,
-      startedAt: now,
-      durationDays,
-      completesAt,
-    });
     queueTerritoryOperation(
       {
         id: crypto.randomUUID(),
@@ -356,8 +315,6 @@ export function useTerritoryCommands(controller: CommandContext) {
         mapY: input.mapY,
         allocations: input.allocations,
         officerRetainerId: input.officerRetainerId,
-        startedAt: now,
-        durationDays,
       },
       { scoutingMissions: [localMission, ...scoutingMissions] },
     );
@@ -398,6 +355,7 @@ export function useTerritoryCommands(controller: CommandContext) {
         0,
       ),
       status: "scheduled",
+      officerRetainerId: input.officerRetainerId,
       additionalNotes: input.additionalNotes,
       createdAt: now,
     } as SheetCustomMission;
@@ -412,6 +370,7 @@ export function useTerritoryCommands(controller: CommandContext) {
         startDate: input.startDate,
         durationDays: input.durationDays,
         allocations: input.allocations,
+        officerRetainerId: input.officerRetainerId,
         additionalNotes: input.additionalNotes,
       },
       { customMissions: [localMission, ...customMissions] },

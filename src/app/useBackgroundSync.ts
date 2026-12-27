@@ -1,4 +1,16 @@
-import { loadJournalDraft } from "./journalStorage";
+import { useSaveOnSwitch } from "./useSaveOnSwitch";
+import { apiBackend, isDemoMode } from "./runtime";
+import type { AppModal, Section } from "./core";
+import {
+  hasPendingChanges,
+  needsSaveApproval,
+  resources as campaignResources,
+} from "./services/resources";
+import {
+  draftEvents,
+  captureSession,
+  type ResourceName,
+} from "./services/campaign";
 import {
   useCallback,
   useEffect,
@@ -10,13 +22,12 @@ import {
 } from "react";
 import {
   clearSession,
+  getAccessRevision,
+  getSessionToken,
   loadCachedSheetData,
   loadSharedRosterCache,
   saveCachedSheetData,
   loadAccountRoster,
-  loadJournalData,
-  loadRetainerData,
-  loadTerritoryStatus,
   loadTabSyncRevisions,
   type SheetBootstrap,
   type SheetCharacter,
@@ -28,12 +39,12 @@ import {
   type SheetCustomMission,
   type SheetJournalEntry,
 } from "../google-sheets-api";
-import { loadRetainerDraft } from "./retainerStorage";
 import {
   loadTerritoryDraft,
   clearTerritoryDraft,
   saveTerritoryDraft,
   mergePublishedTerritoryReveals,
+  reconcileLocalScoutingTimersWithAuthoritative,
 } from "./territoryStorage";
 import {
   loadAcceptedTabSyncRevisions,
@@ -43,7 +54,7 @@ import { hasStorageFailure } from "./storage";
 import { cancelCharacterReads } from "./transport";
 import { AppError, errorMessage, type SyncProgress } from "./errors";
 
-export type ResourceName = "journal" | "retainers" | "territories";
+export type { ResourceName } from "./services/campaign";
 export type ResourceState = {
   status: "idle" | "loading" | "cached" | "ready" | "error";
   hasData: boolean;
@@ -59,6 +70,19 @@ const blank = (): ResourceState => ({
   updatedAt: "",
 });
 const names: ResourceName[] = ["journal", "retainers", "territories"];
+const refreshAge = 120_000;
+function inUse(name: ResourceName, section: Section, modal: AppModal) {
+  if (name === "retainers")
+    return (
+      section === "retainers" ||
+      section === "territories" ||
+      modal === "recurring-expenses" ||
+      modal === "retainer"
+    );
+  if (name === "journal")
+    return section === "journal" || modal === "journal-entry";
+  return section === "territories" || modal === "territory";
+}
 type Context = {
   selectedCharacterIdRef: RefObject<string>;
   characterLoadRequestRef: RefObject<number>;
@@ -78,6 +102,9 @@ type Context = {
     player: SheetPlayer | null | undefined,
   ) => SheetBootstrap["permissions"];
   setJournalEntries: Dispatch<SetStateAction<SheetJournalEntry[]>>;
+  setJournalDraftDirty: Dispatch<SetStateAction<boolean>>;
+  setRetainerDraftDirty: Dispatch<SetStateAction<boolean>>;
+  setTerritoryDraftDirty: Dispatch<SetStateAction<boolean>>;
   setRetainers: Dispatch<SetStateAction<SheetRetainer[]>>;
   setTerritories: Dispatch<SetStateAction<SheetTerritory[]>>;
   setManagedTerritories: Dispatch<SetStateAction<SheetTerritory[]>>;
@@ -85,7 +112,8 @@ type Context = {
   setCustomMissions: Dispatch<SetStateAction<SheetCustomMission[]>>;
   setTerritoryHexes: Dispatch<SetStateAction<SheetTerritoryHex[]>>;
   syncJournalToCampaign: () => Promise<void>;
-  syncRetainersToCampaign: (force?: boolean) => Promise<void>;
+  clearSaveError: (name: ResourceName) => void;
+  syncRetainersToCampaign: () => Promise<void>;
   syncTerritoryData: () => Promise<void>;
 };
 export function useBackgroundSync(
@@ -93,14 +121,16 @@ export function useBackgroundSync(
   {
     characterId,
     authenticated,
-    autoSyncAllowed,
+    section,
+    modal,
     retainerDirty,
     territoryDirty,
     journalDirty,
   }: {
     characterId: string;
     authenticated: boolean;
-    autoSyncAllowed: boolean;
+    section: Section;
+    modal: AppModal;
     retainerDirty: boolean;
     territoryDirty: boolean;
     journalDirty: boolean;
@@ -108,6 +138,8 @@ export function useBackgroundSync(
 ) {
   const contextRef = useRef(getContext);
   contextRef.current = getContext;
+  const screen = useRef({ section, modal });
+  screen.current = { section, modal };
   const [states, setStates] = useState<Record<string, Resources>>({});
   const stateRef = useRef(states);
   stateRef.current = states;
@@ -120,10 +152,17 @@ export function useBackgroundSync(
   const [progress, setProgress] = useState<SyncProgress | null>(null);
   const [error, setError] = useState("");
   const lock = useRef<Promise<void> | null>(null);
+  const switching = useSaveOnSwitch(
+    () => contextRef.current().selectedCharacterIdRef.current,
+    lock,
+    authenticated,
+  );
   const generation = useRef(0);
   const lastCheck = useRef(0);
   const lastRosterCheck = useRef(Date.now());
   const ready = useRef(false);
+  // Other windows share local storage, but not this page's rendered snapshot.
+  const seen = useRef(new Map<string, number>());
   const update = (
     id: string,
     name: ResourceName,
@@ -160,17 +199,21 @@ export function useBackgroundSync(
       const ctx = contextRef.current();
       const id = ctx.selectedCharacterIdRef.current;
       if (!authenticated || !id) return;
-      if (lock.current) {
-        await lock.current;
-        if (ctx.selectedCharacterIdRef.current !== id) return;
-        return run({ force, interactive, flush, only });
-      }
+      const token = getSessionToken(),
+        access = getAccessRevision();
       const requestGeneration = generation.current,
         selection = ctx.characterLoadRequestRef.current;
       const current = () =>
         generation.current === requestGeneration &&
         ctx.selectedCharacterIdRef.current === id &&
-        ctx.characterLoadRequestRef.current === selection;
+        ctx.characterLoadRequestRef.current === selection &&
+        token === getSessionToken() &&
+        access === getAccessRevision();
+      if (lock.current) {
+        await lock.current;
+        if (!current()) return;
+        return run({ force, interactive, flush, only });
+      }
       if (typeof navigator !== "undefined" && !navigator.onLine) {
         setOnline(false);
         setError(
@@ -199,7 +242,9 @@ export function useBackgroundSync(
           const cachedAccount = loadSharedRosterCache();
           const fetchRoster =
             (force && !only) ||
-            (!only && Date.now() - lastRosterCheck.current > 120_000) ||
+            (!only &&
+              Date.now() - lastRosterCheck.current >
+                (apiBackend === "d1" && !isDemoMode ? 10_000 : 120_000)) ||
             (!ctx.currentPlayer && !cachedAccount);
           const targets = only ? [only] : names;
           let completed = 0;
@@ -277,32 +322,112 @@ export function useBackgroundSync(
             }
           }
           const revisions = revisionResult.value;
+          const sheetRevision = revisions.sheet;
+          if (
+            !fetchRoster &&
+            sheetRevision &&
+            sheetRevision > (ctx.selectedCharacter?.sheetRevision ?? 0)
+          ) {
+            ctx.setCharacters((list) =>
+              list.map((c) =>
+                c.characterId === id && sheetRevision > (c.sheetRevision ?? 0)
+                  ? { ...c, sheetRevision }
+                  : c,
+              ),
+            );
+          }
           advance(fetchRoster ? 2 : 1);
           const accepted = loadAcceptedTabSyncRevisions(id);
           const mayWrite =
-            player?.role !== "dm" ||
-            ctx.selectedCharacter?.playerId === player?.playerId;
+            !!player &&
+            ctx.selectedCharacter?.characterId === id &&
+            (player.role === "dm" ||
+              ctx.selectedCharacter.playerId === player.playerId);
           const failures: string[] = [];
           const syncResource = async (name: ResourceName) => {
             try {
               if (!current()) return;
-              const draft =
-                name === "retainers"
-                  ? loadRetainerDraft(id)
-                  : name === "territories"
-                    ? loadTerritoryDraft(id)
-                    : loadJournalDraft(id);
-              const dirty =
-                name === "retainers"
-                  ? Boolean(draft)
-                  : name === "territories"
-                    ? Boolean(loadTerritoryDraft(id)?.operations.length)
-                    : Boolean(loadJournalDraft(id)?.operations.length);
-              if (dirty && revisions[name] > accepted[name]) {
+              let dirty = hasPendingChanges(name, id);
+              let sent = false;
+              const key = id + ":" + name;
+              const advanced =
+                revisions[name] !== (seen.current.get(key) ?? accepted[name]);
+              const priorError = stateRef.current[id]?.[name]?.error;
+              const held = dirty && needsSaveApproval(name, id);
+              if (
+                dirty &&
+                apiBackend === "d1" &&
+                !isDemoMode &&
+                (!flush ||
+                  advanced ||
+                  force ||
+                  stateRef.current[id]?.[name]?.error)
+              ) {
+                try {
+                  const { reconcileDraft } =
+                    await import("./services/recovery");
+                  if (!current()) return;
+                  const recovered = await reconcileDraft(
+                    name,
+                    id,
+                    advanced,
+                    current,
+                  );
+                  if (!current() || !recovered) return;
+                  const live = contextRef.current(),
+                    patch = recovered.view;
+                  dirty = recovered.pending;
+                  if ("journal" in patch) {
+                    live.setJournalEntries(patch.journal);
+                    live.setJournalDraftDirty(dirty);
+                  } else if ("retainers" in patch) {
+                    live.setRetainers(patch.retainers);
+                    live.setRetainerDraftDirty(dirty);
+                  } else {
+                    live.setTerritories(patch.territories);
+                    live.setTerritoryHexes(patch.territoryHexes);
+                    live.setScoutingMissions(patch.scoutingMissions);
+                    live.setCustomMissions(patch.customMissions);
+                    live.setTerritoryDraftDirty(dirty);
+                  }
+                  if (recovered.conflict)
+                    throw new AppError(
+                      "conflict",
+                      "Your local edits are preserved. Compare the working copy with the campaign before continuing.",
+                    );
+                  if (!dirty) live.clearSaveError(name);
+                  if (advanced)
+                    saveAcceptedTabSyncRevisions(id, {
+                      ...loadAcceptedTabSyncRevisions(id),
+                      [name]: revisions[name],
+                    });
+                  if (dirty && priorError && !force && flush) return;
+                  update(id, name, {
+                    status: dirty ? "cached" : "ready",
+                    hasData: true,
+                    error: "",
+                  });
+                } catch (reason) {
+                  if (!current()) return;
+                  if (reason instanceof AppError && reason.code === "session")
+                    throw reason;
+                  const message = errorMessage(reason);
+                  update(id, name, {
+                    status: "error",
+                    error: message,
+                    conflict: true,
+                  });
+                  failures.push(message);
+                  return;
+                }
+              } else if (dirty && advanced) {
                 // Visibility can advance without discarding pending orders or field edits.
                 if (name === "territories") {
                   try {
-                    const remote = await loadTerritoryStatus(id, true);
+                    const remote = await campaignResources.territories.load(
+                      id,
+                      true,
+                    );
                     if (!current()) return;
                     const latest = loadTerritoryDraft(id);
                     if (latest?.operations.length) {
@@ -342,8 +467,11 @@ export function useBackgroundSync(
                 dirty &&
                 flush &&
                 mayWrite &&
+                !held &&
+                (name !== "territories" ||
+                  ctx.accountPermissions(player).territories) &&
                 !hasStorageFailure() &&
-                (force || !stateRef.current[id]?.[name]?.error)
+                (force || !priorError)
               ) {
                 setPhase(`Sending pending ${name} changes…`);
                 try {
@@ -352,6 +480,7 @@ export function useBackgroundSync(
                     : name === "territories"
                       ? ctx.syncTerritoryData()
                       : ctx.syncJournalToCampaign());
+                  sent = true;
                 } catch (reason) {
                   if (reason instanceof AppError && reason.code === "session")
                     throw reason;
@@ -362,84 +491,67 @@ export function useBackgroundSync(
                 }
                 if (!current()) return;
               }
-              const pending =
-                name === "retainers"
-                  ? Boolean(loadRetainerDraft(id))
-                  : name === "territories"
-                    ? Boolean(loadTerritoryDraft(id)?.operations.length)
-                    : Boolean(loadJournalDraft(id)?.operations.length);
               // Never refresh over a working draft, including edits made while a write was in flight.
-              if (pending) return;
+              if (hasPendingChanges(name, id)) return;
               const state = stateRef.current[id]?.[name];
+              // Reuse only snapshots this page actually verified. Keep checking
+              // access and revisions even when a screen isn't being used.
+              const inactive =
+                apiBackend === "d1" &&
+                !isDemoMode &&
+                state?.status === "ready" &&
+                seen.current.get(key) === revisions[name] &&
+                !inUse(name, screen.current.section, screen.current.modal);
               const stale =
                 !state?.updatedAt ||
-                Date.now() - new Date(state.updatedAt).getTime() > 120_000;
-              if (
-                !force &&
-                !stale &&
-                state?.hasData &&
-                revisions[name] <= accepted[name]
-              )
+                Date.now() - new Date(state.updatedAt).getTime() >
+                  (inactive ? 600_000 : refreshAge);
+              if (!sent && !force && !stale && state?.hasData && !advanced)
                 return;
-              const draftBefore = JSON.stringify(
-                name === "retainers"
-                  ? loadRetainerDraft(id)
-                  : name === "territories"
-                    ? loadTerritoryDraft(id)
-                    : loadJournalDraft(id),
-              );
+              const resource = campaignResources[name];
+              const draftBefore = JSON.stringify(resource.draft(id));
               update(id, name, { status: "loading", error: "" });
               setPhase("Refreshing campaign data…");
               try {
-                const result =
-                  name === "journal"
-                    ? await loadJournalData(id)
-                    : name === "retainers"
-                      ? await loadRetainerData(id)
-                      : await loadTerritoryStatus(id, force);
+                // A save can advance the version after the initial check.
+                // Read it before the snapshot, never after. Territory saves
+                // already did this as part of verifying published reveals.
+                const snapshotRevision = !sent
+                  ? revisions[name]
+                  : name === "territories"
+                    ? loadAcceptedTabSyncRevisions(id).territories
+                    : (await loadTabSyncRevisions(id))[name];
                 if (!current()) return;
-                const draftAfter = JSON.stringify(
-                  name === "retainers"
-                    ? loadRetainerDraft(id)
-                    : name === "territories"
-                      ? loadTerritoryDraft(id)
-                      : loadJournalDraft(id),
+                const patch = await resource.load(
+                  id,
+                  sent || force || advanced,
                 );
+                if (!current()) return;
+                const draftAfter = JSON.stringify(resource.draft(id));
                 if (draftBefore !== draftAfter) {
                   update(id, name, { status: "cached", hasData: true });
                   return;
                 }
                 const live = contextRef.current();
-                let patch: Partial<SheetBootstrap>;
-                if (name === "journal") {
-                  const journal = (
-                    result as Awaited<ReturnType<typeof loadJournalData>>
-                  ).journal;
-                  live.setJournalEntries(journal);
-                  patch = { journal };
-                } else if (name === "retainers") {
-                  const retainers = (
-                    result as Awaited<ReturnType<typeof loadRetainerData>>
-                  ).retainers;
-                  live.setRetainers(retainers);
-                  patch = { retainers };
+                if ("journal" in patch) {
+                  live.setJournalEntries(patch.journal);
+                  live.setJournalDraftDirty(false);
+                } else if ("retainers" in patch) {
+                  live.setRetainers(patch.retainers);
+                  live.setRetainerDraftDirty(false);
                 } else {
-                  const territory = result as Awaited<
-                    ReturnType<typeof loadTerritoryStatus>
-                  >;
-                  // The unchanged draft has no pending operations. Its old
-                  // snapshot must not shadow the newly loaded campaign data.
+                  // This unchanged snapshot has no pending operations. It
+                  // must not shadow the latest campaign state.
                   clearTerritoryDraft(id);
-                  live.setTerritories(territory.territories);
-                  live.setScoutingMissions(territory.scoutingMissions);
-                  live.setCustomMissions(territory.customMissions || []);
-                  live.setTerritoryHexes(territory.territoryHexes);
-                  patch = {
-                    territories: territory.territories,
-                    scoutingMissions: territory.scoutingMissions,
-                    customMissions: territory.customMissions || [],
-                    territoryHexes: territory.territoryHexes,
-                  };
+                  live.setTerritoryDraftDirty(false);
+                  reconcileLocalScoutingTimersWithAuthoritative(
+                    id,
+                    patch.scoutingMissions,
+                  );
+                  live.setTerritories(patch.territories);
+                  live.setScoutingMissions(patch.scoutingMissions);
+                  live.setCustomMissions(patch.customMissions);
+                  live.setTerritoryHexes(patch.territoryHexes);
                 }
                 const base =
                   live.cacheBaseRef.current || loadCachedSheetData(id);
@@ -463,10 +575,12 @@ export function useBackgroundSync(
                   live.cacheBaseRef.current = next;
                   saveCachedSheetData(next);
                 }
+                seen.current.set(key, snapshotRevision);
+                live.clearSaveError(name);
                 const latestAccepted = loadAcceptedTabSyncRevisions(id);
                 saveAcceptedTabSyncRevisions(id, {
                   ...latestAccepted,
-                  [name]: Math.max(latestAccepted[name], revisions[name]),
+                  [name]: Math.max(latestAccepted[name], snapshotRevision),
                 });
                 update(id, name, {
                   status: "ready",
@@ -487,11 +601,7 @@ export function useBackgroundSync(
             }
           };
           const hasPending = targets.some((name) =>
-            name === "retainers"
-              ? Boolean(loadRetainerDraft(id))
-              : name === "territories"
-                ? Boolean(loadTerritoryDraft(id)?.operations.length)
-                : Boolean(loadJournalDraft(id)?.operations.length),
+            hasPendingChanges(name, id),
           );
           if (flush && hasPending) {
             // Related writes retain their ordering; only independent reads run together.
@@ -519,6 +629,7 @@ export function useBackgroundSync(
         } catch (reason) {
           if (!current()) return;
           if (reason instanceof AppError && reason.code === "cancelled") return;
+          ready.current = false;
           const message = errorMessage(reason);
           setError(message);
           if (reason instanceof AppError && reason.code === "session") {
@@ -551,6 +662,7 @@ export function useBackgroundSync(
 
   useEffect(() => {
     generation.current++;
+    if (!authenticated) seen.current.clear();
     ready.current = false;
     lock.current = null;
     setRefreshing(false);
@@ -571,10 +683,7 @@ export function useBackgroundSync(
     };
     for (const name of names) {
       const hasData =
-        cached(name) ||
-        (name === "retainers" && Boolean(loadRetainerDraft(characterId))) ||
-        (name === "territories" && Boolean(loadTerritoryDraft(characterId))) ||
-        (name === "journal" && Boolean(loadJournalDraft(characterId)));
+        cached(name) || Boolean(campaignResources[name].draft(characterId));
       resources[name] = {
         ...blank(),
         hasData,
@@ -593,22 +702,78 @@ export function useBackgroundSync(
       stateRef.current = next;
       return next;
     });
-    void run({ flush: false });
+    const changed = (event: Event) => {
+      const { name, characterId: id } = (
+        event as CustomEvent<{ name: ResourceName; characterId: string }>
+      ).detail;
+      if (
+        id === characterId &&
+        names.includes(name) &&
+        hasPendingChanges(name, id)
+      )
+        update(id, name, { status: "cached", hasData: true, error: "" });
+    };
+    draftEvents.addEventListener("staged", changed);
+    const refreshHirelings = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === characterId)
+        void run({ force: true, only: "retainers", flush: false });
+    };
+    window.addEventListener("pcm-hirelings-changed", refreshHirelings);
+    for (const name of names) contextRef.current().clearSaveError(name);
+    const origin = captureSession();
+    const prior = switching.enter(characterId);
+    const check = () => {
+      if (
+        origin.current() &&
+        contextRef.current().selectedCharacterIdRef.current === characterId
+      )
+        void run({ flush: false });
+    };
+    if (prior) void prior.then(check);
+    else check();
     return () => {
       generation.current++;
+      draftEvents.removeEventListener("staged", changed);
+      window.removeEventListener("pcm-hirelings-changed", refreshHirelings);
       cancelCharacterReads(characterId);
+      switching.leave(
+        characterId,
+        origin,
+        names.filter((name) => !stateRef.current[characterId]?.[name]?.error),
+      );
     };
   }, [characterId, authenticated, run]);
+  useEffect(() => {
+    if (apiBackend !== "d1" || isDemoMode || !authenticated || !characterId)
+      return;
+    // An inactive snapshot may have skipped the ordinary two-minute check.
+    const stale = names.some((name) => {
+      const state = stateRef.current[characterId]?.[name];
+      return (
+        inUse(name, section, modal) &&
+        state?.status === "ready" &&
+        Date.now() - Date.parse(state.updatedAt) > refreshAge
+      );
+    });
+    if (stale) void run({ flush: false });
+  }, [section, modal, characterId, authenticated, run]);
   useEffect(() => {
     if (
       !characterId ||
       !authenticated ||
-      !autoSyncAllowed ||
       refreshing ||
-      error ||
+      !online ||
+      hasStorageFailure() ||
       (!retainerDirty && !territoryDirty && !journalDirty)
     )
       return;
+    const eligible = names.some(
+      (name) =>
+        !states[characterId]?.[name]?.error &&
+        hasPendingChanges(name, characterId) &&
+        !needsSaveApproval(name, characterId),
+    );
+    if (!eligible || !ready.current) return;
     const timer = setTimeout(() => {
       if (ready.current) void run({ flush: true });
     }, 2500);
@@ -616,45 +781,65 @@ export function useBackgroundSync(
   }, [
     characterId,
     authenticated,
-    autoSyncAllowed,
     retainerDirty,
     territoryDirty,
     journalDirty,
     states,
     refreshing,
-    error,
+    online,
     run,
   ]);
   useEffect(() => {
+    if (!authenticated) return;
+    setOnline(navigator.onLine);
+    // Keep the mailbox clock running across roster and character changes.
+    // run() reads the latest selected ID and returns early at the roster.
+    const account = (force: boolean) =>
+      window.dispatchEvent(
+        new CustomEvent("pcm-account-refresh", { detail: force }),
+      );
     const onlineNow = () => {
       setOnline(true);
+      account(true);
       void run({ force: true });
     };
     const offlineNow = () => {
       setOnline(false);
     };
-    const focus = () => {
-      if (
-        document.visibilityState !== "hidden" &&
-        Date.now() - lastCheck.current > 10_000
-      )
-        void run();
+    const focus = (event?: Event) => {
+      if (document.visibilityState === "hidden") return;
+      account(!!event);
+      if (Date.now() - lastCheck.current > 10_000) void run();
     };
     window.addEventListener("online", onlineNow);
     window.addEventListener("offline", offlineNow);
     window.addEventListener("focus", focus);
-    document.addEventListener("visibilitychange", focus);
-    const timer = setInterval(focus, 30_000);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const schedule = () => {
+      clearInterval(timer);
+      if (document.visibilityState !== "hidden")
+        timer = setInterval(focus, 30_000);
+    };
+    const visibility = (event: Event) => {
+      schedule();
+      focus(event);
+    };
+    document.addEventListener("visibilitychange", visibility);
+    schedule();
     return () => {
       clearInterval(timer);
       window.removeEventListener("online", onlineNow);
       window.removeEventListener("offline", offlineNow);
       window.removeEventListener("focus", focus);
-      document.removeEventListener("visibilitychange", focus);
+      document.removeEventListener("visibilitychange", visibility);
     };
-  }, [run]);
+  }, [run, authenticated]);
   const confirmResource = (name: ResourceName) => {
     if (!characterId) return;
+    seen.current.set(
+      characterId + ":" + name,
+      loadAcceptedTabSyncRevisions(characterId)[name],
+    );
     update(characterId, name, {
       status: "ready",
       hasData: true,
@@ -670,6 +855,7 @@ export function useBackgroundSync(
   };
   return {
     confirmResource,
+    pendingCharacters: switching.attention,
     resources,
     online,
     refreshing,
@@ -679,6 +865,8 @@ export function useBackgroundSync(
     error:
       error || names.map((name) => resources[name].error).find(Boolean) || "",
     refreshNow: () => run({ force: true, interactive: true }),
+    recheck: (only: ResourceName) =>
+      run({ force: true, interactive: true, only, flush: false }),
     retryResource: (only: ResourceName) =>
       run({ force: true, interactive: true, only }),
   };

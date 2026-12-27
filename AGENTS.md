@@ -1,3 +1,11 @@
+# Local fork only
+
+## Standing usability goal
+
+Keep navigation simple as features grow. Avoid adding a tab or menu for each system or account type. Plan the broader UI redesign with the user before changing navigation.
+
+Keep this branch disconnected. Never push, deploy, connect a remote database, import private data or send notifications from this fork. Use the synthetic local workflow in README.md. Original deployment notes below are historical. Keep the guards in place.
+
 # Version and change tracking
 
 The user wants every app version documented. Maintain `CHANGELOG.md` whenever

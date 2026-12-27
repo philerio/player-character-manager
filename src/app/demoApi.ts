@@ -1,3 +1,31 @@
+import {
+  registration,
+  registrationName,
+  matchesConfirmed,
+  applyFields,
+  missingInputs,
+  planClasses,
+  classSummary,
+  type Registration,
+  type CharacterSheet,
+} from "../../shared/characterSheet";
+import { assessCharacter, reviewRules } from "../../shared/characterRules";
+import { afterGear, gearEvent, type GearBook } from "../../shared/gear";
+import { afterSpell, changeSpell, type MagicBook } from "../../shared/magic";
+import {
+  changeCondition,
+  visibleCondition,
+  castingSheet,
+  phase,
+  type ConditionBook,
+} from "../../shared/conditions";
+import {
+  advance,
+  initialProgress,
+  type ProgressBook,
+} from "../../shared/progression";
+import { classSummary as xpSummary } from "../../shared/characterSheet";
+import { characterAccessFor, missingMask } from "../../shared/availability";
 import { territoryHexKey } from "./territoryRules";
 import type {
   SheetBootstrap,
@@ -14,6 +42,11 @@ import { appStorage, demoCampaignStorage } from "./storage";
 
 const dataKey = "server-data:v1";
 type DemoData = {
+  gear?: Record<string, GearBook>;
+  magic?: Record<string, MagicBook>;
+  conditions?: Record<string, ConditionBook>;
+  progress?: Record<string, ProgressBook>;
+  sheets?: Record<string, CharacterSheet>;
   snapshots: Record<string, SheetBootstrap>;
   empty?: SheetBootstrap;
   revisions: Record<string, Record<SheetSyncTab, number>>;
@@ -113,6 +146,8 @@ export async function demoRequest(
       sessionToken: _sessionToken,
       scoutingWebhookUrl: _webhook,
       expectedUpdatedAt: _expectedUpdatedAt,
+      expectedTithe: _expectedTithe,
+      expectedFields: _expectedFields,
       ...payload
     } = input;
     const now = new Date().toISOString();
@@ -165,7 +200,37 @@ export async function demoRequest(
           ...result,
           currentPlayer: snapshot.currentPlayer,
           players: snapshot.players,
-          characters: snapshot.characters,
+          characters: snapshot.characters.map((c) => {
+            const saved = data.sheets?.[c.characterId];
+            const missing = missingInputs(
+              saved?.fields ?? {},
+              saved?.classes ?? [
+                {
+                  slot: 1,
+                  label: c.class,
+                  level: c.level,
+                  kind: "legacy",
+                  xp: null,
+                },
+              ],
+              c.name,
+            );
+            return {
+              ...c,
+              sheetRevision: saved?.revision ?? 1,
+              availability: {
+                missingMask: missingMask(missing),
+                rulesPending:
+                  !!saved &&
+                  !!assessCharacter(
+                    saved.fields,
+                    saved.classes,
+                    saved.exceptions,
+                  ).pending.length,
+                review: saved?.review ?? null,
+              },
+            };
+          }),
         };
         break;
       case "sync-revisions":
@@ -208,14 +273,50 @@ export async function demoRequest(
         result.player = player;
         break;
       }
-      case "character.create": {
+      case "character.register": {
+        if (
+          demoRole === "dm" ||
+          (input.targetPlayerId &&
+            input.targetPlayerId !== snapshot.currentPlayer.playerId)
+        )
+          throw Error("Access denied.");
+        const { summary, fields, classes } = registration(
+          input as Registration,
+        );
+        const owner = snapshot.currentPlayer.playerId;
+        const matches = snapshot.characters.filter(
+          (c) =>
+            c.playerId === owner &&
+            registrationName(c.name) === registrationName(summary.name),
+        );
+        if (
+          !matchesConfirmed(
+            matches.map((c) => c.characterId),
+            input.confirmedSameNameIds,
+          )
+        )
+          throw Error(
+            "Check this player's roster before creating another character with the same name.",
+          );
         const character = {
           characterId: uuid(),
-          playerId: input.targetPlayerId || snapshot.currentPlayer.playerId,
-          name: input.name,
-          class: input.class,
-          level: Number(input.level),
+          playerId: owner,
+          ...summary,
+          version: 1,
+          sheetRevision: 1,
         };
+        (data.sheets ??= {})[character.characterId] = {
+          characterId: character.characterId,
+          name: summary.name,
+          classes,
+          fields,
+          missing: missingInputs(fields, classes, summary.name),
+          revision: 1,
+          review: null,
+          scoresAdjusted: true,
+          rulesVersion: 1,
+        };
+        result.sheetRevision = 1;
         const empty = structuredClone(snapshot);
         empty.selectedCharacterId = character.characterId;
         empty.balance = { pp: 0, gp: 0, sp: 0, cp: 0 };
@@ -234,10 +335,301 @@ export async function demoRequest(
         result.character = character;
         break;
       }
+      case "gear.read":
+      case "gear.change": {
+        const owner = snapshot.characters.find((c) => c.characterId === id);
+        if (
+          !owner ||
+          (demoRole !== "dm" &&
+            owner.playerId !== snapshot.currentPlayer.playerId)
+        )
+          throw Error("Access denied.");
+        let book: GearBook = data.gear?.[id] ?? {
+          characterId: id,
+          items: [],
+          revision: 0,
+          carried: null,
+          purse: null,
+        };
+        book = {
+          ...book,
+          purse: Object.values(snapshot.balance).reduce((a, n) => a + n, 0),
+        };
+        if (action === "gear.change") {
+          if (input.expectedRevision !== book.revision)
+            throw Error("Inventory changed. Refresh first.");
+          book = afterGear(book, gearEvent(book, input.change, uuid()));
+          (data.gear ??= {})[id] = book;
+        }
+        if (action === "gear.change") save(data);
+        return Response.json({ ok: true, ...book });
+      }
+      case "character.availability":
+      case "magic.read":
+      case "conditions.read":
+      case "conditions.change":
+      case "progress.read":
+      case "progress.change":
+      case "magic.change":
+      case "sheet.read":
+      case "sheet.update":
+      case "sheet.review":
       case "character.update": {
         const character = snapshot.characters.find((c) => c.characterId === id);
         if (!character) throw new Error("Demo character not found.");
+        if (
+          demoRole !== "dm" &&
+          (character.playerId !== snapshot.currentPlayer.playerId ||
+            action === "sheet.review")
+        )
+          throw Error("Access denied.");
+        const sheet: CharacterSheet = ((data.sheets ??= {})[id] ??= {
+          characterId: id,
+          name: character.name,
+          classes: [
+            {
+              slot: 1,
+              label: character.class,
+              level: character.level,
+              kind: "legacy",
+              xp: null,
+            },
+          ],
+          fields: {},
+          missing: [],
+          revision: 1,
+          review: null,
+          scoresAdjusted: true,
+          rulesVersion: 1,
+        });
+        sheet.missing = missingInputs(sheet.fields, sheet.classes, sheet.name);
+        const conditions: ConditionBook = {
+          characterId: id,
+          revision: 0,
+          entries: [],
+          ...data.conditions?.[id],
+          sheetRevision: sheet.revision,
+          now: Date.now(),
+        };
+        if (action === "conditions.read" || action === "conditions.change") {
+          if (action === "conditions.change") {
+            if (
+              input.expectedRevision !== conditions.revision ||
+              sheet.revision !== input.sheetRevision
+            )
+              throw Error("Refresh conditions first.");
+            const entry = changeCondition(
+              conditions.entries,
+              input.change,
+              demoRole === "dm" ? "dm" : "player",
+              uuid(),
+              conditions.now,
+            );
+            conditions.entries = [
+              entry,
+              ...conditions.entries.filter((c) => c.id !== entry.id),
+            ];
+            conditions.revision++;
+            (data.conditions ??= {})[id] = conditions;
+            save(data);
+          }
+          return Response.json({
+            ok: true,
+            ...conditions,
+            entries: conditions.entries.map((c) =>
+              visibleCondition(c, demoRole === "dm"),
+            ),
+          });
+        }
+        if (action === "progress.read" || action === "progress.change") {
+          const book: ProgressBook = {
+            characterId: id,
+            state: initialProgress(),
+            revision: 0,
+            purse: false,
+            payees: [],
+            bills: [],
+            history: [],
+            zone: "UTC",
+            ...data.progress?.[id],
+            today: new Date().toISOString().slice(0, 10),
+            sheetRevision: sheet.revision,
+          };
+          if (action === "progress.change") {
+            if (
+              book.revision !== input.expectedRevision ||
+              sheet.revision !== input.sheetRevision
+            )
+              throw Error("Reload this record.");
+            if (
+              ["approve", "waive", "complete", "cancel"].includes(
+                input.change.kind,
+              )
+            )
+              throw Error(
+                "Training commitments and billing require the local database.",
+              );
+            const result = advance(
+              sheet,
+              book.state,
+              input.change,
+              {
+                id: character.playerId,
+                role: demoRole === "dm" ? "dm" : "player",
+              },
+              uuid(),
+            );
+            if (result.changed) {
+              sheet.classes = result.classes;
+              sheet.exceptions = result.exceptions;
+              sheet.review = null;
+              sheet.revision++;
+              book.sheetRevision = sheet.revision;
+              Object.assign(character, xpSummary(result.classes), {
+                sheetRevision: sheet.revision,
+              });
+            }
+            book.revision++;
+            book.state = result.state;
+            book.history.unshift({
+              at: new Date().toISOString(),
+              actor: demoRole,
+              message: result.message,
+            });
+            (data.progress ??= {})[id] = book;
+            save(data);
+          }
+          return Response.json({ ok: true, ...book });
+        }
+        if (action === "magic.read" || action === "magic.change") {
+          const book: MagicBook = {
+            characterId: id,
+            entries: [],
+            revision: 0,
+            ...data.magic?.[id],
+            sheetRevision: sheet.revision,
+          };
+          if (action === "magic.read")
+            return Response.json({ ok: true, ...book });
+          if (
+            input.sheetRevision !== sheet.revision ||
+            input.expectedRevision !== book.revision
+          )
+            throw Error("Spells or sheet changed. Reopen this sheet.");
+          const spellId =
+            input.change.kind === "add" ? uuid() : input.change.id;
+          const updated = afterSpell(
+            book,
+            spellId,
+            changeSpell(
+              castingSheet(sheet, conditions.entries, conditions.now),
+              book.entries,
+              input.change,
+              spellId,
+              demoRole === "dm",
+            ),
+          );
+          (data.magic ??= {})[id] = updated;
+          save(data);
+          return Response.json({ ok: true, ...updated });
+        }
+        if (action === "character.availability") {
+          const conditionBlock = conditions.entries
+            .filter((c) => c.blocks && phase(c, conditions.now) === "Active")
+            .map((c) => c.name)
+            .join(", ");
+          const availability = {
+            ...(conditionBlock ? { conditionBlock } : {}),
+            missingMask: missingMask(sheet.missing),
+            rulesPending: !!assessCharacter(
+              sheet.fields,
+              sheet.classes,
+              sheet.exceptions,
+            ).pending.length,
+            review: sheet.review,
+          };
+          result = {
+            ok: true,
+            characterId: id,
+            name: sheet.name,
+            sheetRevision: sheet.revision,
+            availability,
+            access: characterAccessFor(sheet.name, availability),
+          };
+          break;
+        }
+        if (action === "sheet.read") {
+          result.sheet = sheet;
+          break;
+        }
+        if (action !== "character.update") {
+          if (input.expectedRevision !== sheet.revision)
+            throw Error("Conflict: character sheet changed.");
+          if (action === "sheet.update") {
+            if (input.section === "exception") {
+              if (
+                demoRole !== "dm" ||
+                !input.exception ||
+                input.careers ||
+                Object.keys(input.changes).length
+              )
+                throw Error("Only a DM can decide one exception.");
+            } else if (
+              input.section !== "basics" ||
+              input.exception !== undefined
+            )
+              throw Error("Invalid sheet edit.");
+            sheet.fields = applyFields(sheet.fields, input.changes);
+            if (input.careers) {
+              sheet.classes = planClasses(input.careers, sheet.classes);
+              Object.assign(character, {
+                classLevels: undefined,
+                ...classSummary(sheet.classes),
+                version: (character.version ?? 1) + 1,
+              });
+              sheet.identityVersion = character.version;
+            }
+            sheet.exceptions = reviewRules(
+              sheet.fields,
+              sheet.classes,
+              sheet.exceptions,
+              input.exception,
+            );
+          }
+          sheet.review = action === "sheet.review" ? input.decision : null;
+          character.sheetRevision = ++sheet.revision;
+          for (const item of Object.values(data.snapshots))
+            item.characters = snapshot.characters;
+          Object.assign(result, {
+            characterId: id,
+            revision: sheet.revision,
+            changes: input.changes,
+            careers: input.careers,
+            exception: input.exception,
+            decision: input.decision,
+          });
+          break;
+        }
+        sheet.name = input.name;
+        if (sheet.classes.length === 1)
+          Object.assign(sheet.classes[0], {
+            label: input.class,
+            level: input.level,
+          });
+        else if (
+          input.class !== character.class ||
+          input.level !== character.level
+        )
+          throw Error("Keep each class separate.");
+        sheet.exceptions = reviewRules(
+          sheet.fields,
+          sheet.classes,
+          sheet.exceptions,
+        );
+        sheet.review = null;
+        character.sheetRevision = ++sheet.revision;
         Object.assign(character, {
+          version: (character.version ?? 1) + 1,
           name: input.name,
           class: input.class,
           level: Number(input.level),
@@ -248,6 +640,7 @@ export async function demoRequest(
         break;
       }
       case "character.delete":
+        if (data.sheets) delete data.sheets[id];
         delete data.snapshots[id];
         delete data.revisions[id];
         delete data.backups[id];
@@ -558,7 +951,20 @@ export async function demoRequest(
         );
     }
     // Reads must not rewrite shared campaign data while another tab is publishing.
-    if (options?.body) save(data);
+    if (options?.body) {
+      if (
+        ["journal.create", "journal.update", "journal.delete"].includes(action)
+      )
+        revision.journal++;
+      if (action.startsWith("retainer.")) revision.retainers++;
+      if (
+        action.startsWith("territory.") ||
+        (action.startsWith("scouting.") &&
+          !action.startsWith("scouting.notify"))
+      )
+        revision.territories++;
+      save(data);
+    }
     return Response.json(result);
   } catch (error) {
     return Response.json({

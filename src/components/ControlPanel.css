@@ -1,0 +1,100 @@
+.control-panel summary svg {
+  vertical-align: middle;
+  margin-inline: 4px;
+}
+.control-panel fieldset {
+  border: 0;
+  padding: 8px 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+.control-panel .control-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.control-panel .control-row label {
+  flex: 1 1 140px;
+}
+.world-atlas .control-panel label {
+  display: grid;
+  gap: 4px;
+  color: #382714;
+  font-weight: 600;
+}
+.world-atlas .control-panel input:not([type="checkbox"]),
+.world-atlas .control-panel select,
+.world-atlas .control-panel textarea {
+  background: #fffefb;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #baa990;
+  border-radius: 4px;
+  min-height: 42px;
+  min-width: 0;
+  padding: 6px;
+  color: #291b11;
+  font: 16px system-ui;
+}
+.world-atlas .control-panel label.control-check {
+  display: flex;
+  align-items: center;
+  padding: 4px;
+  gap: 8px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.control-check input {
+  accent-color: #285236;
+  width: 20px;
+  height: 20px;
+}
+.control-panel .parcel-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+  gap: 4px;
+}
+.world-atlas .holding-register .control-panel button[aria-pressed="true"],
+.world-atlas .holding-register button.review-control {
+  color: white;
+  background: #245336;
+}
+.world-atlas .holding-register .control-panel button.commit {
+  background: #851f28;
+  color: white;
+}
+.world-atlas .holding-register .control-panel button:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.control-coins {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.2fr;
+  gap: 6px;
+  align-items: center;
+}
+.control-coins div {
+  display: contents;
+}
+.control-effect {
+  background: #f5eddd;
+  padding: 14px;
+  border-left: 3px solid #98522d;
+  white-space: pre-wrap;
+}
+.control-effect dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.control-effect dd {
+  margin: 0;
+  font-weight: bold;
+}
+.world-atlas .control-panel p[role="alert"] {
+  color: #861a18;
+  font-weight: bold;
+}

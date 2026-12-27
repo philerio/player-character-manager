@@ -1,0 +1,256 @@
+.known-site span {
+  overflow-wrap: anywhere;
+}
+.known-site small {
+  display: block;
+  margin: 4px 0;
+  font-size: 13px;
+}
+.discovery-form {
+  overflow-wrap: anywhere;
+  margin-inline: 0;
+  min-width: 0;
+  border: 1px solid var(--rule);
+  padding: 12px;
+  margin: 8px 0;
+}
+.scout-dungeons {
+  margin-block: 12px;
+  padding: 12px;
+  border: 1px solid var(--control);
+  border-radius: 5px;
+  background: #f5ecdd;
+}
+.scout-dungeons p {
+  margin: 4px 0;
+}
+.discovery-form .scout-dungeons select {
+  margin-top: 4px;
+}
+.discovery-form legend {
+  font:
+    bold 18px Georgia,
+    serif;
+}
+.discovery-form label {
+  display: block;
+  margin: 8px 0;
+}
+.discovery-form select,
+.discovery-form input:not([type="checkbox"]),
+.discovery-form textarea {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--control);
+  padding: 6px;
+  font: inherit;
+}
+.discovery-form label:has([type="checkbox"]) {
+  display: flex;
+  gap: 8px;
+  min-height: 36px;
+  align-items: center;
+  font-weight: 400;
+}
+.discovery-form input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+.discovery-form .reveal-warning {
+  padding: 8px;
+  border-inline-start: 3px solid #975712;
+  background: #fff3d5;
+  color: #603810;
+}
+.reveal-area summary {
+  padding-block: 10px;
+  cursor: pointer;
+}
+.reveal-area button {
+  padding: 8px;
+  min-height: 44px;
+  text-decoration: underline;
+}
+.reveal-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(62px, 1fr));
+  gap: 4px;
+  max-height: 250px;
+  overflow: auto;
+}
+.discovery-form .reveal-cells button[aria-pressed] {
+  border: 1px solid var(--control);
+  border-radius: 4px;
+  font-size: 14px;
+  padding: 3px;
+  color: var(--ink);
+  margin: 0;
+  text-decoration: none;
+}
+.discovery-form .reveal-cells button[aria-pressed="true"] {
+  background: #23582b;
+  color: white;
+}
+.discovery-preview .area-report {
+  overflow: auto;
+  max-height: 14rem;
+}
+.discovery-pcs {
+  max-height: 165px;
+  overflow: auto;
+  border-block: 1px solid var(--rule);
+}
+.discovery-preview {
+  background: #f5ecdd;
+  color: #361f17;
+  padding: 12px;
+  border-left: 3px solid #7c552e;
+  margin: 12px 0;
+}
+.discovery-preview ul {
+  padding-left: 18px;
+  margin: 6px 0 14px;
+}
+.discovery-preview h4 {
+  margin: 6px 0;
+}
+.discovery-preview p {
+  white-space: pre-wrap;
+}
+.discovery-dialog fieldset.discovery-form {
+  padding: 0 2px;
+}
+.discovery-dialog .discovery-form label:has([type="checkbox"]) {
+  display: flex;
+}
+.discovery-dialog button.atlas-open {
+  color: white;
+  background: #781526;
+}
+.discovery-dialog .discovery-form button {
+  margin: 4px 6px 4px 0;
+}
+.discovery-dialog .where-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.world-knowledge {
+  margin-block: 12px;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 100px;
+}
+.world-knowledge h3 {
+  font:
+    bold 19px/1.2 Georgia,
+    serif;
+  margin: 6px 0;
+}
+.world-knowledge button {
+  color: var(--action);
+  font-weight: 600;
+}
+.world-knowledge .sight-toggle,
+.world-knowledge .sight-add {
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+  padding: 6px 0;
+}
+.world-knowledge .sight-toggle::before {
+  content: "▸ ";
+}
+.world-knowledge .sight-toggle[aria-expanded="true"]::before {
+  content: "▾ ";
+}
+.sight-current,
+.sight-fact,
+.sight-memory {
+  margin-block: 8px;
+  border-left: 3px solid #507248;
+  padding: 6px 10px;
+  background: #eef0e2;
+}
+.sight-current p,
+.sight-fact p,
+.sight-memory p {
+  margin-top: 3px;
+  white-space: pre-wrap;
+}
+.sight-current p,
+.sight-current .sight-activity {
+  color: #284321;
+}
+.sight-memory {
+  border-color: #ac9675;
+  background: #efe9de;
+  color: #5e5142;
+}
+.sight-fact {
+  border-color: #967e58;
+  background: #f2ecdf;
+}
+.sight-memory small {
+  display: block;
+  margin-top: 5px;
+}
+.sight-history {
+  max-height: 21rem;
+  overflow: auto;
+}
+.sight-dm .sight-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.sight-actions button {
+  padding: 4px 0;
+}
+.sight-actions .atlas-open {
+  margin-top: 10px;
+}
+.atlas-index .sight-form {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.sight-form label {
+  margin-top: 10px;
+}
+.sight-form :is(input:not([type="checkbox"]), select, textarea) {
+  display: block;
+  width: 100%;
+  font:
+    400 16px/1.4 system-ui,
+    sans-serif;
+  background: #fffdf8;
+  border: 1px solid var(--control);
+  border-radius: 4px;
+  margin-top: 4px;
+  min-height: 44px;
+  padding: 8px;
+  color: inherit;
+  scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+.sight-form .sight-check {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+.sight-check input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--action);
+}
+.world-knowledge [role="alert"] {
+  color: var(--action);
+}

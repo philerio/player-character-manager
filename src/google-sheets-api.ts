@@ -1,408 +1,78 @@
+import { sessionCacheId, selectionPrefix } from "../shared/selection";
+import { canonicalJSON } from "../shared/records.mjs";
+import type {
+  Scores,
+  CareerInput,
+  Registration,
+} from "../shared/characterSheet";
+import { campaignPermissions } from "../shared/permissions";
 import { AppError } from "./app/errors";
 import { clearDataIssues, diagnosticsScope } from "./app/dataDiagnostics";
 import { normalizeSheetResponse, validateResponse } from "./app/validation";
 import { requestCampaign, cancelAllReads } from "./app/transport";
 import { apiBackend, apiUrl, isDemoMode } from "./app/runtime";
-import { demoRequest, getDemoBootstrap } from "./app/demoApi";
-import { appStorage } from "./app/storage";
-import { withD1Command } from "./app/d1Commands";
-export type SheetCharacter = {
-  characterId: string;
-  version?: number;
-  playerId: string;
-  name: string;
-  class: string;
-  level: number;
-  discordThreadId?: string;
-  discordConfigured?: boolean;
-  portraitFileId?: string;
-  portraitUrl?: string;
-  portraitFileName?: string;
-};
-
-export type SheetPlayer = {
-  playerId: string;
-  displayName: string;
-  email?: string;
-  role: "dm" | "player";
-  active: boolean;
-  territoriesEnabled: boolean;
-  retainersEnabled: boolean;
-  discordWebhookConfigured?: boolean;
-};
-
-export type SheetTransaction = {
-  transactionId: string;
-  characterId: string;
-  timestamp: string;
-  type: "income" | "expense";
-  label: string;
-  pp: number;
-  gp: number;
-  sp: number;
-  cp: number;
-  note?: string;
-  clientMutationId?: string;
-  deleted?: boolean;
-};
-
-export type SheetJournalEntry = {
-  syncPending?: boolean;
-  clientMutationId?: string;
-  entryId: string;
-  characterId: string;
-  title: string;
-  category: string;
-  notes: string;
-  playerId: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type SheetRecurringExpense = {
-  scheduleId: string;
-  characterId: string;
-  label: string;
-  pp: number;
-  gp: number;
-  sp: number;
-  cp: number;
-  note?: string;
-  frequency: "weekly" | "monthly" | "annually";
-  startDate: string;
-  occurrenceCount: number;
-  active: boolean;
-  sourceType?: "retainer" | "";
-  sourceId?: string;
-};
-
-export type SheetRetainer = {
-  clientMutationId?: string;
-  retainerId: string;
-  characterId: string;
-  name: string;
-  type: "individual" | "force";
-  role: string;
-  level?: number | "";
-  wageGp: number;
-  costCoin: "pp" | "gp" | "sp" | "cp";
-  wageFrequency: "weekly" | "monthly" | "annually";
-  hiringDate?: string;
-  men?: number | "";
-  roster?: FightingForceGroup[];
-  status?: string;
-  createdAt: string;
-  updatedAt?: string;
-  scheduleId?: string;
-  clericFightingForce?: boolean;
-};
-
-export type FightingForceWeapon = {
-  name: string;
-  damageSmallMedium: string;
-  damageLarge: string;
-};
-
-export type FightingForceGroup = {
-  rosterGroupId?: string;
-  soldierType: string;
-  men: number;
-  armor?: string;
-  shield?: boolean;
-  armorClass?: number;
-  weapons?: FightingForceWeapon[];
-  weaponNames?: string[];
-  missingSerjeants?: number;
-};
-
-export type SheetTerritory = {
-  territoryId: string;
-  characterId: string;
-  name: string;
-  hexNumber?: string;
-  mapFileId?: string;
-  mapUrl?: string;
-  mapFileName?: string;
-  poiMapFileId?: string;
-  poiMapUrl?: string;
-  poiMapFileName?: string;
-  workbookFileId?: string;
-  workbookFileName?: string;
-  scoutingWebhookConfigured?: boolean;
-  payChurchTithe?: boolean;
-  population?: number;
-  assets?: Array<{
-    type: string;
-    name: string;
-    quantity: number;
-    notes?: string;
-  }>;
-  active: boolean;
-  createdAt: string;
-  updatedAt?: string;
-};
-
-export async function updateTerritoryChurchTithe(input: {
-  characterId: string;
-  territoryId: string;
-  payChurchTithe: boolean;
-}) {
-  return postSheetAction<{ ok: true; territory: SheetTerritory }>(
-    "territory.tithe.update",
-    input,
-  );
+import { appStorage, appStorageKey } from "./app/storage";
+import {
+  withD1Command,
+  fingerprint as requestFingerprint,
+} from "./app/d1Commands";
+import {
+  operations,
+  isApiAction,
+  apiVersion,
+  versionHeader,
+  type ActionsFor,
+} from "../shared/apiContracts";
+import type { ApiInput, ApiResult } from "../shared/apiTypes";
+export type * from "../shared/campaign";
+import type {
+  SheetCharacter,
+  SheetPlayer,
+  SheetBootstrap,
+  SheetTerritoryStatus,
+  SheetWalletData,
+} from "../shared/campaign";
+export async function updateTerritoryChurchTithe(
+  input: ApiInput<"territory.tithe.update">,
+) {
+  return postSheetAction("territory.tithe.update", input);
 }
-
-export type TerritoryRecruitmentOffer = {
-  offerId: string;
-  territoryId: string;
-  characterId: string;
-  rollDate: string;
-  percentileRoll: number;
-  quantityRoll: number;
-  soldierType: string;
-  quantity: number;
-  wageGpPerSoldier?: number;
-  status: "available" | "recruited" | "denied" | "reset";
-};
-
-export type SheetScoutingMission = {
-  missionId: string;
-  clientMissionId?: string;
-  characterId: string;
-  territoryId: string;
-  hexNumber: string;
-  mapX: number;
-  mapY: number;
-  allocations: Array<{
-    retainerId: string;
-    forceName: string;
-    rosterGroupId?: string;
-    soldierType: string;
-    men: number;
-    armorClass?: number;
-    strandedMen?: number;
-  }>;
-  men: number;
-  status: "active" | "completed" | "failed" | "cancelled";
-  startedAt?: string;
-  durationDays?: number;
-  completesAt?: string;
-  completedAt?: string;
-  resultsViewedAt?: string;
-  dismissedAt?: string;
-  encounterRoll?: number;
-  encounterOccurred?: boolean;
-  reactionDisposition?: "Friendly" | "Neutral" | "Hostile" | "";
-  reactionModifier?: number;
-  reactionRoll?: number;
-  adjustedReactionRoll?: number;
-  reactionResult?: string;
-  attackerCount?: number;
-  attackThac0?: number;
-  attackRoll?: number;
-  attackNeeded?: number;
-  attackHit?: boolean;
-  attackTargetArmorClass?: number;
-  attackTargetSoldierType?: string;
-  scoutMoraleRoll?: number;
-  scoutMoraleBonus?: number;
-  scoutMoralePassed?: boolean;
-  attackerMoraleRoll?: number;
-  attackerMoraleBonus?: number;
-  attackerMoralePassed?: boolean;
-  missionOutcome?: string;
-  casualtyRoll?: number;
-  scoutsKilled?: number;
-  serjeantsChecked?: number;
-  serjeantsKilled?: number;
-  survivors?: number;
-  encounterKnownToPlayer?: boolean;
-  encounteredInhabitants?: string;
-  populationAdded?: number;
-  strandedMen?: number;
-  promotionFeeGp?: number;
-  promotionPaidAt?: string;
-  resolvedAt?: string;
-};
-
-export type SheetCustomMission = {
-  missionId: string;
-  characterId: string;
-  territoryId: string;
-  objective: string;
-  missionLocation: string;
-  startDate: string;
-  durationDays: number;
-  completesAt?: string;
-  allocations: Array<{
-    retainerId: string;
-    forceName: string;
-    soldierType: string;
-    men: number;
-  }>;
-  men: number;
-  officerRetainerId?: string;
-  officerName?: string;
-  officerRole?: string;
-  additionalNotes?: string;
-  status: "scheduled" | "active" | "completed" | "cancelled";
-  createdAt?: string;
-  startedAt?: string;
-  completedAt?: string;
-  discordSentAt?: string;
-};
-
-export type SheetTerritoryHex = {
-  hexId: string;
-  characterId: string;
-  territoryId: string;
-  hexNumber: string;
-  mapX: number;
-  mapY: number;
-  title?: string;
-  contents?: string;
-  terrain?: string;
-  inhabitants?: string;
-  dungeon?: string;
-  settlement?: string;
-  settlementName?: string;
-  details?: string;
-  potentialHostileEncounterPopulation?: number;
-  reaction?: "Friendly" | "Neutral" | "Hostile" | "";
-  hexPopulationValue?: number;
-  cerealFields?: number;
-  cottonFields?: number;
-  pastureFields?: number;
-  fieldsInitializedAt?: string;
-  fieldCapacity?: number;
-  fieldExpansionStartedAt?: string;
-  fieldExpansionCompletesAt?: string;
-  fieldExpansionCompletedAt?: string;
-  farmlandSettlementHexId?: string;
-  farmlandStartedAt?: string;
-  farmlandCompletesAt?: string;
-  farmlandCompletedAt?: string;
-  lastPopulationUpdateMonth?: string;
-  dmOnlyInformation?: string;
-  createdAt: string;
-  updatedAt?: string;
-  isDiscovered?: boolean;
-  dmRevealed?: boolean;
-};
-
-export type SheetWalletData = {
-  ok: boolean;
-  error?: string;
-  characterId: string;
-  balance: { pp: number; gp: number; sp: number; cp: number };
-  transactions: SheetTransaction[];
-  recurringExpenses: SheetRecurringExpense[];
-};
-
-export type SheetTerritoryStatus = {
-  ok: boolean;
-  error?: string;
-  characterId: string;
-  retainers: SheetRetainer[];
-  territories: SheetTerritory[];
-  scoutingMissions: SheetScoutingMission[];
-  customMissions: SheetCustomMission[];
-  territoryHexes: SheetTerritoryHex[];
-};
-
-export type SheetSyncTab = "wallet" | "journal" | "retainers" | "territories";
-
-export type SheetTabSyncRevisions = {
-  wallet: number;
-  journal: number;
-  retainers: number;
-  territories: number;
-};
-
-export type SheetBootstrap = {
-  loadedTabs?: SheetSyncTab[];
-  ok: boolean;
-  error?: string;
-  campaignName: string;
-  coinWeightPerPound: number;
-  discordWebhookConfigured: boolean;
-  currentPlayer: SheetPlayer;
-  players: SheetPlayer[];
-  permissions: {
-    isDm: boolean;
-    territories: boolean;
-    retainers: boolean;
-    playerManagement: boolean;
-  };
-  customMissions?: SheetCustomMission[];
-  characters: SheetCharacter[];
-  selectedCharacterId: string;
-  balance: { pp: number; gp: number; sp: number; cp: number };
-  transactions: SheetTransaction[];
-  territories: SheetTerritory[];
-  managedTerritories?: SheetTerritory[];
-  retainers: SheetRetainer[];
-  scoutingMissions: SheetScoutingMission[];
-  territoryHexes: SheetTerritoryHex[];
-  journal: SheetJournalEntry[];
-  recurringExpenses: SheetRecurringExpense[];
-};
-
-export type LoginOption = { playerId: string; displayName: string };
-export type LoginResult = {
-  ok: true;
-  mustChangePassword: boolean;
-  passwordChangeToken?: string;
-  sessionToken?: string;
-  currentPlayer?: SheetPlayer;
-  players?: SheetPlayer[];
-  characters?: SheetCharacter[];
-};
-
-export type RegistrationResult = {
-  ok: true;
-  mustChangePassword: true;
-  passwordChangeToken: string;
-};
-
+// The backend is fixed for the life of the page. Demo fixtures stay out of D1 startup.
+const demo = isDemoMode ? await import("./app/demoApi") : null;
 const SCRIPT_URL = isDemoMode ? "https://demo.invalid/sheets" : apiUrl;
 function requestSheet(url: string, options?: RequestInit) {
-  if (
-    apiBackend === "d1" &&
-    !isDemoMode &&
-    options?.method === "POST" &&
-    typeof options.body === "string"
-  ) {
-    const action = JSON.parse(options.body).action || "";
-    if (
-      !action.startsWith("auth.") &&
-      ![
-        "character.create",
-        "character.update",
-        "character.delete",
-        "journal.create",
-        "journal.update",
-        "journal.delete",
-        "wallet.backup.save",
-        "wallet.backup.load",
-        "territory.hex.upsert",
-        "tab.push",
-      ].includes(action)
-    )
-      return withD1Command(options, (next) =>
-        requestCampaign(url, next, fetch),
-      );
+  if (apiBackend === "d1" && !isDemoMode) {
+    const headers = new Headers(options?.headers);
+    headers.set(versionHeader, apiVersion);
+    const init = { ...options, headers };
+    if (init.method === "POST" && typeof init.body === "string") {
+      const { action } = JSON.parse(init.body);
+      if (isApiAction(action) && operations[action].identity === "commandId")
+        return withD1Command(init, (next) => requestCampaign(url, next, fetch));
+    }
+    return requestCampaign(url, init, fetch);
   }
-  return requestCampaign(url, options, isDemoMode ? demoRequest : fetch);
+  return requestCampaign(url, options, demo?.demoRequest ?? fetch);
 }
+// requestCampaign validates the action-specific payload before returning
+// the response. Keep JSON decoding consistent in browsers and Worker tests.
+async function campaignResult<T>(
+  response: Response,
+  fallback: string,
+): Promise<T> {
+  const data: unknown = await response.json();
+  if (!data || typeof data !== "object" || !("ok" in data) || data.ok !== true)
+    throw new AppError("validation", fallback);
+  return data as T;
+}
+
 const ACCESS_KEY =
   apiBackend === "sheets"
     ? import.meta.env.VITE_PCM_ACCESS_KEY?.trim() || ""
     : "";
 const SESSION_KEY = "pcm-session-token";
 const BOOTSTRAP_CACHE_PREFIX = "pcm-bootstrap-cache:v1:";
-const BOOTSTRAP_CACHE_LATEST_PREFIX = "pcm-bootstrap-cache-latest:v1:";
+const BOOTSTRAP_CACHE_LATEST_PREFIX = selectionPrefix;
 const SHARED_ROSTER_CACHE_PREFIX = "pcm-shared-roster:v2:";
 const BOOTSTRAP_CACHE_VERSION = 1;
 
@@ -416,15 +86,10 @@ type BootstrapCacheEnvelope = {
 };
 
 function sessionFingerprint(token = getSessionToken()) {
-  let hash = 2166136261;
-  for (let index = 0; index < token.length; index += 1) {
-    hash ^= token.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
+  return sessionCacheId(token);
 }
 
-function bootstrapCacheKey(
+export function bootstrapCacheKey(
   characterId: string,
   fingerprint = sessionFingerprint(),
 ) {
@@ -433,6 +98,21 @@ function bootstrapCacheKey(
 
 function latestBootstrapCacheKey(fingerprint = sessionFingerprint()) {
   return `${BOOTSTRAP_CACHE_LATEST_PREFIX}${fingerprint}`;
+}
+// Selection belongs to the verified session, even when the detailed cache
+// has not been populated yet. A preview is never a selection.
+export function rememberCharacter(id: string) {
+  if (!getSessionToken()) return;
+  try {
+    appStorage.setItem(latestBootstrapCacheKey(), id);
+  } catch {
+    // appStorage retains the choice in memory and reports a device storage
+    // warning. Switching should still work in this tab.
+  }
+}
+export function rememberedCharacter(characters: SheetCharacter[]) {
+  const id = appStorage.getItem(latestBootstrapCacheKey());
+  return id && characters.some((c) => c.characterId === id) ? id : "";
 }
 
 type SharedRosterCache = {
@@ -458,7 +138,120 @@ function sharedRosterCacheKey(fingerprint = sessionFingerprint()) {
   return `${SHARED_ROSTER_CACHE_PREFIX}${fingerprint}`;
 }
 
-export function loadSharedRosterCache(): {
+export const accessChangedEvent = "pcm-access-changed";
+let accessRevision = 0;
+export function getAccessRevision() {
+  return accessRevision;
+}
+const d1 = apiBackend === "d1" && !isDemoMode;
+type Roster = Pick<SheetBootstrap, "currentPlayer" | "players" | "characters">;
+function differentScope(previous: SheetPlayer, next: SheetPlayer) {
+  return (
+    previous.playerId !== next.playerId ||
+    previous.role !== next.role ||
+    !!previous.isSiteAdmin !== !!next.isSiteAdmin ||
+    !!previous.isReferee !== !!next.isReferee ||
+    campaignPermissions(previous).territories !==
+      campaignPermissions(next).territories
+  );
+}
+function rosterChanged(previous: Roster, next: Roster) {
+  return (
+    differentScope(previous.currentPlayer, next.currentPlayer) ||
+    previous.characters.some(
+      (c) =>
+        !next.characters.some(
+          (n) => n.characterId === c.characterId && n.playerId === c.playerId,
+        ),
+    )
+  );
+}
+
+// Another tab may replace the shared roster before this tab's next poll.
+export function watchSessionChanges(refresh: () => void) {
+  if (!d1) return;
+  const changed = (event: StorageEvent) => {
+    if (event.key !== null && event.key !== appStorageKey(SESSION_KEY)) {
+      if (
+        event.key !== appStorageKey(sharedRosterCacheKey()) ||
+        !event.oldValue
+      )
+        return;
+      const current = loadSharedRosterCache();
+      try {
+        const previous = JSON.parse(event.oldValue) as Roster;
+        if (current && !rosterChanged(previous, current)) return;
+      } catch {
+        /* Verify with the server if the old roster cannot be read. */
+      }
+    }
+    accessRevision++;
+    cancelAllReads();
+    refresh();
+  };
+  window.addEventListener("storage", changed);
+  return () => window.removeEventListener("storage", changed);
+}
+// Invalidate derived data only. Pending drafts, commands and the session are separate.
+// A verified change to ownership remounts the controller. Only this tab's
+// immediately following DM session may resume the management screen.
+let managementReturn: { revision: number; message: string } | undefined;
+export function rosterConfirmation() {
+  return managementReturn?.revision === accessRevision
+    ? managementReturn.message
+    : "";
+}
+export function dismissRosterConfirmation() {
+  managementReturn = undefined;
+}
+function acceptServerRoster(next: Roster, confirmation?: string) {
+  const previous = loadSharedRosterCache();
+  const changed = d1 && previous && rosterChanged(previous, next);
+  if (changed) {
+    accessRevision++;
+    cancelAllReads();
+    clearBootstrapCache();
+    if (
+      confirmation &&
+      previous.currentPlayer.playerId === next.currentPlayer.playerId &&
+      previous.currentPlayer.role === "dm" &&
+      next.currentPlayer.role === "dm"
+    ) {
+      managementReturn = { revision: accessRevision, message: confirmation };
+    }
+  }
+  saveSharedRosterCache(next);
+  if (changed && typeof window !== "undefined")
+    window.dispatchEvent(new Event(accessChangedEvent));
+}
+function matchesRoster(data: SheetBootstrap, roster: Roster | null) {
+  if (!d1 || !roster) return true;
+  const access = campaignPermissions(roster.currentPlayer);
+  return (
+    !differentScope(data.currentPlayer, roster.currentPlayer) &&
+    data.permissions.isDm === access.isDm &&
+    data.permissions.territories === access.territories &&
+    (!data.selectedCharacterId ||
+      roster.characters.some(
+        (c) =>
+          c.characterId === data.selectedCharacterId &&
+          data.characters.some(
+            (old) =>
+              old.characterId === c.characterId && old.playerId === c.playerId,
+          ),
+      ))
+  );
+}
+// Repeated permission checks must see cross-tab writes. Reuse the parsed
+// roster only for identical storage bytes and only in read-only checks.
+let checkedRoster: { raw: string; data: SharedRosterCache } | undefined;
+export function loadSharedRosterCache() {
+  return readRosterCache(false);
+}
+export function rosterForCheck() {
+  return readRosterCache(true);
+}
+function readRosterCache(reuse: boolean): {
   currentPlayer: SheetPlayer;
   players: SheetPlayer[];
   characters: SheetCharacter[];
@@ -468,12 +261,15 @@ export function loadSharedRosterCache(): {
   const fingerprint = sessionFingerprint(token);
   try {
     const raw = appStorage.getItem(sharedRosterCacheKey(fingerprint));
-    if (!raw && isDemoMode) {
-      const { currentPlayer, players, characters } = getDemoBootstrap();
+    if (!raw && demo) {
+      const { currentPlayer, players, characters } = demo.getDemoBootstrap();
       return { currentPlayer, players, characters };
     }
     if (!raw) return null;
-    const cached = JSON.parse(raw) as SharedRosterCache;
+    const cached: SharedRosterCache =
+      reuse && checkedRoster?.raw === raw
+        ? checkedRoster.data
+        : JSON.parse(raw);
     if (
       cached.version !== 2 ||
       cached.sessionFingerprint !== fingerprint ||
@@ -483,6 +279,7 @@ export function loadSharedRosterCache(): {
       !Array.isArray(cached.characters)
     )
       return null;
+    if (reuse) checkedRoster = { raw, data: cached };
     return {
       currentPlayer: cached.currentPlayer,
       players: cached.players,
@@ -531,13 +328,12 @@ export function loadCachedSheetData(
     characterId ||
     appStorage.getItem(latestBootstrapCacheKey(fingerprint)) ||
     "";
-  if (!resolvedCharacterId)
-    return isDemoMode ? getDemoBootstrap(characterId) : null;
+  if (!resolvedCharacterId) return demo?.getDemoBootstrap(characterId) ?? null;
   try {
     const raw = appStorage.getItem(
       bootstrapCacheKey(resolvedCharacterId, fingerprint),
     );
-    if (!raw) return isDemoMode ? getDemoBootstrap(resolvedCharacterId) : null;
+    if (!raw) return demo?.getDemoBootstrap(resolvedCharacterId) ?? null;
     const cached = JSON.parse(raw) as BootstrapCacheEnvelope;
     if (
       cached.version !== BOOTSTRAP_CACHE_VERSION ||
@@ -555,6 +351,7 @@ export function loadCachedSheetData(
       resolvedCharacterId === "none" ? undefined : resolvedCharacterId,
     );
     const sharedRoster = loadSharedRosterCache();
+    if (!matchesRoster(cached.data, sharedRoster)) return null;
     return sharedRoster
       ? {
           ...cached.data,
@@ -573,6 +370,7 @@ export function saveCachedSheetData(data: SheetBootstrap, makeLatest = true) {
   const characterId = data.selectedCharacterId || "none";
   if (!token || !data.ok || !data.currentPlayer?.playerId) return;
   const fingerprint = sessionFingerprint(token);
+  if (d1 && !matchesRoster(data, rosterForCheck())) return;
   const envelope: BootstrapCacheEnvelope = {
     version: BOOTSTRAP_CACHE_VERSION,
     sessionFingerprint: fingerprint,
@@ -586,7 +384,8 @@ export function saveCachedSheetData(data: SheetBootstrap, makeLatest = true) {
       bootstrapCacheKey(characterId, fingerprint),
       JSON.stringify(envelope),
     );
-    if (makeLatest)
+    // An administrative tool can cache its data, but is never a running PC.
+    if (makeLatest && !(d1 && data.currentPlayer.role === "dm"))
       appStorage.setItem(latestBootstrapCacheKey(fingerprint), characterId);
   } catch {
     // A full or unavailable cache must never prevent the live app from working.
@@ -594,6 +393,7 @@ export function saveCachedSheetData(data: SheetBootstrap, makeLatest = true) {
 }
 
 export function clearBootstrapCache() {
+  checkedRoster = undefined;
   for (let index = appStorage.length - 1; index >= 0; index -= 1) {
     const key = appStorage.key(index);
     if (
@@ -611,6 +411,7 @@ export function getSessionToken() {
 }
 
 export function clearSession() {
+  accessRevision++;
   clearDataIssues(diagnosticsScope(getSessionToken()));
   try {
     appStorage.setItem("pcm-draft-account", getDraftScope());
@@ -624,176 +425,110 @@ export function clearSession() {
 
 function saveSessionToken(token: string) {
   appStorage.setItem(SESSION_KEY, token);
+  rememberCharacter("");
 }
 
 export function hasSheetsConnection() {
   return Boolean(SCRIPT_URL);
 }
 
+async function getCampaignAction<A extends ActionsFor<"GET">>(
+  action: A,
+  input: ApiInput<A>,
+  fresh = false,
+): Promise<ApiResult<A>> {
+  if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
+  const url = new URL(SCRIPT_URL);
+  url.searchParams.set("action", action);
+  if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
+  if (action !== "auth.options")
+    url.searchParams.set("sessionToken", getSessionToken());
+  for (const [key, value] of Object.entries(input))
+    if (value !== undefined) url.searchParams.set(key, String(value));
+  // A read after a mutation must not join an older in-flight status request.
+  if (fresh) url.searchParams.set("afterMutation", crypto.randomUUID());
+  url.searchParams.set("_", String(Date.now()));
+  return campaignResult(
+    await requestSheet(url.toString(), {
+      method: "GET",
+      cache: "no-store",
+      redirect: "follow",
+    }),
+    "Could not load the campaign.",
+  );
+}
+
+export const loadWorldAtlas = () => getCampaignAction("world.atlas", {});
+export const loadWorldCalendar = () => getCampaignAction("world.calendar", {});
+
 export async function loadTerritoryStatus(
   characterId: string,
   fresh = false,
 ): Promise<SheetTerritoryStatus> {
-  if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
   if (!characterId) throw new Error("Select a character first.");
-
-  const url = new URL(SCRIPT_URL);
-  url.searchParams.set("action", "territory-status");
-  // A read after a mutation must not join an older in-flight status request.
-  if (fresh) url.searchParams.set("afterMutation", crypto.randomUUID());
-  if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
-  url.searchParams.set("sessionToken", getSessionToken());
-  url.searchParams.set("characterId", characterId);
-  url.searchParams.set("_", String(Date.now()));
-
-  const response = await requestSheet(url.toString(), {
-    redirect: "follow",
-    cache: "no-store",
-  });
-  if (!response.ok)
-    throw new Error(`Campaign API returned ${response.status}.`);
-  const data = (await response.json()) as SheetTerritoryStatus;
-  if (!data.ok)
-    throw new Error(data.error || "Could not refresh territory status.");
+  const data = await getCampaignAction(
+    "territory-status",
+    { characterId },
+    fresh,
+  );
   return data;
 }
-
-export async function loadJournalData(characterId: string): Promise<{
-  ok: true;
-  characterId: string;
-  journal: SheetJournalEntry[];
-}> {
-  if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
+export async function loadJournalData(characterId: string, fresh = false) {
   if (!characterId) throw new Error("Select a character first.");
-
-  const url = new URL(SCRIPT_URL);
-  url.searchParams.set("action", "journal-status");
-  if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
-  url.searchParams.set("characterId", characterId);
-  url.searchParams.set("sessionToken", getSessionToken());
-  url.searchParams.set("_", String(Date.now()));
-
-  const response = await requestSheet(url.toString(), {
-    method: "GET",
-    cache: "no-store",
-    redirect: "follow",
-  });
-  const data = await response.json();
-  if (!response.ok || !data?.ok) {
-    throw new Error(data?.error || `Campaign API returned ${response.status}.`);
-  }
+  const data = await getCampaignAction(
+    "journal-status",
+    { characterId },
+    fresh,
+  );
   return data;
 }
-
-export async function loadRetainerData(characterId: string): Promise<{
-  ok: true;
-  characterId: string;
-  retainers: SheetRetainer[];
-}> {
-  if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
+export async function loadRetainerData(characterId: string, fresh = false) {
   if (!characterId) throw new Error("Select a character first.");
-
-  const url = new URL(SCRIPT_URL);
-  url.searchParams.set("action", "retainer-status");
-  if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
-  url.searchParams.set("characterId", characterId);
-  url.searchParams.set("sessionToken", getSessionToken());
-  url.searchParams.set("_", String(Date.now()));
-
-  const response = await requestSheet(url.toString(), {
-    method: "GET",
-    cache: "no-store",
-    redirect: "follow",
-  });
-  const data = await response.json();
-  if (!response.ok || !data?.ok) {
-    throw new Error(data?.error || "Could not refresh retainers.");
-  }
+  const data = await getCampaignAction(
+    "retainer-status",
+    { characterId },
+    fresh,
+  );
   return data;
 }
-
 export async function loadWalletData(
   characterId: string,
 ): Promise<SheetWalletData> {
-  if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
   if (!characterId) throw new Error("Select a character first.");
-
-  const url = new URL(SCRIPT_URL);
-  url.searchParams.set("action", "wallet");
-  if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
-  url.searchParams.set("sessionToken", getSessionToken());
-  url.searchParams.set("characterId", characterId);
-  url.searchParams.set("_", String(Date.now()));
-
-  const response = await requestSheet(url.toString(), {
-    redirect: "follow",
-    cache: "no-store",
-  });
-  if (!response.ok)
-    throw new Error(`Campaign API returned ${response.status}.`);
-  const data = (await response.json()) as SheetWalletData;
-  if (!data.ok) throw new Error(data.error || "Could not load wallet data.");
+  const data = await getCampaignAction("wallet", { characterId });
   return data;
 }
-
-export async function loadTabSyncRevisions(
-  characterId: string,
-): Promise<SheetTabSyncRevisions> {
-  if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
+export async function loadTabSyncRevisions(characterId: string) {
   if (!characterId) throw new Error("Select a character first.");
-
-  const url = new URL(SCRIPT_URL);
-  url.searchParams.set("action", "sync-revisions");
-  if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
-  url.searchParams.set("sessionToken", getSessionToken());
-  url.searchParams.set("characterId", characterId);
-  url.searchParams.set("_", String(Date.now()));
-
-  const response = await requestSheet(url.toString(), {
-    redirect: "follow",
-    cache: "no-store",
-  });
-  if (!response.ok)
-    throw new Error(`Campaign API returned ${response.status}.`);
-  const data = await response.json();
-  if (!data.ok)
-    throw new Error(data.error || "Could not load tab sync revisions.");
-  return data.revisions as SheetTabSyncRevisions;
+  const data = await getCampaignAction("sync-revisions", { characterId });
+  return data.revisions;
 }
-
 export async function loadSheetData(
   characterId?: string,
 ): Promise<SheetBootstrap> {
-  if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
-
-  const requestSession = getSessionToken();
-  const url = new URL(SCRIPT_URL);
-  url.searchParams.set("action", "bootstrap");
-  if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
-  url.searchParams.set("sessionToken", getSessionToken());
-  if (characterId) url.searchParams.set("characterId", characterId);
-  // Apps Script GET responses may be cached by the browser or an intermediary.
-  // Bootstrap data must always reflect mutations that just completed.
-  url.searchParams.set("_", String(Date.now()));
-
-  const response = await requestSheet(url.toString(), {
-    redirect: "follow",
-    cache: "no-store",
+  const requestSession = getSessionToken(),
+    revision = accessRevision;
+  const data = await getCampaignAction("bootstrap", {
+    characterId: characterId || undefined,
   });
-  if (!response.ok)
-    throw new Error(`Campaign API returned ${response.status}.`);
-  const data = (await response.json()) as SheetBootstrap;
-  if (!data.ok)
-    throw new Error(data.error || "Could not load Google Sheets data.");
-  if (getSessionToken() === requestSession) saveCachedSheetData(data, false);
+  if (
+    d1 &&
+    (getSessionToken() !== requestSession || accessRevision !== revision)
+  )
+    throw new AppError("cancelled", "The active account changed.");
+  if (getSessionToken() === requestSession) {
+    if (d1) acceptServerRoster(data);
+    saveCachedSheetData(data, false);
+  }
   return data;
 }
-
-async function postSheetAction<T>(
-  action: string,
-  payload: Record<string, unknown>,
-) {
+export async function postSheetAction<
+  A extends ActionsFor<"POST">,
+  Input extends ApiInput<A>,
+>(action: A, payload: Input): Promise<ApiResult<A, Input>> {
   if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
+  const revision = accessRevision,
+    token = getSessionToken();
   const response = await requestSheet(SCRIPT_URL, {
     method: "POST",
     redirect: "follow",
@@ -802,85 +537,59 @@ async function postSheetAction<T>(
       ...payload,
       action,
       accessKey: ACCESS_KEY,
-      sessionToken: getSessionToken(),
+      sessionToken: token,
     }),
   });
   if (!response.ok)
     throw new Error(`Campaign API returned ${response.status}.`);
-  const data = await response.json();
-  if (!data.ok)
-    throw new Error(data.error || "Could not update Google Sheets.");
-  return data as T;
-}
-
-export async function loadAccountRoster() {
-  if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
-  const requestSession = getSessionToken();
-  const url = new URL(SCRIPT_URL);
-  url.searchParams.set("action", "account-roster");
-  url.searchParams.set("sessionToken", getSessionToken());
-  if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
-  url.searchParams.set("_", String(Date.now()));
-  const response = await requestSheet(url.toString(), {
-    redirect: "follow",
-    cache: "no-store",
-  });
-  if (!response.ok)
-    throw new Error(`Campaign API returned ${response.status}.`);
-  const data = await response.json();
-  if (!data.ok)
-    throw new Error(data.error || "Could not load the account roster.");
-  const result = data as {
-    ok: true;
-    currentPlayer: SheetPlayer;
-    players: SheetPlayer[];
-    characters: SheetCharacter[];
-  };
-  if (getSessionToken() === requestSession)
-    saveSharedRosterCache({
-      currentPlayer: result.currentPlayer,
-      players: result.players || [],
-      characters: result.characters || [],
-    });
+  const result = await campaignResult<ApiResult<A, Input>>(
+    response,
+    "Could not update the campaign.",
+  );
+  if (d1 && (token !== getSessionToken() || revision !== accessRevision))
+    throw new AppError(
+      "uncertain",
+      "Access changed during this request. Refresh before continuing.",
+    );
   return result;
 }
-
-export async function loadPlayerRoster() {
-  if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
-  const url = new URL(SCRIPT_URL);
-  url.searchParams.set("action", "player-roster");
-  url.searchParams.set("sessionToken", getSessionToken());
-  if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
-  const response = await requestSheet(url.toString(), { redirect: "follow" });
-  if (!response.ok)
-    throw new Error(`Campaign API returned ${response.status}.`);
-  const data = await response.json();
-  if (!data.ok) throw new Error(data.error || "Could not refresh players.");
-  return data as {
-    ok: true;
-    currentPlayer: SheetPlayer;
-    players: SheetPlayer[];
-    characters: SheetCharacter[];
-  };
+async function refreshAccount(
+  action: "account-roster" | "player-roster",
+  confirmation?: string,
+) {
+  const token = getSessionToken(),
+    revision = accessRevision;
+  const result = await getCampaignAction(action, {});
+  if (d1 && (getSessionToken() !== token || revision !== accessRevision))
+    throw new AppError("cancelled", "The active account changed.");
+  if (getSessionToken() === token && (d1 || action === "account-roster"))
+    acceptServerRoster(result, confirmation);
+  return result;
 }
-
+export function loadAccountRoster() {
+  return refreshAccount("account-roster");
+}
+export async function checkCharacterAvailability(characterId: string) {
+  const token = getSessionToken(),
+    revision = accessRevision;
+  const result = await getCampaignAction(
+    "character.availability",
+    { characterId },
+    true,
+  );
+  if (token !== getSessionToken() || revision !== accessRevision)
+    throw new AppError("cancelled", "The active account changed.");
+  return result;
+}
+export function loadPlayerRoster(confirmation?: string) {
+  return refreshAccount("player-roster", confirmation);
+}
 export async function loadLoginOptions() {
-  if (!SCRIPT_URL) throw new Error("Campaign API URL is not configured.");
-  const url = new URL(SCRIPT_URL);
-  url.searchParams.set("action", "auth.options");
-  if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
-  const response = await requestSheet(url.toString(), { redirect: "follow" });
-  const data = await response.json();
-  if (!data.ok) throw new Error(data.error || "Could not load players.");
-  return data.players as LoginOption[];
+  return (await getCampaignAction("auth.options", {})).players;
 }
 
-export async function login(input: {
-  playerId?: string;
-  email: string;
-  password: string;
-}) {
-  const result = await postSheetAction<LoginResult>("auth.login", input);
+export async function login(input: ApiInput<"auth.login">) {
+  const result = await postSheetAction("auth.login", input);
   if (result.sessionToken) {
     saveSessionToken(result.sessionToken);
     if (result.currentPlayer) {
@@ -894,27 +603,14 @@ export async function login(input: {
   return result;
 }
 
-export async function registerPlayer(input: {
-  displayName: string;
-  email: string;
-  setupPassword: string;
-}) {
-  return postSheetAction<RegistrationResult>("auth.register", input);
+export async function registerPlayer(input: ApiInput<"auth.register">) {
+  return postSheetAction("auth.register", input);
 }
 
-export async function changeInitialPassword(input: {
-  passwordChangeToken: string;
-  newPassword: string;
-  recoveryQuestion: string;
-  recoveryAnswer: string;
-}) {
-  const result = await postSheetAction<{
-    ok: true;
-    sessionToken: string;
-    currentPlayer: SheetPlayer;
-    players: SheetPlayer[];
-    characters: SheetCharacter[];
-  }>("auth.password.change", input);
+export async function changeInitialPassword(
+  input: ApiInput<"auth.password.change">,
+) {
+  const result = await postSheetAction("auth.password.change", input);
   saveSessionToken(result.sessionToken);
   saveSharedRosterCache({
     currentPlayer: result.currentPlayer,
@@ -924,275 +620,125 @@ export async function changeInitialPassword(input: {
   return result;
 }
 
-export async function loadRecoveryQuestion(input: {
-  playerId?: string;
-  email: string;
-}) {
-  return postSheetAction<{ ok: true; recoveryQuestion: string }>(
-    "auth.recovery.question",
-    input,
-  );
+export async function loadRecoveryQuestion(
+  input: ApiInput<"auth.recovery.question">,
+) {
+  return postSheetAction("auth.recovery.question", input);
 }
 
-export async function resetForgottenPassword(input: {
-  playerId?: string;
-  email: string;
-  recoveryAnswer: string;
-  newPassword: string;
-}) {
-  return postSheetAction<{ ok: true }>("auth.recovery.reset", input);
+export async function resetForgottenPassword(
+  input: ApiInput<"auth.recovery.reset">,
+) {
+  return postSheetAction("auth.recovery.reset", input);
 }
 
 export async function logout() {
   try {
-    await postSheetAction<{ ok: true }>("auth.logout", {});
+    await postSheetAction("auth.logout", {});
   } finally {
     clearSession();
   }
 }
 
-export async function markTabAuthoritative(input: {
-  characterId: string;
-  tab: SheetSyncTab;
-}) {
-  return postSheetAction<{
-    ok: true;
-    tab: SheetSyncTab;
-    revision: number;
-    updatedAt: string;
-  }>("tab.push", input);
-}
-
 export async function updateCampaignName(campaignName: string) {
-  return postSheetAction<{ ok: true; campaignName: string }>(
-    "campaign.update",
-    {
-      campaignName,
-    },
-  );
+  return postSheetAction("campaign.update", {
+    campaignName,
+  });
 }
 
-export async function updatePlayerAccess(input: {
-  targetPlayerId: string;
-  territoriesEnabled: boolean;
-}) {
-  return postSheetAction<{ ok: true; player: SheetPlayer }>(
-    "player.access.update",
-    input,
-  );
+export async function updatePlayerAccess(
+  input: ApiInput<"player.access.update">,
+) {
+  return postSheetAction("player.access.update", input);
 }
 
 export async function updateDiscordWebhook(
   targetPlayerId: string,
   webhookUrl: string,
 ) {
-  return postSheetAction<{ ok: true; configured: boolean }>(
-    "discord.webhook.update",
-    {
-      targetPlayerId,
-      webhookUrl,
-    },
-  );
+  return postSheetAction("discord.webhook.update", {
+    targetPlayerId,
+    webhookUrl,
+  });
 }
 
-export async function updateCharacterDiscordThread(input: {
-  characterId: string;
-  threadId: string;
-}) {
-  return postSheetAction<{ ok: true; character: SheetCharacter }>(
-    "discord.thread.update",
-    input,
-  );
+export async function updateCharacterDiscordThread(
+  input: ApiInput<"discord.thread.update">,
+) {
+  return postSheetAction("discord.thread.update", input);
 }
 
-export async function sendJournalEntryToDiscord(input: {
-  characterId: string;
-  entryId: string;
-}) {
-  return postSheetAction<{ ok: true; messagesSent: number }>(
-    "journal.discord.send",
-    input,
-  );
+export async function sendJournalEntryToDiscord(
+  input: ApiInput<"journal.discord.send">,
+) {
+  return postSheetAction("journal.discord.send", input);
 }
 
-export async function saveSheetTransaction(input: {
-  characterId: string;
-  label: string;
-  type: "income" | "expense";
-  pp: number;
-  gp: number;
-  sp: number;
-  cp: number;
-  note?: string;
-  preserveSigns?: boolean;
-  clientMutationId?: string;
-}) {
+export async function saveSheetTransaction(
+  input: ApiInput<"transaction.create">,
+) {
   if (!SCRIPT_URL) return null;
 
-  const response = await requestSheet(SCRIPT_URL, {
-    method: "POST",
-    redirect: "follow",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
-    body: JSON.stringify({
-      action: "transaction.create",
-      accessKey: ACCESS_KEY,
-      sessionToken: getSessionToken(),
-      characterId: input.characterId,
-      label: input.label,
-      type: input.type,
-      pp: input.pp,
-      gp: input.gp,
-      sp: input.sp,
-      cp: input.cp,
-      note: input.note || "",
-      preserveSigns: Boolean(input.preserveSigns),
-      clientMutationId: input.clientMutationId || "",
-    }),
+  const data = await postSheetAction("transaction.create", {
+    characterId: input.characterId,
+    label: input.label,
+    type: input.type,
+    pp: input.pp,
+    gp: input.gp,
+    sp: input.sp,
+    cp: input.cp,
+    note: input.note || "",
+    preserveSigns: Boolean(input.preserveSigns),
+    clientMutationId: input.clientMutationId || "",
   });
-
-  if (!response.ok)
-    throw new Error(`Campaign API returned ${response.status}.`);
-  const data = await response.json();
-  if (!data.ok)
-    throw new Error(data.error || "Could not save the transaction.");
-  return data.transaction as SheetTransaction;
+  return data.transaction;
 }
 
-export async function backupLocalWallet(input: {
-  characterId: string;
-  clientMutationId?: string;
-  expectedBackupId?: string;
-  transactions: Array<Record<string, unknown>>;
-  recurringExpenses: Array<Record<string, unknown>>;
-}) {
-  return postSheetAction<{
-    ok: true;
-    characterId: string;
-    backedUpAt: string;
-    backupId?: string;
-    isLatest?: boolean;
-    transactionCount: number;
-    recurringExpenseCount: number;
-  }>("wallet.backup.save", {
+export async function backupLocalWallet(input: ApiInput<"wallet.backup.save">) {
+  return postSheetAction("wallet.backup.save", {
     ...input,
     clientMutationId: input.clientMutationId || crypto.randomUUID(),
   });
 }
 
 export async function loadLocalWalletBackup(characterId: string) {
-  return postSheetAction<{
-    ok: true;
-    characterId: string;
-    backedUpAt: string;
-    backupId?: string;
-    transactions: Array<Record<string, unknown>>;
-    recurringExpenses: Array<Record<string, unknown>>;
-  }>("wallet.backup.load", { characterId });
+  return postSheetAction("wallet.backup.load", { characterId });
 }
 
-export async function deleteSheetTransaction(input: {
-  characterId: string;
-  transactionId: string;
-}) {
-  return postSheetAction<{ ok: true; transactionId: string }>(
-    "transaction.delete",
-    input,
-  );
+export async function deleteSheetTransaction(
+  input: ApiInput<"transaction.delete">,
+) {
+  return postSheetAction("transaction.delete", input);
 }
 
-export async function saveRecurringExpense(input: {
-  characterId: string;
-  label: string;
-  frequency: "weekly" | "monthly" | "annually";
-  startDate: string;
-  pp: number;
-  gp: number;
-  sp: number;
-  cp: number;
-  note?: string;
-}) {
-  return postSheetAction<{ ok: true; schedule: SheetRecurringExpense }>(
-    "recurring.create",
-    input,
-  );
+export async function saveRecurringExpense(
+  input: ApiInput<"recurring.create">,
+) {
+  return postSheetAction("recurring.create", input);
 }
 
 export async function cancelRecurringExpense(
   characterId: string,
   scheduleId: string,
 ) {
-  return postSheetAction<{
-    ok: true;
-    scheduleId: string;
-    sourceType?: string;
-    sourceId?: string;
-  }>("recurring.cancel", {
+  return postSheetAction("recurring.cancel", {
     characterId,
     scheduleId,
   });
 }
 
-export async function updateRecurringExpense(input: {
-  characterId: string;
-  scheduleId: string;
-  label: string;
-  frequency: "weekly" | "monthly" | "annually";
-  startDate: string;
-  pp: number;
-  gp: number;
-  sp: number;
-  cp: number;
-  note?: string;
-}) {
-  return postSheetAction<{ ok: true; schedule: SheetRecurringExpense }>(
-    "recurring.update",
-    input,
-  );
+export async function updateRecurringExpense(
+  input: ApiInput<"recurring.update">,
+) {
+  return postSheetAction("recurring.update", input);
 }
 
-export async function saveRetainer(input: {
-  characterId: string;
-  clientMutationId?: string;
-  type: "individual" | "force";
-  name: string;
-  role: string;
-  level?: number | "";
-  amount: number;
-  costCoin: "pp" | "gp" | "sp" | "cp";
-  wageFrequency: "weekly" | "monthly" | "annually";
-  hiringDate?: string;
-  men?: number | "";
-  roster?: FightingForceGroup[];
-  clericFightingForce?: boolean;
-}) {
-  return postSheetAction<{
-    ok: true;
-    retainer: SheetRetainer;
-    schedule: SheetRecurringExpense | null;
-  }>("retainer.create", input);
+export async function saveRetainer(input: ApiInput<"retainer.create">) {
+  return postSheetAction("retainer.create", input);
 }
 
-export async function updateRetainer(input: {
-  characterId: string;
-  retainerId: string;
-  expectedUpdatedAt?: string;
-  type: "individual" | "force";
-  name: string;
-  role: string;
-  level?: number | "";
-  amount: number;
-  costCoin: "pp" | "gp" | "sp" | "cp";
-  wageFrequency: "weekly" | "monthly" | "annually";
-  hiringDate?: string;
-  men?: number | "";
-  roster?: FightingForceGroup[];
-  clericFightingForce?: boolean;
-}) {
-  return postSheetAction<{
-    ok: true;
-    retainer: SheetRetainer;
-    schedule: SheetRecurringExpense | null;
-  }>("retainer.update", input);
+export async function updateRetainer(input: ApiInput<"retainer.update">) {
+  return postSheetAction("retainer.update", input);
 }
 
 export async function deleteRetainer(
@@ -1200,414 +746,234 @@ export async function deleteRetainer(
   retainerId: string,
   expectedUpdatedAt?: string,
 ) {
-  return postSheetAction<{ ok: true; retainerId: string }>("retainer.delete", {
+  return postSheetAction("retainer.delete", {
     characterId,
     retainerId,
     expectedUpdatedAt,
   });
 }
 
-export async function saveTerritory(input: {
-  characterId: string;
-  name: string;
-  hexNumber?: string;
-  scoutingWebhookUrl?: string;
-}) {
-  return postSheetAction<{ ok: true; territory: SheetTerritory }>(
-    "territory.create",
-    input,
-  );
+export async function saveTerritory(input: ApiInput<"territory.create">) {
+  return postSheetAction("territory.create", input);
 }
 
-export async function updateTerritory(input: {
-  characterId: string;
-  territoryId: string;
-  name: string;
-  hexNumber?: string;
-  scoutingWebhookUrl?: string;
-}) {
-  return postSheetAction<{ ok: true; territory: SheetTerritory }>(
-    "territory.update",
-    input,
-  );
+export async function updateTerritory(input: ApiInput<"territory.update">) {
+  return postSheetAction("territory.update", input);
 }
 
 export async function deleteTerritory(
   characterId: string,
   territoryId: string,
 ) {
-  return postSheetAction<{ ok: true; deletedTerritoryId: string }>(
-    "territory.delete",
-    {
-      characterId,
-      territoryId,
-    },
-  );
+  return postSheetAction("territory.delete", {
+    characterId,
+    territoryId,
+  });
 }
 
-export async function uploadTerritoryMap(input: {
-  characterId: string;
-  territoryId: string;
-  fileName: string;
-  mimeType: string;
-  base64: string;
-}) {
-  return postSheetAction<{ ok: true; territory: SheetTerritory }>(
-    "territory.map.upload",
-    input,
-  );
+export async function uploadTerritoryMap(
+  input: ApiInput<"territory.map.upload">,
+) {
+  return postSheetAction("territory.map.upload", input);
 }
 
-export async function uploadTerritoryPoiMap(input: {
-  characterId: string;
-  territoryId: string;
-  fileName: string;
-  mimeType: string;
-  base64: string;
-}) {
-  return postSheetAction<{ ok: true; territory: SheetTerritory }>(
-    "territory.poi-map.upload",
-    input,
-  );
+export async function uploadTerritoryPoiMap(
+  input: ApiInput<"territory.poi-map.upload">,
+) {
+  return postSheetAction("territory.poi-map.upload", input);
 }
 
-export type TerritoryWorkbookRow = {
-  hexNumber: string;
-  terrain: string;
-  inhabitants: string;
-  dungeon: string;
-  settlement: string;
-  settlementName: string;
-  details: string;
-  potentialHostileEncounterPopulation: number;
-  reaction: string;
-  hexPopulationValue: number;
-  dmOnlyInformation: string;
-};
-
-export async function importTerritoryWorkbook(input: {
-  characterId: string;
-  territoryId: string;
-  fileName: string;
-  mimeType: string;
-  base64: string;
-  rows: TerritoryWorkbookRow[];
-}) {
-  return postSheetAction<{
-    ok: true;
-    territory: SheetTerritory;
-    hexes: SheetTerritoryHex[];
-  }>("territory.workbook.import", input);
+export async function importTerritoryWorkbook(
+  input: ApiInput<"territory.workbook.import">,
+) {
+  return postSheetAction("territory.workbook.import", input);
 }
 
-export async function uploadCharacterPortrait(input: {
-  characterId: string;
-  fileName: string;
-  mimeType: string;
-  base64: string;
-}) {
-  return postSheetAction<{ ok: true; character: SheetCharacter }>(
-    "character.portrait.upload",
-    input,
-  );
+export async function uploadCharacterPortrait(
+  input: ApiInput<"character.portrait.upload">,
+) {
+  return postSheetAction("character.portrait.upload", input);
 }
 
 export async function deleteCharacterPortrait(characterId: string) {
-  return postSheetAction<{ ok: true; character: SheetCharacter }>(
-    "character.portrait.delete",
-    { characterId },
-  );
+  return postSheetAction("character.portrait.delete", { characterId });
 }
 
-export async function notifyScoutingMissionStarted(input: {
-  characterId: string;
-  territoryId: string;
-  clientMissionId: string;
-  hexNumber: string;
-  mapX: number;
-  mapY: number;
-  allocations: Array<{
-    retainerId: string;
-    rosterGroupId?: string;
-    soldierType: string;
-    men: number;
-  }>;
-  startedAt: string;
-  durationDays: number;
-  completesAt: string;
-}) {
-  return postSheetAction<{ ok: true; duplicatePrevented?: boolean }>(
-    "scouting.notify-start",
-    input,
-  );
+export async function startScoutingMission(input: ApiInput<"scouting.start">) {
+  return postSheetAction("scouting.start", input);
 }
 
-export async function startScoutingMission(input: {
-  characterId: string;
-  territoryId: string;
-  hexNumber: string;
-  mapX: number;
-  mapY: number;
-  allocations: Array<{
-    retainerId: string;
-    rosterGroupId?: string;
-    soldierType: string;
-    men: number;
-  }>;
-  officerRetainerId?: string;
-  clientMissionId?: string;
-  startedAt?: string;
-  durationDays?: number;
-}) {
-  return postSheetAction<{
-    ok: true;
-    mission: SheetScoutingMission;
-    affectedRetainers?: SheetRetainer[];
-    territoryPopulation?: { territoryId: string; population: number };
-  }>("scouting.start", input);
+export async function createCustomMission(
+  input: ApiInput<"mission.custom.create">,
+) {
+  return postSheetAction("mission.custom.create", input);
 }
 
-export async function createCustomMission(input: {
-  characterId: string;
-  clientMutationId?: string;
-  territoryId: string;
-  objective: string;
-  missionLocation: string;
-  startDate: string;
-  durationDays: number;
-  allocations: Array<{ retainerId: string; soldierType: string; men: number }>;
-  officerRetainerId?: string;
-  additionalNotes?: string;
-}) {
-  return postSheetAction<{ ok: true; mission: SheetCustomMission }>(
-    "mission.custom.create",
-    input,
-  );
+export async function completeScoutingMissionForTesting(
+  input: ApiInput<"scouting.complete-test">,
+) {
+  return postSheetAction("scouting.complete-test", input);
 }
 
-export async function completeDueScoutingMission(input: {
-  characterId: string;
-  missionId: string;
-}) {
-  return postSheetAction<{
-    ok: true;
-    mission: SheetScoutingMission;
-    affectedRetainers?: SheetRetainer[];
-    territoryPopulation?: { territoryId: string; population: number };
-  }>("scouting.complete-due", input);
+export async function promoteScoutingSerjeants(
+  input: ApiInput<"scouting.promote-serjeants">,
+) {
+  return postSheetAction("scouting.promote-serjeants", input);
 }
 
-export async function completeScoutingMissionForTesting(input: {
-  characterId: string;
-  missionId: string;
-}) {
-  return postSheetAction<{ ok: true; mission: SheetScoutingMission }>(
-    "scouting.complete-test",
-    input,
-  );
+export async function viewScoutingMissionResults(
+  input: ApiInput<"scouting.view-results">,
+) {
+  return postSheetAction("scouting.view-results", input);
 }
 
-export async function promoteScoutingSerjeants(input: {
-  characterId: string;
-  missionId: string;
-  walletBalance: { pp: number; gp: number; sp: number; cp: number };
-}) {
-  return postSheetAction<{
-    ok: true;
-    mission: SheetScoutingMission;
-    transaction: SheetTransaction;
-  }>("scouting.promote-serjeants", input);
+export async function dismissScoutingMission(
+  input: ApiInput<"scouting.dismiss">,
+) {
+  return postSheetAction("scouting.dismiss", input);
 }
 
-export async function viewScoutingMissionResults(input: {
-  characterId: string;
-  missionId: string;
-}) {
-  return postSheetAction<{ ok: true; mission: SheetScoutingMission }>(
-    "scouting.view-results",
-    input,
-  );
+export async function upsertTerritoryHex(
+  input: ApiInput<"territory.hex.upsert">,
+) {
+  return postSheetAction("territory.hex.upsert", input);
 }
 
-export async function dismissScoutingMission(input: {
-  characterId: string;
-  missionId: string;
-}) {
-  return postSheetAction<{ ok: true; mission: SheetScoutingMission }>(
-    "scouting.dismiss",
-    input,
-  );
+export async function saveTerritoryManagement(
+  input: ApiInput<"territory.management.update">,
+) {
+  return postSheetAction("territory.management.update", input);
 }
 
-export async function upsertTerritoryHex(input: {
-  characterId: string;
-  territoryId: string;
-  hexNumber: string;
-  mapX: number;
-  mapY: number;
-  title?: string;
-  contents?: string;
-  dmRevealed?: boolean;
-  revealOnly?: boolean;
-  expectedUpdatedAt?: string;
-}) {
-  return postSheetAction<{ ok: true; hex: SheetTerritoryHex }>(
-    "territory.hex.upsert",
-    input,
-  );
+export async function saveTerritoryFieldAllocation(
+  input: ApiInput<"territory.fields.update">,
+) {
+  return postSheetAction("territory.fields.update", input);
 }
 
-export async function saveTerritoryManagement(input: {
-  characterId: string;
-  territoryId: string;
-  population: number;
-  assets: Array<{
-    type: string;
-    name: string;
-    quantity: number;
-    notes?: string;
-  }>;
-}) {
-  return postSheetAction<{ ok: true; territory: SheetTerritory }>(
-    "territory.management.update",
-    input,
-  );
+export async function startSettlementFieldExpansion(
+  input: ApiInput<"territory.fields.expand">,
+) {
+  return postSheetAction("territory.fields.expand", input);
 }
 
-export async function saveTerritoryFieldAllocation(input: {
-  characterId: string;
-  territoryId: string;
-  hexId: string;
-  cerealFields: number;
-  cottonFields: number;
-  pastureFields: number;
-}) {
-  return postSheetAction<{ ok: true; hex: SheetTerritoryHex }>(
-    "territory.fields.update",
-    input,
-  );
+export async function startFarmlandDevelopment(
+  input: ApiInput<"territory.farmland.start">,
+) {
+  return postSheetAction("territory.farmland.start", input);
 }
 
-export async function startSettlementFieldExpansion(input: {
-  characterId: string;
-  territoryId: string;
-  hexId: string;
-  walletBalance: { pp: number; gp: number; sp: number; cp: number };
-}) {
-  return postSheetAction<{
-    ok: true;
-    hex: SheetTerritoryHex;
-    transaction: SheetTransaction;
-  }>("territory.fields.expand", input);
+export async function rollTerritoryRecruitment(
+  input: ApiInput<"territory.recruitment.roll">,
+) {
+  return postSheetAction("territory.recruitment.roll", input);
 }
 
-export async function startFarmlandDevelopment(input: {
-  characterId: string;
-  territoryId: string;
-  plainsHexId: string;
-  settlementHexId: string;
-  walletBalance: { pp: number; gp: number; sp: number; cp: number };
-}) {
-  return postSheetAction<{
-    ok: true;
-    plainsHex: SheetTerritoryHex;
-    settlementHex: SheetTerritoryHex;
-    transaction: SheetTransaction;
-  }>("territory.farmland.start", input);
+export async function completeTerritoryRecruitment(
+  input: ApiInput<"territory.recruitment.complete">,
+) {
+  return postSheetAction("territory.recruitment.complete", input);
 }
 
-export async function rollTerritoryRecruitment(input: {
-  characterId: string;
-  territoryId: string;
-}) {
-  return postSheetAction<{
-    ok: true;
-    offer: TerritoryRecruitmentOffer;
-    consumed?: boolean;
-  }>("territory.recruitment.roll", input);
+export async function denyTerritoryRecruitment(
+  input: ApiInput<"territory.recruitment.deny">,
+) {
+  return postSheetAction("territory.recruitment.deny", input);
 }
 
-export async function completeTerritoryRecruitment(input: {
-  characterId: string;
-  territoryId: string;
-  offerId: string;
-  forceId?: string;
-  newForceName?: string;
-  chosenSoldierType?: string;
-  equipment: Array<{
-    name: string;
-    quantityPerSoldier: number;
-    amount: number;
-    coin: string;
-  }>;
-  walletBalance: { pp: number; gp: number; sp: number; cp: number };
-}) {
-  return postSheetAction<{
-    ok: true;
-    offer: TerritoryRecruitmentOffer;
-    retainer: SheetRetainer;
-    schedule: SheetRecurringExpense;
-    transaction: SheetTransaction;
-  }>("territory.recruitment.complete", input);
+export async function resetTerritoryRecruitment(
+  input: ApiInput<"territory.recruitment.reset">,
+) {
+  return postSheetAction("territory.recruitment.reset", input);
 }
 
-export async function denyTerritoryRecruitment(input: {
-  characterId: string;
-  territoryId: string;
-  offerId: string;
-}) {
-  return postSheetAction<{ ok: true; offer: TerritoryRecruitmentOffer }>(
-    "territory.recruitment.deny",
-    input,
-  );
+export async function readCharacterSheet(characterId: string, fresh = false) {
+  const result = await getCampaignAction("sheet.read", { characterId }, fresh);
+  return result.sheet;
 }
 
-export async function resetTerritoryRecruitment(input: {
-  characterId: string;
-  territoryId: string;
-}) {
-  return postSheetAction<{ ok: true; resetCount: number }>(
-    "territory.recruitment.reset",
-    input,
-  );
-}
-
-export async function saveSheetCharacter(input: {
+export type CharacterCreation = {
+  confirmedSameNameIds?: string[];
+  scores: Scores;
+  exceptionalStrength?: number;
+  additionalClasses?: CareerInput[];
   playerName: string;
   targetPlayerId?: string;
   name: string;
   className: string;
   level: number;
   clientMutationId?: string;
-}) {
-  const payload = {
-    playerName: input.playerName,
-    targetPlayerId: input.targetPlayerId || "",
-    name: input.name,
-    class: input.className,
-    level: input.level,
+};
+export async function saveSheetCharacter(input: CharacterCreation) {
+  if (!isDemoMode && apiBackend !== "d1")
+    throw new AppError(
+      "unsupported",
+      "Character sheets require the campaign database.",
+    );
+  const payload: Registration = {
+    targetPlayerId: input.targetPlayerId || undefined,
+    name: input.name.trim(),
+    classes: [
+      { label: input.className.trim(), level: input.level },
+      ...(input.additionalClasses ?? []),
+    ],
+    scores: input.scores,
+    exceptionalStrength: input.exceptionalStrength,
   };
-  const key = `pcm-character-create:v1:${getDraftScope()}`;
-  const fingerprint = JSON.stringify(payload);
-  let mutationId = input.clientMutationId;
-  if (apiBackend === "d1" && !isDemoMode && !mutationId) {
-    let pending: { fingerprint: string; mutationId: string } | undefined;
-    try {
-      pending = JSON.parse(appStorage.getItem(key) || "null");
-    } catch {
-      /* Replace an unreadable retry record before sending. */
+  const legacyKey = `pcm-character-create:v1:${getDraftScope()}`;
+  const fingerprint = canonicalJSON(payload);
+  let key = legacyKey,
+    mutationId = input.clientMutationId;
+  if (d1 && !mutationId) {
+    // An unrelated second character must not replace a lost first response.
+    const token = getSessionToken(),
+      scope = getDraftScope();
+    const hash = await requestFingerprint(fingerprint);
+    if (token !== getSessionToken() || scope !== getDraftScope())
+      throw new AppError("cancelled", "The active account changed.");
+    key = legacyKey + ":" + hash;
+    const legacy = appStorage.getItem(legacyKey);
+    if (legacy) {
+      try {
+        if (JSON.parse(legacy)?.fingerprint === fingerprint) key = legacyKey;
+      } catch {
+        /* Preserve unknown legacy data. */
+      }
     }
-    mutationId =
-      pending?.fingerprint === fingerprint &&
-      typeof pending.mutationId === "string"
-        ? pending.mutationId
-        : crypto.randomUUID();
-    appStorage.setItem(key, JSON.stringify({ fingerprint, mutationId }));
+    const previous = appStorage.getItem(key);
+    if (previous) {
+      try {
+        const saved = JSON.parse(previous);
+        if (typeof saved.mutationId !== "string" || !saved.mutationId)
+          throw Error();
+        mutationId = saved.mutationId;
+      } catch {
+        throw new AppError(
+          "storage",
+          "Cannot read the previous creation ID. Check the campaign roster before creating this character.",
+        );
+      }
+    } else {
+      mutationId = crypto.randomUUID();
+      appStorage.setItemDurably(
+        key,
+        JSON.stringify({
+          mutationId,
+          requestHash: hash,
+          ownerId:
+            payload.targetPlayerId ||
+            loadSharedRosterCache()?.currentPlayer.playerId,
+        }),
+      );
+    }
   }
-  const data = await postSheetAction<{ ok: true; character: SheetCharacter }>(
-    "character.create",
-    { ...payload, clientMutationId: mutationId },
-  );
+  const data = await postSheetAction("character.register", {
+    ...payload,
+    ...(input.confirmedSameNameIds?.length
+      ? { confirmedSameNameIds: input.confirmedSameNameIds }
+      : {}),
+    clientMutationId: mutationId,
+  });
   if (apiBackend === "d1" && !isDemoMode && mutationId) {
     try {
       if (
@@ -1637,16 +1003,13 @@ export async function updateSheetCharacter(input: {
       "rejected",
       "Refresh the character roster before saving these changes.",
     );
-  const result = await postSheetAction<{ ok: true; character: SheetCharacter }>(
-    "character.update",
-    {
-      characterId: input.characterId,
-      name: input.name,
-      class: input.className,
-      level: input.level,
-      expectedVersion: input.expectedVersion,
-    },
-  );
+  const result = await postSheetAction("character.update", {
+    characterId: input.characterId,
+    name: input.name,
+    class: input.className,
+    level: input.level,
+    expectedVersion: input.expectedVersion,
+  });
   return result.character;
 }
 
@@ -1663,10 +1026,7 @@ export async function deleteSheetCharacter(
       "rejected",
       "Refresh the character roster before deleting this character.",
     );
-  return postSheetAction<{ ok: true; deletedCharacterId: string }>(
-    "character.delete",
-    { characterId, expectedVersion },
-  );
+  return postSheetAction("character.delete", { characterId, expectedVersion });
 }
 
 export async function saveJournalEntry(input: {
@@ -1676,16 +1036,13 @@ export async function saveJournalEntry(input: {
   tags: string[];
   notes: string;
 }) {
-  const result = await postSheetAction<{ ok: true; entry: SheetJournalEntry }>(
-    "journal.create",
-    {
-      characterId: input.characterId,
-      clientMutationId: input.clientMutationId,
-      title: input.title,
-      category: input.tags.join(", "),
-      notes: input.notes,
-    },
-  );
+  const result = await postSheetAction("journal.create", {
+    characterId: input.characterId,
+    clientMutationId: input.clientMutationId,
+    title: input.title,
+    category: input.tags.join(", "),
+    notes: input.notes,
+  });
   return result.entry;
 }
 
@@ -1697,29 +1054,19 @@ export async function updateJournalEntry(input: {
   tags: string[];
   notes: string;
 }) {
-  const result = await postSheetAction<{ ok: true; entry: SheetJournalEntry }>(
-    "journal.update",
-    {
-      expectedUpdatedAt: input.expectedUpdatedAt,
-      entryId: input.entryId,
-      characterId: input.characterId,
-      title: input.title,
-      category: input.tags.join(", "),
-      notes: input.notes,
-    },
-  );
+  const result = await postSheetAction("journal.update", {
+    expectedUpdatedAt: input.expectedUpdatedAt,
+    entryId: input.entryId,
+    characterId: input.characterId,
+    title: input.title,
+    category: input.tags.join(", "),
+    notes: input.notes,
+  });
   return result.entry;
 }
 
-export async function deleteJournalEntry(input: {
-  expectedUpdatedAt?: string;
-  entryId: string;
-  characterId: string;
-}) {
-  return postSheetAction<{ ok: true; deletedEntryId: string }>(
-    "journal.delete",
-    input,
-  );
+export async function deleteJournalEntry(input: ApiInput<"journal.delete">) {
+  return postSheetAction("journal.delete", input);
 }
 
 export async function loadBackendStatus(): Promise<
@@ -1727,13 +1074,5 @@ export async function loadBackendStatus(): Promise<
 > {
   if (apiBackend !== "d1" || isDemoMode)
     throw new Error("Backend status is available for live D1 campaigns.");
-  const url = new URL(SCRIPT_URL);
-  url.searchParams.set("action", "backend.status");
-  url.searchParams.set("sessionToken", getSessionToken());
-  url.searchParams.set("_", String(Date.now()));
-  const response = await requestSheet(url.toString(), {
-    method: "GET",
-    cache: "no-store",
-  });
-  return response.json();
+  return getCampaignAction("backend.status", {});
 }

@@ -130,7 +130,15 @@ export function validateRecordFields(name, row, rowPath = "record") {
       number(row.mapY, `${rowPath}.mapY`);
       oneOf(
         row.status,
-        ["active", "completed", "failed", "cancelled"],
+        [
+          "active",
+          "completed",
+          "failed",
+          "cancelled",
+          "review",
+          "reported",
+          "closed",
+        ],
         `${rowPath}.status`,
       );
     } else {
@@ -165,8 +173,6 @@ export function validateWalletBackupFields(
     invalid("transactions", "an array", transactions);
   if (!Array.isArray(schedules))
     invalid("recurringExpenses", "an array", schedules);
-  if (transactions.length > 5000)
-    invalid("transactions", "at most 5000 transactions", transactions);
   if (schedules.length > 1000)
     invalid("recurringExpenses", "at most 1000 recurring expenses", schedules);
   const seen = new Set(),

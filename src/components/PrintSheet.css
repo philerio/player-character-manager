@@ -1,0 +1,316 @@
+body:has(.sheet-printer) {
+  overflow: hidden;
+}
+.sheet-printer {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #e5ded0;
+  color: #292019;
+  font:
+    1rem/1.45 Arial,
+    sans-serif;
+}
+.print-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 28px;
+  flex-wrap: wrap;
+  padding: 12px;
+  background: #fffaf1;
+  border-bottom: 1px solid #b18e60;
+  box-shadow: 0 3px 8px #4a2b1815;
+}
+.print-toolbar label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  cursor: pointer;
+}
+.print-toolbar input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--oxblood);
+}
+.sheet-printer button {
+  cursor: pointer;
+  border: 1px solid #b18e60;
+  padding: 10px 14px;
+  border-radius: 5px;
+  color: var(--oxblood);
+  background: #fffaf1;
+  font:
+    bold 1rem Georgia,
+    serif;
+}
+.print-toolbar button:last-child {
+  background: var(--oxblood);
+  color: white;
+  border-color: var(--oxblood);
+}
+.print-toolbar button:disabled {
+  opacity: 0.65;
+}
+.print-feedback {
+  max-width: 8.5in;
+  margin: 12px auto;
+  padding: 0 14px;
+  font-size: 0.88rem;
+  text-align: center;
+}
+.sheet-paper {
+  margin: 0 auto 30px;
+  max-width: 8.5in;
+  padding: 0.45in;
+  background: white;
+  box-shadow: 0 3px 17px #2d201c20;
+  color: #251f1c;
+  font:
+    10pt/1.25 Georgia,
+    serif;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.sheet-paper header {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  break-inside: avoid;
+}
+.sheet-paper header img {
+  width: 52pt;
+  height: 59pt;
+  object-fit: cover;
+  border: 1pt solid #8b7c70;
+}
+.sheet-paper small {
+  display: block;
+  font:
+    8pt/1.3 Arial,
+    sans-serif;
+  color: #534840;
+}
+.sheet-paper header > div:first-of-type > small,
+.paper-stats small:first-child {
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.paper-careers {
+  margin-left: auto;
+  text-align: right;
+}
+.sheet-paper h2,
+.sheet-paper h3 {
+  font-family: Georgia, serif;
+  color: #652f27;
+  letter-spacing: 0;
+  line-height: 1.08;
+}
+.sheet-paper h2 {
+  font-size: 22pt;
+  font-weight: normal;
+  margin: 3pt 0;
+}
+.sheet-paper h3 {
+  font-size: 12pt;
+  border-bottom: 1px solid #6d5c53;
+  margin: 9pt 0 3pt;
+  padding-bottom: 3pt;
+  break-after: avoid;
+}
+.sheet-paper p {
+  margin: 2pt 0;
+  orphans: 2;
+  widows: 2;
+}
+.sheet-paper .paper-line {
+  margin: 4pt 0;
+  break-inside: avoid;
+}
+.paper-text {
+  white-space: pre-wrap;
+}
+.paper-stats {
+  border-block: 2pt double #746359;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  text-align: center;
+  padding: 6pt 0;
+  margin: 7pt 0;
+  break-inside: avoid;
+}
+.paper-stats > div + div {
+  border-left: 0.5pt solid #998b81;
+}
+.paper-stats strong {
+  display: block;
+  font-size: 15pt;
+  margin-top: 2pt;
+}
+.sheet-paper table {
+  width: 100%;
+  min-width: 0;
+  display: table;
+  white-space: normal;
+  border-collapse: collapse;
+  background: transparent;
+  font:
+    9pt/1.25 Arial,
+    sans-serif;
+  color: inherit;
+}
+.sheet-paper tr {
+  break-inside: avoid;
+}
+.sheet-paper :is(th, td) {
+  text-align: center;
+  border: 0;
+  border-bottom: 0.5pt solid #cbc1bc;
+  padding: 2.5pt 4pt;
+  white-space: normal;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.sheet-paper th {
+  font-weight: 600;
+}
+.sheet-paper tr > :first-child,
+.sheet-paper .paper-scores td:nth-child(3) {
+  text-align: left;
+}
+.sheet-paper .paper-scores th {
+  width: 18%;
+}
+.sheet-paper .paper-scores td:nth-child(2) {
+  width: 12%;
+}
+.paper-combat {
+  display: grid;
+  gap: 14pt;
+  grid-template-columns: 1fr 1.15fr;
+  break-inside: avoid;
+}
+.sheet-paper .paper-items td:nth-child(3) {
+  text-align: left;
+}
+.sheet-paper .paper-items thead th:nth-child(3) {
+  text-align: left;
+}
+.paper-charts {
+  break-before: page;
+  margin-top: 32px;
+  border-top: 1px dashed #897262;
+  padding-top: 28px;
+}
+.sheet-paper .paper-armor,
+.sheet-paper .paper-matrix {
+  table-layout: fixed;
+  margin: 10pt 0;
+  break-inside: avoid;
+}
+.sheet-paper .paper-armor th:first-child {
+  width: 20%;
+}
+.sheet-paper .paper-matrix th:first-child {
+  width: 14%;
+}
+.sheet-paper :is(.paper-armor, .paper-matrix) :is(th, td) {
+  border: 1px solid #a89689;
+  padding: 5pt 2pt;
+}
+.sheet-paper .paper-armor thead {
+  font-size: 8pt;
+}
+@media screen and (max-width: 690px) {
+  .print-toolbar {
+    gap: 8px;
+    padding: 8px;
+  }
+  .print-toolbar label {
+    order: 3;
+    font-size: 0.83rem;
+  }
+  .print-toolbar button {
+    font-size: 0.88rem;
+  }
+  .sheet-paper {
+    padding: 14px;
+  }
+  .sheet-paper header {
+    flex-wrap: wrap;
+  }
+  .paper-careers {
+    width: 100%;
+    text-align: left;
+  }
+  .paper-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8pt 0;
+  }
+  .sheet-paper .paper-scores th {
+    width: 30%;
+  }
+  .sheet-paper .paper-scores td:nth-child(2) {
+    width: 16%;
+  }
+  .sheet-paper .paper-stats > div:nth-child(4) {
+    border-left: 0;
+  }
+  .paper-combat {
+    display: block;
+  }
+  .paper-charts {
+    overflow-x: auto;
+  }
+  .paper-charts table {
+    min-width: 540px;
+  }
+}
+@media print {
+  @page {
+    margin: 0.46in;
+    @bottom-right {
+      content: counter(page) " / " counter(pages);
+      font:
+        8pt Georgia,
+        serif;
+    }
+  }
+  html:has(.sheet-printer),
+  body:has(.sheet-printer) {
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    min-width: 0 !important;
+    background: white !important;
+  }
+  body:has(.sheet-printer) > :not(.sheet-printer),
+  .sheet-printer > :not(.sheet-paper) {
+    display: none !important;
+  }
+  .sheet-printer,
+  .sheet-paper {
+    position: static;
+    display: block;
+    overflow: visible;
+    max-width: none;
+    box-shadow: none;
+    margin: 0;
+    padding: 0;
+    background: white;
+  }
+  .paper-charts {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}

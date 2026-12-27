@@ -1,0 +1,93 @@
+.recruiter fieldset {
+  min-width: 0;
+  margin: 0;
+  border: none;
+  padding: 0;
+}
+.recruiter label:not(.service-row) {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+  margin: 0.8rem 0;
+  font-weight: 600;
+}
+.recruiter input:not([type="radio"]),
+.recruiter select {
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0.45rem;
+  border: 1px solid #b49572;
+  border-radius: 0.35rem;
+  background: #fffbf2;
+  color: #351f13;
+  font:
+    400 1rem system-ui,
+    sans-serif;
+}
+.recruiter label.service-row {
+  cursor: pointer;
+  padding: 0.25rem 0;
+}
+.recruiter label.service-row strong {
+  flex: 1;
+}
+.recruiter label.service-row input {
+  accent-color: #80182a;
+  width: 1rem;
+  height: 1rem;
+  min-height: 0;
+  margin: 0;
+  flex-shrink: 0;
+}
+.recruiter header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem;
+  border-bottom: 1px solid #b79973;
+  padding-bottom: 0.45rem;
+}
+.recruiter small {
+  color: #694b31;
+}
+.recruiter h2 {
+  margin: 0;
+}
+.recruiter h3 {
+  margin: 0.6rem 0 0.2rem;
+}
+.recruiter .service-row {
+  padding: 0.45rem 0;
+}
+.recruiter .recruit-cost {
+  margin: 0.6rem 0;
+}
+.recruit-kit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  column-gap: 1rem;
+}
+.recruit-kit label:not(.service-row) {
+  margin: 0.35rem 0;
+}
+@media (max-width: 520px) {
+  .recruit-kit label:not(.service-row) {
+    grid-template-columns: 5.25rem minmax(0, 1fr);
+    align-items: center;
+    font-size: 0.9rem;
+    margin: 0.22rem 0;
+  }
+  .recruiter .service-buy {
+    width: 100%;
+  }
+}
+.recruiter .recruit-refresh {
+  display: block;
+  margin: 0.65rem 0;
+}
+.recruiter [role="alert"] {
+  color: #80182a;
+}

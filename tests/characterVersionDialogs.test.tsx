@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import {
   DeleteCharacterModal,
   EditCharacterModal,
-} from "../src/components/AccountViews";
+} from "../src/components/CharacterDialogs";
 const character = {
   characterId: "hero",
   playerId: "player",
@@ -60,7 +60,7 @@ it("keeps deletion tied to the character and version shown when confirmation ope
   fireEvent.change(screen.getByRole("textbox"), {
     target: { value: "Original name" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));
+  fireEvent.click(screen.getByRole("button", { name: "Remove character" }));
   await waitFor(() =>
     expect(onDelete).toHaveBeenCalledWith({
       characterId: "hero",

@@ -1,0 +1,430 @@
+@media screen and (min-height: 540px) {
+  .campaign-header {
+    position: sticky;
+    top: 0;
+    z-index: 12;
+  }
+  html {
+    scroll-padding-top: calc(112px + env(safe-area-inset-top));
+  }
+}
+.campaign-bar,
+.campaign-strip,
+.desktop-nav,
+.brand-mark,
+.campaign-tools,
+.sheet-link,
+.referee-name,
+.campaign-date {
+  display: flex;
+  align-items: center;
+}
+.campaign-bar {
+  --bar-height: 66px;
+  padding: env(safe-area-inset-top) clamp(12px, 2vw, 40px) 0;
+  min-height: var(--bar-height);
+  background: var(--walnut);
+  color: #fffaf1;
+  gap: clamp(8px, 1.15vw, 24px);
+}
+.brand-mark {
+  gap: 11px;
+  font: 700 clamp(19px, 1.55vw, 25px) var(--font-heading);
+  white-space: nowrap;
+}
+.brand-mark img {
+  border-radius: 50%;
+}
+.desktop-nav {
+  align-self: stretch;
+}
+.nav-link,
+.campaign-tools > button,
+.sheet-link,
+.account-toggle,
+.campaign-date {
+  background: none;
+  border: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  cursor: pointer;
+  gap: 7px;
+  line-height: 1.2;
+}
+.campaign-bar
+  :is(
+    .nav-link,
+    .sheet-link,
+    .account-toggle,
+    .inbox-trigger,
+    .wallet-link
+  ):hover:enabled,
+.campaign-bar .account-toggle[aria-expanded="true"] {
+  background: #503628;
+}
+.campaign-bar button:focus-visible {
+  outline-color: #ffda8d;
+  outline-offset: -4px;
+}
+.nav-link:disabled,
+.campaign-tools button:disabled {
+  cursor: default;
+  opacity: 0.63;
+}
+.desktop-nav .nav-link {
+  padding: 0 clamp(10px, 1.05vw, 20px);
+  align-self: stretch;
+  white-space: nowrap;
+}
+.desktop-nav .nav-link svg,
+.mobile-nav,
+.compact-icon,
+.account-popover .compact-destination {
+  display: none;
+}
+.campaign-bar .active,
+.campaign-bar .active:hover:enabled {
+  font-weight: 700;
+  background: var(--nav-active);
+  box-shadow: inset 0 -4px #99d398;
+}
+.campaign-tools {
+  margin-left: auto;
+  align-self: stretch;
+}
+.campaign-tools > button {
+  height: 100%;
+}
+.nav-link b,
+.inbox-trigger b {
+  font: 700 12px/20px var(--font-body);
+  min-width: 20px;
+  padding-inline: 5px;
+  border-radius: 18px;
+  color: var(--walnut);
+  background: #f5d698;
+  text-align: center;
+}
+.character-identity {
+  position: relative;
+  min-width: 0;
+  font: 700 18px var(--font-heading);
+  border-left: 1px solid #ffffff52;
+  padding-left: 8px;
+}
+.sheet-link {
+  font: inherit;
+  max-width: 100%;
+  padding-inline: 6px;
+}
+.referee-name {
+  gap: 9px;
+  white-space: nowrap;
+  padding-left: 8px;
+}
+.sheet-link small {
+  display: block;
+  text-align: left;
+  font: 12px/1.2 var(--font-body);
+  color: #f6dfbd;
+  margin-top: 2px;
+}
+.sheet-link svg {
+  flex-shrink: 0;
+}
+.sheet-link span,
+.campaign-strip .campaign-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.character-identity .character-loading-indicator {
+  position: absolute;
+  inset: auto 0 -7px;
+  font: 11px var(--font-body);
+  color: inherit;
+}
+.character-identity .character-loading-indicator progress {
+  accent-color: #99d398;
+}
+.account-options {
+  position: relative;
+}
+.account-toggle {
+  padding: 0;
+}
+.account-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 25;
+  width: min(282px, calc(100vw - 24px));
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+  color: var(--ink);
+  background: var(--paper);
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 6px 24px #25150935;
+  overflow-wrap: anywhere;
+}
+.account-popover button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.account-popover button:hover {
+  background: var(--table-head);
+}
+.account-popover button:focus-visible {
+  outline-color: var(--focus);
+}
+.session-info {
+  display: grid;
+  gap: 4px;
+  padding: 10px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 4px;
+}
+.session-info span,
+.account-popover .app-version {
+  font-size: 14px;
+  color: var(--muted);
+}
+.account-popover .app-version {
+  display: block;
+  padding: 10px;
+  font-size: 12px;
+}
+.account-popover .sign-out-button {
+  color: var(--oxblood);
+}
+.campaign-strip {
+  min-height: 40px;
+  padding-inline: clamp(12px, 2vw, 40px);
+  border-bottom: 1px solid var(--rule);
+  background: #f3ecdf;
+  font-size: 14px;
+  gap: 8px;
+}
+.campaign-strip .campaign-name {
+  font-weight: 600;
+}
+.campaign-date {
+  margin-left: auto;
+  min-height: 40px;
+  padding: 0;
+  gap: 14px;
+  white-space: nowrap;
+}
+.campaign-date time {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.campaign-date > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid #cdb794;
+  border-radius: 6px;
+  background: #fffaf1;
+  padding: 4px 10px;
+  min-height: 30px;
+  box-shadow: 0 1px 1px #4329090b;
+}
+.campaign-date:hover > span,
+.campaign-date:focus-visible > span {
+  background: #fffcf7;
+  border-color: #95683e;
+}
+.account-status {
+  color: var(--oxblood);
+  font-weight: 600;
+  margin-left: auto;
+}
+.campaign-date + .account-status {
+  margin-left: 10px;
+}
+@media (max-width: 1300px) {
+  .brand-mark span {
+    display: none;
+  }
+  .campaign-bar {
+    gap: 8px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 1100px) {
+  .desktop-nav .nav-link {
+    padding-inline: 10px;
+  }
+  .campaign-tools > button span {
+    display: none;
+  }
+  .campaign-tools > button {
+    padding: 0;
+  }
+  .campaign-tools .inbox-trigger b {
+    position: absolute;
+    right: -3px;
+    top: 6px;
+  }
+  .character-identity {
+    font-size: 16px;
+  }
+}
+@media (max-width: 900px) {
+  :root {
+    --bottom-bar: calc(68px + env(safe-area-inset-bottom));
+  }
+  html {
+    scroll-padding-bottom: calc(var(--bottom-bar) + 10px);
+  }
+  .app-shell {
+    padding-bottom: var(--bottom-bar);
+  }
+  .desktop-nav,
+  .brand-mark,
+  .wide-icon,
+  .sheet-link svg:first-child,
+  .referee-name svg {
+    display: none;
+  }
+  .campaign-bar {
+    --bar-height: 56px;
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .account-options {
+    order: -1;
+  }
+  .account-popover {
+    left: 0;
+    right: auto;
+    max-height: calc(100dvh - var(--bottom-bar) - 92px);
+  }
+  .compact-icon,
+  .account-popover .compact-destination {
+    display: flex;
+  }
+  .character-identity {
+    font-size: 19px;
+    border: 0;
+    padding: 0;
+    flex: 1;
+  }
+  .character-identity .character-loading-indicator {
+    bottom: -4px;
+  }
+  .sheet-link {
+    padding-inline: 2px;
+    gap: 4px;
+  }
+  .referee-name {
+    padding: 0;
+  }
+  .campaign-tools {
+    order: 1;
+    gap: 4px;
+  }
+  .campaign-tools .inbox-trigger b {
+    top: 3px;
+  }
+  .campaign-strip {
+    min-height: 36px;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0 7px;
+  }
+  .campaign-strip .campaign-name:has(+ .campaign-date) {
+    display: none;
+  }
+  .campaign-strip .campaign-date,
+  .campaign-strip .account-status {
+    margin-left: 0;
+  }
+  .campaign-strip .account-status {
+    padding: 6px 0;
+  }
+  .campaign-date {
+    min-height: 36px;
+    font-size: 14px;
+  }
+  .mobile-nav {
+    position: fixed;
+    z-index: 20;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    align-items: stretch;
+    min-height: var(--bottom-bar);
+    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+    border-top: 1px solid var(--rule);
+    background: var(--paper);
+    color: var(--walnut);
+  }
+  .mobile-nav .nav-link {
+    flex: 1 0 0;
+    flex-direction: column;
+    min-width: 0;
+    padding: 5px 1px;
+    gap: 6px;
+    font-size: clamp(10px, 2.9vw, 13px);
+    letter-spacing: -0.015em;
+  }
+  .mobile-nav .nav-link:is(.roster-link, [aria-label="Territories"]) {
+    flex-grow: 1.16;
+  }
+  .mobile-nav .active {
+    color: var(--oxblood);
+    font-weight: bold;
+  }
+  .mobile-nav .active::after {
+    content: "";
+    height: 3px;
+    width: min(80%, 68px);
+    background: currentColor;
+    position: absolute;
+    bottom: 4px;
+  }
+  .mobile-nav .nav-link:focus-visible {
+    outline-offset: -3px;
+  }
+  .mobile-nav b {
+    position: absolute;
+    top: 3px;
+    left: calc(50% + 3px);
+    background: var(--oxblood);
+    color: white;
+    font-size: 11px;
+    line-height: 18px;
+  }
+}
+@media (max-width: 360px) {
+  .campaign-bar {
+    padding-inline: 4px;
+    gap: 0;
+  }
+  .character-identity {
+    font-size: 17px;
+  }
+  .campaign-tools {
+    gap: 0;
+  }
+}

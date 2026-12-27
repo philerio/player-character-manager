@@ -1,3 +1,4 @@
+import { versionHeader, apiVersion } from "../shared/apiContracts";
 import { afterEach, expect, it, vi } from "vitest";
 import { createMockBootstrap } from "../src/app/mockData";
 import { requestCampaign } from "../src/app/transport";
@@ -31,6 +32,9 @@ it("uses the D1 endpoint and isolates sessions, caches and drafts from Sheets an
   const api = await import("../src/google-sheets-api");
   await api.loadSheetData("demo-character");
   const url = new URL(String(network.mock.calls[0][0]));
+  expect(
+    new Headers(network.mock.calls[0][1]?.headers).get(versionHeader),
+  ).toBe(apiVersion);
   expect(url.origin).toBe("https://staging.example.test");
   expect(url.searchParams.get("sessionToken")).toBe("d1-session");
   expect(url.searchParams.has("accessKey")).toBe(false);

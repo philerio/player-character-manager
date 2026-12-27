@@ -1,0 +1,8 @@
+{
+  "overrides": [
+    {
+      "files": ["wrangler.jsonc", "wrangler.ui.jsonc"],
+      "options": { "parser": "json" }
+    }
+  ]
+}

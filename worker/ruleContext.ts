@@ -1,16 +1,20 @@
+import { validDay } from "../shared/obligations";
+import { civilDayMs, startOfWorldDay } from "../shared/worldClock";
+import { requireDm, requireOwnerOrDm, requireTerritories } from "./permissions";
 import { ApiError } from "./errors";
 export type Row = Record<string, any>;
 export type RuleContext = {
+  scouting?: Awaited<ReturnType<typeof import("./scoutTime").timeScouts>>;
   sheets: Record<string, Row[]>;
   player: Row;
   timeZone: string;
+  legacyZone?: string;
   notifications: Array<{
     key: string;
     characterId: string;
     event: string;
     data: Row;
   }>;
-  webhook: string;
 };
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 const columns: Record<string, string[]> = {
@@ -18,6 +22,23 @@ const columns: Record<string, string[]> = {
     "scheduleId characterId label pp gp sp cp note frequency startDate occurrenceCount active createdAt createdBy sourceType sourceId delinquentSince".split(
       " ",
     ),
+};
+export const formatDate = (date: Date, timeZone: string, pattern: string) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .formatToParts(date)
+      .map((p) => [p.type, p.value]),
+  );
+  if (pattern === "M") return String(Number(parts.month));
+  if (pattern === "yyyy-MM") return `${parts.year}-${parts.month}`;
+  if (pattern === "yyyy-MM-dd")
+    return `${parts.year}-${parts.month}-${parts.day}`;
+  throw new Error("Unsupported campaign calendar format.");
 };
 /** In-memory storage adapter for the synchronous, existing campaign calculations. */
 export function createRuleContext(context: RuleContext) {
@@ -33,41 +54,21 @@ export function createRuleContext(context: RuleContext) {
     if (!row) throw new ApiError(404, "The campaign record no longer exists.");
     Object.assign(row, clone(patch));
   };
-  const requireDm_ = (player: Row) => {
-    if (player.role !== "dm")
-      throw new ApiError(403, "Only the DM can perform this action.");
-  };
+  const requireDm_ = requireDm;
   const requireCharacterAccess_ = (player: Row, id: string) => {
     const row = rows("Characters").find(
       (r) => r.characterId === id && r.active !== false,
     );
-    if (!row || (player.role !== "dm" && row.playerId !== player.playerId))
-      throw new ApiError(403, "Access denied.");
+    if (!row) throw new ApiError(403, "Access denied.");
+    requireOwnerOrDm(player.role, player.playerId, row.playerId);
     return clone(row);
   };
   const requireTerritoryAccess_ = (player: Row, id: string) => {
     const character = requireCharacterAccess_(player, id);
-    if (player.role !== "dm" && !player.territoriesEnabled)
-      throw new ApiError(403, "Territories are disabled for this account.");
+    requireTerritories(player);
     return character;
   };
-  const formatDate = (date: Date, timeZone: string, pattern: string) => {
-    const parts = Object.fromEntries(
-      new Intl.DateTimeFormat("en-US", {
-        timeZone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      })
-        .formatToParts(date)
-        .map((p) => [p.type, p.value]),
-    );
-    if (pattern === "M") return String(Number(parts.month));
-    if (pattern === "yyyy-MM") return `${parts.year}-${parts.month}`;
-    if (pattern === "yyyy-MM-dd")
-      return `${parts.year}-${parts.month}-${parts.day}`;
-    throw new Error("Unsupported campaign calendar format.");
-  };
+
   const getSheet_ = (sheet: string) => {
     const headers = [
       ...new Set([
@@ -97,44 +98,13 @@ export function createRuleContext(context: RuleContext) {
       getDataRange: () => ({ getValues: values }),
     };
   };
-  const calendarMidnight = (value: string) => {
-    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
-    if (!match) throw new ApiError(400, "Choose a valid calendar date.");
-    const midnight = Date.UTC(
-      Number(match[1]),
-      Number(match[2]) - 1,
-      Number(match[3]),
-    );
-    if (new Date(midnight).toISOString().slice(0, 10) !== value)
+  const calendarMidnight = (value: string, legacy = false) => {
+    if (!validDay(value) || Number(value.slice(0, 4)) < 1000)
       throw new ApiError(400, "Choose a valid calendar date.");
-    let instant = midnight;
-    const formatter = new Intl.DateTimeFormat("en-US", {
-      timeZone: context.timeZone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hourCycle: "h23",
-    });
-    for (let i = 0; i < 3; i++) {
-      const parts = Object.fromEntries(
-        formatter
-          .formatToParts(new Date(instant))
-          .map((p) => [p.type, p.value]),
-      );
-      const wall = Date.UTC(
-        Number(parts.year),
-        Number(parts.month) - 1,
-        Number(parts.day),
-        Number(parts.hour),
-        Number(parts.minute),
-        Number(parts.second),
-      );
-      instant += midnight - wall;
-    }
-    return new Date(instant);
+    const zone = legacy
+      ? (context.legacyZone ?? context.timeZone)
+      : context.timeZone;
+    return new Date(startOfWorldDay({ zone }, Date.parse(value) / civilDayMs));
   };
   const enqueue = (event: string, mission: Row) => {
     context.notifications.push({
@@ -161,7 +131,6 @@ export function createRuleContext(context: RuleContext) {
       );
     },
     withLock_: <T>(fn: () => T) => fn(),
-    getDiscordWebhookForPlayer_: () => context.webhook,
     sendScoutingMissionDiscord_: (_territory: Row, mission: Row) =>
       enqueue("scouting", mission),
     sendCustomMissionDiscord_: (mission: Row) => enqueue("custom", mission),

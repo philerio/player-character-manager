@@ -1,0 +1,107 @@
+.party-panel.water-panel form {
+  display: block;
+}
+.water-panel fieldset {
+  display: grid;
+  gap: 8px;
+}
+.water-panel fieldset fieldset,
+.water-option {
+  padding: 10px 0;
+  border-top: 1px solid var(--rule);
+}
+.water-panel legend {
+  font:
+    bold 18px Georgia,
+    serif;
+  color: #402819;
+  padding: 8px 0;
+}
+.water-panel select {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  background: #fffdf8;
+  color: #33291e;
+  border: 1px solid #948670;
+  border-radius: 4px;
+  padding: 6px;
+  font:
+    15px system-ui,
+    sans-serif;
+}
+.water-panel label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  min-height: 36px;
+  font-size: 14px;
+}
+.water-panel input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 0;
+  accent-color: #245238;
+}
+.water-panel button {
+  margin-block: 4px;
+}
+.water-panel summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 600;
+}
+.water-panel .vessel-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr));
+  gap: 2px 8px;
+}
+.water-panel .water-option button,
+.water-panel .voyage-preview button {
+  display: block;
+  width: 100%;
+}
+.water-panel .voyage-preview p {
+  margin: 8px 0;
+}
+.water-panel .voyage-preview > strong,
+.water-panel .water-option > strong {
+  font:
+    bold 18px Georgia,
+    serif;
+  color: #402819;
+}
+.dock-menu {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: clamp(10px, 3vw, 24px);
+  color: #402819;
+}
+.water-panel .ticket-fare {
+  margin: 14px 0;
+  padding: 8px 0 12px;
+  border-block: 1px solid var(--rule);
+  min-inline-size: 0;
+}
+.water-panel .ticket-passenger {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.water-panel .ticket-passenger label:first-child {
+  flex: 1 1 165px;
+  min-width: 0;
+}
+.water-panel .ticket-passenger label + label {
+  flex: 0 1 85px;
+}
+.water-panel .ticket-passenger output {
+  display: block;
+  color: #245238;
+  line-height: 40px;
+  font-weight: bold;
+}

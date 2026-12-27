@@ -1,18 +1,19 @@
-import { type SheetCharacter } from "../google-sheets-api";
+export type CharacterSection =
+  "wallet" | "territories" | "journal" | "retainers" | "record-status";
 
 export type Section =
-  "wallet" | "territories" | "journal" | "retainers" | "player-management";
+  | CharacterSection
+  | "world"
+  | "player-management"
+  | "command-center"
+  | "administration";
 
-export type CoinType = "pp" | "gp" | "sp" | "cp";
-
-export type CoinBalances = Record<CoinType, number>;
-
-export const coinValueInCopper: CoinBalances = {
-  pp: 1000,
-  gp: 200,
-  sp: 10,
-  cp: 1,
-};
+import {
+  coinValueInCopper,
+  type CoinBalances,
+  type CoinType,
+} from "../../shared/coins";
+export { coinValueInCopper, type CoinBalances, type CoinType };
 
 export function hashId(value: string) {
   return value.split("").reduce((hash, character) => {
@@ -20,14 +21,15 @@ export function hashId(value: string) {
   }, 0);
 }
 
+let ledgerDates: Intl.DateTimeFormat | undefined;
 export function formatLedgerDate(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? ""
-    : date.toLocaleString([], {
-        dateStyle: "medium",
-        timeStyle: "short",
-      });
+  if (Number.isNaN(date.getTime())) return "";
+  ledgerDates ??= new Intl.DateTimeFormat([], {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  return ledgerDates.format(date);
 }
 
 export function formatCalendarDate(value: string) {
@@ -47,51 +49,11 @@ export function formatCalendarDate(value: string) {
       });
 }
 
-export const CHARACTER_CLASSES = [
-  "Cleric",
-  "Druid",
-  "Fighter",
-  "Paladin",
-  "Ranger",
-  "Magic-User",
-  "Illusionist",
-  "Thief",
-  "Assassin",
-  "Monk",
-  "Bard",
-  "Other",
-] as const;
-
-export function canonicalCharacterClass(value: string) {
-  const normalized = value
-    .trim()
-    .toLowerCase()
-    .replace(/[–—]/g, "-")
-    .replace(/\s+/g, " ");
-  if (normalized === "magic user" || normalized === "magic-user")
-    return "Magic-User";
-  return (
-    CHARACTER_CLASSES.find(
-      (className) => className.toLowerCase() === normalized,
-    ) || "Other"
-  );
-}
-
-export function domainTaxRateSp(
-  character: Pick<SheetCharacter, "class" | "level"> | null | undefined,
-) {
-  if (!character) return 0;
-  const className = canonicalCharacterClass(character.class);
-  const level = Math.max(0, Math.floor(Number(character.level) || 0));
-  if (className === "Fighter" && level >= 9) return 7;
-  if (className === "Cleric" && level >= 9) return 9;
-  if (
-    (className === "Magic-User" || className === "Illusionist") &&
-    level >= 12
-  )
-    return 5;
-  return 0;
-}
+export {
+  CHARACTER_CLASSES,
+  canonicalCharacterClass,
+  domainTaxRateSp,
+} from "../../shared/characterClasses";
 
 /** UI-only state; campaign records stay in the API contracts. */
 export type AppModal =

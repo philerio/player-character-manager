@@ -18,3 +18,8 @@ export const isDemoMode =
     ["player", "dm"].includes(
       new URLSearchParams(window.location.search).get("demo") || "",
     ));
+
+export const databaseWallet =
+  apiBackend === "d1" &&
+  !isDemoMode &&
+  import.meta.env.VITE_DATABASE_WALLET === "true";

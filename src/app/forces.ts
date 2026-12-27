@@ -2,6 +2,12 @@ import { type FightingForceGroup } from "../google-sheets-api";
 
 export const FORCE_ARMOR_OPTIONS = [
   { name: "None", ac: 10 },
+  { name: "Leather armor", ac: 8 },
+  { name: "Padded armor", ac: 8 },
+  { name: "Studded leather", ac: 7 },
+  { name: "Ring mail", ac: 7 },
+  { name: "Splint mail", ac: 4 },
+  { name: "Banded mail", ac: 4 },
   { name: "Leather or padded armor", ac: 8 },
   { name: "Studded leather or ring mail", ac: 7 },
   { name: "Scale mail", ac: 6 },

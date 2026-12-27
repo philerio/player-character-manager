@@ -103,14 +103,14 @@ it("keeps background save status quiet while retaining pending, offline, error, 
     phase: "Sending pending journal changes…",
     error: "",
     pending: true,
-    dm: true,
+    held: false,
     progress: { completed: 0, total: 1, label: "Saving journal" },
     refresh: vi.fn(async () => {}),
   };
   const { rerender } = render(<WorkflowStatus {...props} />);
   expect(screen.queryByRole("progressbar", { hidden: true })).toBeNull();
   expect(
-    screen.getByText("Saved locally · DM changes await Push to Sheet"),
+    screen.getByText("On this device · Waiting to save automatically"),
   ).toBeTruthy();
   expect(
     screen.getByRole<HTMLButtonElement>("button", {
@@ -123,6 +123,8 @@ it("keeps background save status quiet while retaining pending, offline, error, 
       .getByRole("complementary", { hidden: true })
       .getAttribute("aria-busy"),
   ).toBe("false");
+  rerender(<WorkflowStatus {...props} held />);
+  expect(screen.getByText("Earlier DM edits need review")).toBeTruthy();
   rerender(<WorkflowStatus {...props} online={false} />);
   expect(screen.getByText("Offline · Showing saved data")).toBeTruthy();
   rerender(<WorkflowStatus {...props} error="Campaign unavailable" />);

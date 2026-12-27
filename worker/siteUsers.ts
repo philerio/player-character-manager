@@ -1,3 +1,4 @@
+import type { SessionAccess } from "./permissions";
 import { ApiError } from "./errors";
 
 type UserRow = {
@@ -10,7 +11,6 @@ type UserRow = {
   is_referee: number;
   data: string;
 };
-type SiteActor = { id: string; site_admin: number };
 const publicUser = (row: UserRow) => ({
   id: row.id,
   email: row.email,
@@ -23,16 +23,15 @@ const publicUser = (row: UserRow) => ({
 });
 export async function siteUsersAction(
   db: D1Database,
-  actor: SiteActor,
+  access: SessionAccess,
   action: string,
   input: Record<string, unknown>,
 ) {
-  if (actor.site_admin !== 1)
-    throw new ApiError(403, "Site administrator access required.");
+  const actor = access.player;
   if (action === "site.users.list") {
     const rows = await db
       .prepare(
-        "SELECT id,email,active,role,site_admin,club_role,is_referee,data FROM players ORDER BY email COLLATE NOCASE",
+        "SELECT id,email,active,role,site_admin,club_role,is_referee,data FROM players p WHERE p.active=1 OR NOT EXISTS(SELECT 1 FROM roster_changes r WHERE r.player_id=p.id AND r.operation='delete') ORDER BY email COLLATE NOCASE",
       )
       .all<UserRow>();
     return { ok: true, users: rows.results.map(publicUser) };
@@ -58,19 +57,20 @@ export async function siteUsersAction(
   if (!user) throw new ApiError(404, "User not found.");
   if (!user.active)
     throw new ApiError(400, "Inactive accounts cannot be changed.");
-  const updated = await db
-    .prepare(
-      "UPDATE players SET site_admin=?,club_role=?,is_referee=? WHERE id=? AND active=1 AND EXISTS (SELECT 1 FROM players actor WHERE actor.id=? AND actor.active=1 AND actor.site_admin=1) AND (?=1 OR site_admin=0 OR (SELECT COUNT(*) FROM players WHERE active=1 AND site_admin=1)>1) RETURNING id,email,active,role,site_admin,club_role,is_referee,data",
-    )
-    .bind(
-      input.isSiteAdmin ? 1 : 0,
-      input.clubRole,
-      input.isReferee ? 1 : 0,
-      input.userId,
-      actor.id,
-      input.isSiteAdmin ? 1 : 0,
-    )
-    .first<UserRow>();
+  const updated = await access.first<UserRow>(
+    db
+      .prepare(
+        "UPDATE players SET site_admin=?,club_role=?,is_referee=? WHERE id=? AND active=1 AND EXISTS (SELECT 1 FROM players actor WHERE actor.id=? AND actor.active=1 AND actor.site_admin=1) AND (?=1 OR site_admin=0 OR (SELECT COUNT(*) FROM players WHERE active=1 AND site_admin=1)>1) RETURNING id,email,active,role,site_admin,club_role,is_referee,data",
+      )
+      .bind(
+        input.isSiteAdmin ? 1 : 0,
+        input.clubRole,
+        input.isReferee ? 1 : 0,
+        input.userId,
+        actor.id,
+        input.isSiteAdmin ? 1 : 0,
+      ),
+  );
   if (!updated)
     throw new ApiError(
       409,

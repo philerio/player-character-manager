@@ -1,0 +1,139 @@
+.coin-store {
+  margin: auto;
+  width: min(94vw, 530px);
+  max-height: 90dvh;
+  padding: 0;
+  background: #fbf6eb;
+  color: #351f13;
+  border: 1px solid #a78558;
+  border-radius: 9px;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.coin-store::backdrop {
+  background: #180b09ab;
+}
+.coin-store > div {
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.coin-store header,
+.coin-store li,
+.coin-source {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.coin-store header {
+  padding: 0 0 12px;
+  border-bottom: 1px solid #b79d7a;
+}
+.coin-store h2 {
+  font:
+    bold 27px Georgia,
+    serif;
+  color: inherit;
+  margin: 0;
+}
+.coin-store p {
+  margin: 12px 0;
+}
+.coin-store fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.coin-store ul {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+  max-height: 26dvh;
+  overflow: auto;
+}
+.coin-store li {
+  padding: 10px 0;
+  border-top: 1px solid #ccb99c;
+}
+.coin-store li div {
+  flex: 1;
+  min-width: 0;
+}
+.coin-store li span {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.coin-store label,
+.coin-source {
+  display: block;
+  font-weight: 600;
+  margin: 12px 0 0;
+}
+.coin-source button {
+  margin-left: 6px;
+}
+.coin-store input,
+.coin-store button {
+  font: inherit;
+  min-height: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  color: inherit;
+  background: #fffcf6;
+  border: 1px solid #b19a78;
+  border-radius: 5px;
+  padding: 6px 9px;
+}
+.coin-store button {
+  font-weight: 600;
+  cursor: pointer;
+}
+.coin-store button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.coin-store input {
+  width: 100%;
+  font-size: 16px;
+  display: block;
+  margin-top: 4px;
+}
+.coin-inputs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.coin-store .coin-confirm {
+  background: #791624;
+  color: white;
+  width: 100%;
+}
+.coin-store [role="status"] {
+  color: #255633;
+}
+.coin-store [role="alert"] {
+  color: #852b22;
+}
+@media (max-width: 480px) {
+  .coin-store li {
+    flex-wrap: wrap;
+  }
+  .coin-store li div {
+    flex-basis: 100%;
+  }
+  .coin-store li button {
+    flex: 1;
+  }
+  .coin-store > div {
+    padding: 14px;
+  }
+  .coin-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

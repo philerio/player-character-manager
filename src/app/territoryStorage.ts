@@ -1,8 +1,11 @@
+import { campaignPermissions } from "../../shared/permissions";
+import { apiBackend, isDemoMode } from "./runtime";
 import { territoryHexKey } from "./territoryRules";
 import { appStorage } from "./storage";
 
 import {
   getDraftScope,
+  rosterForCheck,
   getSessionToken,
   type SheetTerritory,
   type SheetScoutingMission,
@@ -11,10 +14,17 @@ import {
 } from "../google-sheets-api";
 
 export type TerritoryLocalOperation =
-  | { id: string; kind: "tithe"; territoryId: string; payChurchTithe: boolean }
+  | {
+      id: string;
+      kind: "tithe";
+      territoryId: string;
+      payChurchTithe: boolean;
+      expectedTithe?: boolean;
+    }
   | {
       id: string;
       kind: "fields";
+      expectedFields?: number[];
       territoryId: string;
       hexId: string;
       cerealFields: number;
@@ -50,8 +60,9 @@ export type TerritoryLocalOperation =
         men: number;
       }>;
       officerRetainerId?: string;
-      startedAt: string;
-      durationDays: number;
+      // Preserved solely to replay a pre-03.7 command with its original hash.
+      startedAt?: string;
+      durationDays?: number;
     }
   | {
       id: string;
@@ -75,6 +86,7 @@ export type TerritoryLocalOperation =
   | { id: string; kind: "scouting-dismiss"; missionId: string };
 
 export type TerritoryLocalDraft = {
+  autoSave?: boolean;
   characterId: string;
   territories: SheetTerritory[];
   scoutingMissions: SheetScoutingMission[];
@@ -131,8 +143,49 @@ export function mergePublishedTerritoryReveals(
 
 const TERRITORY_DRAFT_PREFIX = "pcm-territory-draft:v1:";
 
-function territoryDraftKey(characterId: string) {
-  return `${TERRITORY_DRAFT_PREFIX}${getDraftScope()}:${characterId}`;
+// Separate DM working copies can contain unrevealed maps. Older untagged
+// drafts stay recoverable by the same account at the appropriate access level.
+export function territoryKeys(characterId: string) {
+  const normal = TERRITORY_DRAFT_PREFIX + getDraftScope() + ":" + characterId;
+  const previous =
+    TERRITORY_DRAFT_PREFIX +
+    (getSessionToken() || "anonymous") +
+    ":" +
+    characterId;
+  const roster = apiBackend === "d1" && !isDemoMode ? rosterForCheck() : null;
+  if (!roster) return [normal, previous];
+  const permissions = campaignPermissions(roster.currentPlayer);
+  if (
+    !permissions.territories ||
+    !roster.characters.some((c) => c.characterId === characterId)
+  )
+    return [];
+  const keys = [normal + ":" + roster.currentPlayer.role];
+  for (const key of new Set([normal, previous])) {
+    const raw = appStorage.getItem(key);
+    if (!raw) continue;
+    try {
+      const draft = JSON.parse(raw) as TerritoryLocalDraft;
+      const dmOnly =
+        draft.operations.some((op) => op.kind === "hex") ||
+        draft.territoryHexes.some(
+          (hex) =>
+            hex.isDiscovered === false ||
+            "dmOnlyInformation" in hex ||
+            "reaction" in hex,
+        ) ||
+        draft.territories.some(
+          (t) => "workbookFileId" in t || "poiMapFileId" in t,
+        ) ||
+        draft.scoutingMissions.some(
+          (m) => "encounterRoll" in m || "reactionRoll" in m,
+        );
+      if (!dmOnly || permissions.isDm) keys.push(key);
+    } catch {
+      /* Leave unreadable drafts available for recovery. */
+    }
+  }
+  return keys;
 }
 
 export function loadTerritoryDraft(
@@ -140,11 +193,9 @@ export function loadTerritoryDraft(
 ): TerritoryLocalDraft | null {
   if (!characterId || typeof window === "undefined") return null;
   try {
-    const raw =
-      appStorage.getItem(territoryDraftKey(characterId)) ||
-      appStorage.getItem(
-        `${TERRITORY_DRAFT_PREFIX}${getSessionToken() || "anonymous"}:${characterId}`,
-      );
+    const raw = territoryKeys(characterId)
+      .map((key) => appStorage.getItem(key))
+      .find(Boolean);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as TerritoryLocalDraft;
     if (
@@ -153,7 +204,26 @@ export function loadTerritoryDraft(
       !Array.isArray(parsed.scoutingMissions) ||
       !Array.isArray(parsed.customMissions) ||
       !Array.isArray(parsed.territoryHexes) ||
-      !Array.isArray(parsed.operations)
+      !Array.isArray(parsed.operations) ||
+      [
+        ...parsed.territories,
+        ...parsed.territoryHexes,
+        ...parsed.scoutingMissions,
+        ...parsed.customMissions,
+      ].some((r) => r?.characterId !== characterId) ||
+      parsed.operations.some(
+        (op) =>
+          !op?.id ||
+          ![
+            "hex",
+            "fields",
+            "tithe",
+            "custom-start",
+            "scouting-start",
+            "scouting-view",
+            "scouting-dismiss",
+          ].includes(op.kind),
+      )
     )
       return null;
     return parsed;
@@ -164,18 +234,23 @@ export function loadTerritoryDraft(
 
 export function saveTerritoryDraft(draft: TerritoryLocalDraft) {
   if (typeof window === "undefined") return;
-  appStorage.setItem(
-    territoryDraftKey(draft.characterId),
-    JSON.stringify(draft),
-  );
+  const [key] = territoryKeys(draft.characterId);
+  if (!key)
+    throw new Error("Territory access has changed. Refresh before editing.");
+  if (
+    appStorage.getItem(key) !== null &&
+    !loadTerritoryDraft(draft.characterId)
+  )
+    throw new Error(
+      "The previous territory draft cannot be read. Download the working copy before editing.",
+    );
+  appStorage.setItem(key, JSON.stringify(draft));
 }
 
 export function clearTerritoryDraft(characterId: string) {
   if (!characterId || typeof window === "undefined") return;
-  appStorage.removeItem(territoryDraftKey(characterId));
-  appStorage.removeItem(
-    `${TERRITORY_DRAFT_PREFIX}${getSessionToken() || "anonymous"}:${characterId}`,
-  );
+  if (!loadTerritoryDraft(characterId)) return;
+  for (const key of territoryKeys(characterId)) appStorage.removeItem(key);
 }
 
 export function localMissionStamp() {
@@ -204,22 +279,83 @@ export type LocalScoutingTimer = {
 
 const SCOUTING_TIMER_PREFIX = "pcm-scouting-timers:v1:";
 
-function scoutingTimerKey(characterId: string) {
-  return `${SCOUTING_TIMER_PREFIX}${getSessionToken() || "anonymous"}:${characterId}`;
+// A temporary row in the draft can survive a crash before the timer is
+// written. Only the campaign can replace its local ID with a mission ID.
+function provisionalMission(id?: string, clientId?: string) {
+  return (
+    apiBackend === "d1" &&
+    !isDemoMode &&
+    (typeof id !== "string" || id === clientId || id.startsWith("local-"))
+  );
 }
 
+export function timerKeys(characterId: string) {
+  const session =
+    SCOUTING_TIMER_PREFIX +
+    (getSessionToken() || "anonymous") +
+    ":" +
+    characterId;
+  if (apiBackend !== "d1" || isDemoMode) return [session];
+  const roster = rosterForCheck();
+  if (
+    !roster ||
+    !campaignPermissions(roster.currentPlayer).territories ||
+    !roster.characters.some((c) => c.characterId === characterId)
+  )
+    return [];
+  return [
+    "pcm-scouting-timers:v2:" +
+      roster.currentPlayer.playerId +
+      ":" +
+      characterId +
+      ":" +
+      roster.currentPlayer.role,
+    session,
+  ];
+}
+
+function parseTimers(
+  key: string,
+  characterId: string,
+): LocalScoutingTimer[] | null {
+  try {
+    const raw = appStorage.getItem(key);
+    if (raw === null) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) &&
+      parsed.every(
+        (t) =>
+          t?.characterId === characterId &&
+          typeof t.clientMissionId === "string" &&
+          t.clientMissionId &&
+          typeof t.territoryId === "string" &&
+          typeof t.hexNumber === "string" &&
+          Array.isArray(t.allocations) &&
+          Number.isFinite(Date.parse(t.completesAt)),
+      )
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
 export function loadLocalScoutingTimers(
   characterId: string,
 ): LocalScoutingTimer[] {
   if (!characterId || typeof window === "undefined") return [];
-  try {
-    const parsed = JSON.parse(
-      appStorage.getItem(scoutingTimerKey(characterId)) || "[]",
-    );
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+  const keys = timerKeys(characterId),
+    timers: LocalScoutingTimer[] = [];
+  for (const key of keys) {
+    const source = parseTimers(key, characterId);
+    if (!source) continue;
+    for (const timer of source) {
+      if (provisionalMission(timer.serverMissionId, timer.clientMissionId))
+        delete timer.serverMissionId;
+      if (!timers.some((t) => t.clientMissionId === timer.clientMissionId))
+        timers.push(timer);
+    }
   }
+  return timers;
 }
 
 function saveLocalScoutingTimers(
@@ -227,11 +363,14 @@ function saveLocalScoutingTimers(
   timers: LocalScoutingTimer[],
 ) {
   if (!characterId || typeof window === "undefined") return;
-  if (!timers.length) {
-    appStorage.removeItem(scoutingTimerKey(characterId));
-    return;
-  }
-  appStorage.setItem(scoutingTimerKey(characterId), JSON.stringify(timers));
+  const [key, old] = timerKeys(characterId);
+  if (!key || !parseTimers(key, characterId))
+    throw new Error(
+      "Cannot safely update scouting timers. Keep your working copy.",
+    );
+  if (timers.length) appStorage.setItem(key, JSON.stringify(timers));
+  else appStorage.removeItem(key);
+  if (old && parseTimers(old, characterId)) appStorage.removeItem(old);
 }
 
 export function upsertLocalScoutingTimer(timer: LocalScoutingTimer) {
@@ -255,82 +394,46 @@ export function removeLocalScoutingTimer(
   );
 }
 
-export function removeStaleScoutingLocalState(
-  characterId: string,
-  clientMissionId: string,
-) {
-  removeLocalScoutingTimer(characterId, clientMissionId);
-
-  const draft = loadTerritoryDraft(characterId);
-  if (!draft) return;
-
-  const nextOperations = draft.operations.filter(
-    (operation) =>
-      !(
-        operation.kind === "scouting-start" &&
-        operation.localMissionId === clientMissionId
-      ),
-  );
-  const nextMissions = draft.scoutingMissions.filter(
-    (mission) =>
-      mission.missionId !== clientMissionId &&
-      mission.clientMissionId !== clientMissionId,
-  );
-
-  const nextDraft: TerritoryLocalDraft = {
-    ...draft,
-    scoutingMissions: nextMissions,
-    operations: nextOperations,
-    updatedAt: new Date().toISOString(),
-  };
-
-  if (
-    nextOperations.length ||
-    nextMissions.length !== draft.scoutingMissions.length
-  ) {
-    saveTerritoryDraft(nextDraft);
-  } else if (!nextOperations.length) {
-    // Preserve the local Territory snapshot if there are no queued changes;
-    // only the stale timer itself needed removal.
-    saveTerritoryDraft(nextDraft);
-  }
-}
-
+// A completed patrol at the same location may be an entirely different order.
 export function reconcileLocalScoutingTimersWithAuthoritative(
   characterId: string,
   missions: SheetScoutingMission[],
 ) {
   if (!characterId) return;
-
-  const terminalMissions = missions.filter(
-    (mission) =>
-      mission.characterId === characterId &&
-      ["completed", "failed", "cancelled"].includes(String(mission.status)),
-  );
-  if (!terminalMissions.length) return;
-
   const timers = loadLocalScoutingTimers(characterId);
-  if (!timers.length) return;
-
-  const staleClientIds = new Set<string>();
-
-  timers.forEach((timer) => {
-    const matchingTerminalMission = terminalMissions.find(
-      (mission) =>
-        (timer.serverMissionId &&
-          mission.missionId === timer.serverMissionId) ||
-        (mission.clientMissionId &&
-          mission.clientMissionId === timer.clientMissionId) ||
-        (mission.territoryId === timer.territoryId &&
-          String(mission.hexNumber).trim().toLowerCase() ===
-            String(timer.hexNumber).trim().toLowerCase()),
+  for (const timer of timers) {
+    const matches = missions.filter(
+      (row) =>
+        row.characterId === characterId &&
+        !provisionalMission(row.missionId, row.clientMissionId) &&
+        row.territoryId === timer.territoryId &&
+        territoryHexKey(row.hexNumber) === territoryHexKey(timer.hexNumber) &&
+        (timer.serverMissionId
+          ? timer.serverMissionId === row.missionId
+          : !!row.clientMissionId &&
+            row.clientMissionId === timer.clientMissionId),
     );
-    if (matchingTerminalMission) staleClientIds.add(timer.clientMissionId);
-  });
-
-  staleClientIds.forEach((clientMissionId) => {
-    removeStaleScoutingLocalState(characterId, clientMissionId);
-  });
+    if (matches.length !== 1) continue;
+    const confirmed = matches[0];
+    if (confirmed.status === "active") {
+      if (!timer.serverMissionId)
+        upsertLocalScoutingTimer({
+          ...timer,
+          serverMissionId: confirmed.missionId,
+        });
+    } else if (
+      [
+        "completed",
+        "failed",
+        "cancelled",
+        "review",
+        "reported",
+        "closed",
+      ].includes(confirmed.status)
+    ) {
+      removeLocalScoutingTimer(characterId, timer.clientMissionId);
+    }
+  }
 }
 
 export function migrateExistingScoutingTimers(
@@ -339,79 +442,14 @@ export function migrateExistingScoutingTimers(
 ) {
   if (!characterId || typeof window === "undefined") return;
 
-  const existingTimers = loadLocalScoutingTimers(characterId);
-  const knownServerIds = new Set(
-    existingTimers.map((timer) => timer.serverMissionId).filter(Boolean),
-  );
-  const knownClientIds = new Set(
-    existingTimers.map((timer) => timer.clientMissionId),
-  );
-  let changed = false;
-  const nextTimers = [...existingTimers];
-
-  missions.forEach((mission) => {
-    if (mission.characterId !== characterId || mission.status !== "active")
-      return;
-    if (!mission.missionId || knownServerIds.has(mission.missionId)) return;
-    if (mission.clientMissionId && knownClientIds.has(mission.clientMissionId))
-      return;
-
-    const startedMs = mission.startedAt
-      ? new Date(mission.startedAt).getTime()
-      : NaN;
-    const explicitCompletesMs = mission.completesAt
-      ? new Date(mission.completesAt).getTime()
-      : NaN;
-    const durationDays = Math.max(0, Number(mission.durationDays) || 0);
-
-    const completesMs =
-      Number.isFinite(explicitCompletesMs) && explicitCompletesMs > 0
-        ? explicitCompletesMs
-        : Number.isFinite(startedMs) && startedMs > 0 && durationDays > 0
-          ? startedMs + durationDays * 86400000
-          : NaN;
-
-    // Do not invent timing for legacy records that lack enough information.
-    if (!Number.isFinite(completesMs) || completesMs <= 0) return;
-
-    const effectiveDuration =
-      durationDays > 0
-        ? durationDays
-        : Number.isFinite(startedMs) && startedMs > 0
-          ? Math.max(1, Math.round((completesMs - startedMs) / 86400000))
-          : 1;
-    const effectiveStartedAt =
-      Number.isFinite(startedMs) && startedMs > 0
-        ? new Date(startedMs).toISOString()
-        : new Date(completesMs - effectiveDuration * 86400000).toISOString();
-
-    const clientMissionId =
-      mission.clientMissionId || `existing-${mission.missionId}`;
-
-    nextTimers.push({
-      characterId,
-      clientMissionId,
-      serverMissionId: mission.missionId,
-      territoryId: mission.territoryId,
-      hexNumber: mission.hexNumber,
-      mapX: Number(mission.mapX) || 0,
-      mapY: Number(mission.mapY) || 0,
-      allocations: (mission.allocations || []).map((allocation) => ({
-        retainerId: allocation.retainerId,
-        rosterGroupId: allocation.rosterGroupId,
-        soldierType: allocation.soldierType,
-        men: Number(allocation.men) || 0,
-      })),
-      startedAt: effectiveStartedAt,
-      durationDays: effectiveDuration,
-      completesAt: new Date(completesMs).toISOString(),
-    });
-    knownServerIds.add(mission.missionId);
-    knownClientIds.add(clientMissionId);
-    changed = true;
-  });
-
-  if (changed) saveLocalScoutingTimers(characterId, nextTimers);
+  const [current, legacy] = timerKeys(characterId);
+  if (!current || !parseTimers(current, characterId)) return;
+  // Keep unmatched old orders available to working-copy recovery. No new
+  // browser timers are ever inferred from a mission or a local placeholder.
+  if (legacy && parseTimers(legacy, characterId)?.length) {
+    saveLocalScoutingTimers(characterId, loadLocalScoutingTimers(characterId));
+  }
+  reconcileLocalScoutingTimersWithAuthoritative(characterId, missions);
 }
 
 /** Persist a confirmed version for later queued edits, including edits made during a request. */
@@ -439,13 +477,17 @@ export function checkpointTerritoryHex(
   const next = {
     ...latest,
     operations: latest.operations.map((row) =>
-      row.kind === "hex" && matches(row) && row.id !== sent.id
-        ? {
-            ...row,
-            localHexId: hex.hexId,
-            expectedUpdatedAt: hex.updatedAt || hex.createdAt,
-          }
-        : row,
+      row.kind === "fields" &&
+      row.hexId === sent.localHexId &&
+      row.territoryId === sent.territoryId
+        ? { ...row, hexId: hex.hexId }
+        : row.kind === "hex" && matches(row) && row.id !== sent.id
+          ? {
+              ...row,
+              localHexId: hex.hexId,
+              expectedUpdatedAt: hex.updatedAt || hex.createdAt,
+            }
+          : row,
     ),
     territoryHexes: latest.territoryHexes.map((row) =>
       matches(row)
@@ -477,7 +519,13 @@ export function acknowledgeTerritoryOperation(
       : items;
   const next = {
     ...latest,
-    operations: latest.operations.filter((row) => row.id !== operation.id),
+    operations: latest.operations
+      .filter((row) => row.id !== operation.id)
+      .map((row) =>
+        mission && "missionId" in row && row.missionId === localId
+          ? { ...row, missionId: mission.missionId }
+          : row,
+      ),
     uncertainOperations: latest.uncertainOperations?.filter(
       (id) => id !== operation.id,
     ),

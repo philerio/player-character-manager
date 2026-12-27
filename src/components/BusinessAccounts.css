@@ -1,0 +1,196 @@
+.chat-bio.deed-box > div {
+  max-height: none;
+  padding: 6px 18px 18px;
+}
+.deed,
+.deed fieldset,
+.deed form,
+.deed-rate,
+.deed label,
+.business-wallet article,
+.deed > div {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+}
+.deed fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.deed label {
+  font-weight: 600;
+  font-size: 14px;
+  gap: 4px;
+}
+.deed :is(select, input:not([type="checkbox"])) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  color: #332117;
+  border: 1px solid #b9a182;
+  border-radius: 5px;
+  background: #fffcf5;
+  padding: 9px;
+  font: normal 16px/1.25 system-ui;
+}
+.deed-actions,
+.deed-split,
+.deed .deed-check,
+.deed-net {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.deed .deed-check {
+  min-height: 40px;
+  cursor: pointer;
+}
+.deed-check input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: #205539;
+}
+.deed-split,
+.deed-net {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.deed-actions button {
+  flex: 1;
+}
+.deed-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  align-items: end;
+  gap: 9px;
+}
+.deed-rate {
+  border-top: 1px solid #dbc8b2;
+  padding-top: 12px;
+  margin-top: 10px;
+}
+.deed-net {
+  padding: 10px 12px;
+  background: #e9efdc;
+  color: #1b4d31;
+  border-radius: 5px;
+}
+.deed p,
+.business-wallet p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.deed h3,
+.business-wallet h2 {
+  font-family: Georgia, serif;
+  margin: 0;
+}
+.deed button.deed-primary,
+.deed button[aria-pressed="true"] {
+  background: #245338;
+  border-color: #245338;
+  color: white;
+}
+.deed button.deed-primary:hover,
+.deed button[aria-pressed="true"]:hover {
+  background: #193d29;
+}
+.deed button.deed-row {
+  display: grid;
+  text-align: left;
+  justify-content: stretch;
+}
+.deed-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(55px, 1fr));
+  gap: 4px;
+  padding-top: 6px;
+}
+.deed summary,
+.business-wallet summary {
+  cursor: pointer;
+  color: #78201d;
+  padding: 7px 0;
+}
+.deed [role="alert"],
+.business-wallet [role="alert"] {
+  color: #901d20;
+}
+.business-wallet {
+  background: #fffaf1;
+  color: #321f16;
+  border: 1px solid #d4c1a5;
+  border-radius: 6px;
+  padding: 18px;
+  margin: 16px 0;
+}
+.business-wallet article {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid #d4c1a5;
+  gap: 3px;
+}
+.business-wallet button {
+  justify-self: start;
+  min-height: 42px;
+  background: #245338;
+  color: white;
+  padding: 8px 14px;
+  border-radius: 6px;
+  cursor: pointer;
+  border: 0;
+}
+.business-wallet button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.business-wallet .deed-split button {
+  background: transparent;
+  color: #78201d;
+  text-decoration: underline;
+}
+
+.business-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+.business-send {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  width: 100%;
+  max-width: 560px;
+  gap: 10px;
+  padding: 12px;
+  background: #f3ecde;
+  border-radius: 5px;
+}
+.business-send label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.business-send :is(input, select) {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  font-weight: 400;
+  min-height: 44px;
+  padding: 7px;
+  border: 1px solid var(--rule);
+  background: var(--paper, #fffcf5);
+  border-radius: 4px;
+}
+.business-send > div {
+  grid-column: 1/-1;
+  flex-wrap: wrap;
+}
+.business-send button.cancel {
+  background: transparent;
+  color: #78201d;
+  border: 1px solid var(--rule);
+}

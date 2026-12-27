@@ -1,145 +1,27 @@
-import { CircleDollarSign, Coins, Plus, ReceiptText, ScrollText, ShoppingCart, Trash2, X, Upload } from "lucide-react";
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { type SheetPlayer, type SheetRecurringExpense, type SheetRetainer } from "../google-sheets-api";
-import { type CoinType, type CoinBalances, coinValueInCopper, CHARACTER_CLASSES, formatCalendarDate } from "../app/core";
+import {CategoryField} from "./LedgerTools";
+import {TransactionRow,Transactions} from "./Transactions";
+import {type Transaction} from "../app/wallet";
+import "./Wallet.css";
+import {PurseCoins, WalletCoin} from "./WalletCoin";
+import { Obligations } from "./Obligations";
+import { BusinessAccounts } from "./BusinessAccounts";
+import { deferredViews } from "./deferredViews";
+import {ArrowLeftRight,Plus, ReceiptText,ScrollText,X,Upload,Wallet,ChevronRight} from "lucide-react";
+import {FormEvent,useRef,useState} from "react";
+import { type SheetRecurringExpense, type SheetRetainer } from "../google-sheets-api";
+import { type CoinType, formatCalendarDate } from "../app/core";
 import { localCalendarDate } from "../app/workbook";
-import { purseValueInCopper, type EquipmentItem, type Transaction, transactionCoinText } from "../app/wallet";
-import { equipmentCatalog } from "../app/catalog";
+import { databaseWallet } from "../app/runtime";
+import { Treasury, type DelegateOption } from "./Treasury";
+import type { TreasuryControls } from "../app/useDatabaseWallet";
 
-export function CharacterModal({
-  canClose,
-  isDm,
-  players,
-  currentPlayer,
-  onClose,
-  onSave,
-}: {
-  canClose: boolean;
-  isDm: boolean;
-  players: SheetPlayer[];
-  currentPlayer: SheetPlayer | null;
-  onClose: () => void;
-  onSave: (input: {
-    playerName: string;
-    targetPlayerId?: string;
-    name: string;
-    className: string;
-    level: number;
-  }) => Promise<void>;
-}) {
-  const [ownerId, setOwnerId] = useState(currentPlayer?.playerId || players.find(player => player.active)?.playerId || "");
-  useEffect(() => { if (ownerId && !players.some(player => player.playerId === ownerId && player.active)) setOwnerId(""); }, [players, ownerId]);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    setSaving(true);
-    setError("");
-    try {
-      const targetPlayerId = String(data.get("targetPlayerId") || "").trim();
-      const selectedOwner = players.find((player) => player.playerId === targetPlayerId);
-      if (isDm && (!selectedOwner || !selectedOwner.active)) throw new Error("This player is no longer available. Choose a player from the current roster.");
-      await onSave({
-        playerName: isDm
-          ? selectedOwner?.displayName || currentPlayer?.displayName || ""
-          : String(data.get("playerName") || "").trim(),
-        targetPlayerId: isDm ? targetPlayerId || currentPlayer?.playerId : undefined,
-        name: String(data.get("name") || "").trim(),
-        className: String(data.get("className") || "").trim(),
-        level: Math.max(1, Number(data.get("level")) || 1),
-      });
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not create the character.");
-      setSaving(false);
-    }
-  }
-
-  return (
-    <div
-      className="modal-backdrop"
-      role="presentation"
-      onMouseDown={canClose ? onClose : undefined}
-    >
-      <section
-        className="modal character-modal ornamental-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="character-modal-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        {canClose && (
-          <button className="modal-close" aria-label="Close" onClick={onClose}>
-            <X />
-          </button>
-        )}
-        <p className="eyebrow">Character creator · Step 1</p>
-        <h2 id="character-modal-title">Create a Character</h2>
-        <p className="modal-intro">
-          Add the character’s basic identity now. Ability scores, race, alignment,
-          and the full AD&amp;D creation sequence will follow in later steps.
-        </p>
-        <form onSubmit={submit}>
-          {isDm ? (
-            <label>
-              Player
-              <select
-                name="targetPlayerId"
-                value={ownerId}
-                onChange={event => setOwnerId(event.target.value)}
-                autoFocus
-                required
-              >
-                <option value="" disabled>Select a player</option>
-                {players.map((player) => (
-                  <option disabled={!player.active} value={player.playerId} key={player.playerId}>
-                    {player.displayName || player.playerId}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <label>
-              Player name
-              <input
-                name="playerName"
-                defaultValue={currentPlayer?.displayName || ""}
-                placeholder="Your name"
-                autoFocus
-                required
-                maxLength={120}
-              />
-            </label>
-          )}
-          <label>
-            Character name
-            <input name="name" placeholder="Character name" required maxLength={120} />
-          </label>
-          <div className="character-fields">
-            <label>
-              Class
-              <select name="className" defaultValue="" required>
-                <option value="" disabled>Select a class</option>
-                {CHARACTER_CLASSES.map((className) => <option value={className} key={className}>{className}</option>)}
-              </select>
-            </label>
-            <label>
-              Starting level
-              <input name="level" type="number" min="1" max="99" defaultValue="1" required />
-            </label>
-          </div>
-          {error && <p className="form-error" role="alert">{error}</p>}
-          <button className="primary-action" type="submit" disabled={saving}>
-            {saving ? "Creating…" : "Create Character"}
-          </button>
-        </form>
-      </section>
-    </div>
-  );
-}
+const TransferPanel = deferredViews("transfer", () => import("./TransferPanel")).view(
+  (module) => module.TransferPanel,
+);
 
 export function WalletView({
+  timeLocked,
+  treasury, delegates, purseName, recipients,
   platinum,
   gold,
   silver,
@@ -165,13 +47,18 @@ export function WalletView({
   onExport,
   onImport,
 }: {
+  treasury?: TreasuryControls;
+  timeLocked?: boolean;
+  delegates?: DelegateOption[];
+  purseName?: string;
+  recipients?: DelegateOption[];
   platinum: number;
   gold: number;
   silver: number;
   copper: number;
   coinWeight: string;
   transactions: Transaction[];
-  onAction: (action: "funds" | "expense" | "purchase") => void;
+  onAction: (action: "funds" | "expense") => void;
   onSeeFullLedger: () => void;
   onManageRecurringExpenses: () => void;
   backupEnabled: boolean;
@@ -190,78 +77,55 @@ export function WalletView({
   onExport: () => void;
   onImport: (file: File) => Promise<void>;
 }) {
-  const walletFileInput = useRef<HTMLInputElement>(null);
-  const formatCoinAmount = (amount: number) => amount.toLocaleString();
-  const coinAmountClass = (amount: number) => {
-    const digits = Math.abs(Math.trunc(amount)).toString().length;
-    if (digits >= 8) return "coin-amount coin-amount-xlong";
-    if (digits >= 5) return "coin-amount coin-amount-long";
-    return "coin-amount";
-  };
-
-  return (
-    <>
+ const [transferring,showTransfer]=useState(false);
+ const onPerson=treasury?.payments?.purse.onPerson;
+ const weight=onPerson?((onPerson.pp+onPerson.gp+onPerson.sp+onPerson.cp)/10).toFixed(1):coinWeight;
+ const [ledger,view]=useState<{transaction?:number;account?:string}>();
+ const walletFileInput=useRef<HTMLInputElement>(null);
+ const coins={pp:platinum,gp:gold,sp:silver,cp:copper};
+ const locked=timeLocked||!!backupBusy||walletRecovering;
+ if(walletReady&&transferring&&treasury?.payments)return <TransferPanel key={treasury.payments.purse.id} payments={treasury.payments} purseName={purseName||"Character"} busy={locked} error={backupError} close={()=>showTransfer(false)}/>;
+ if(walletReady&&ledger!==undefined)return <Transactions initial={ledger.transaction} initialAccount={ledger.account} name={purseName} transactions={transactions} treasury={treasury} history={treasury?.history} locked={locked} error={backupError} close={()=>view(undefined)}/>;
+ return <div className="wallet-page">
+ <header className="wallet-title"><h1>Wallet</h1><p>{purseName}</p></header>
       {!walletReady && <section className="ornamental-card" aria-label="Wallet status">
         <h2>{walletRecovering ? "Loading wallet…" : "Wallet unavailable"}</h2>
-        <p role={walletRecoveryError ? "alert" : "status"}>{walletRecoveryError || "Recovering this character's saved wallet before enabling edits. You can also import a wallet file."}</p>
+        <p role={walletRecoveryError ? "alert" : "status"}>{walletRecoveryError || (databaseWallet ? "Reading this character’s ledger from the database." : "Recovering this character's saved wallet before enabling edits. You can also import a wallet file.")}</p>
         {!walletRecovering && <button onClick={onRetryWallet}>Retry loading wallet</button>}
-      </section>}
-      {walletReady && <section className="wallet-hero ornamental-card">
-        <div className="watermark-coins">
-          <Coins size={146} strokeWidth={0.7} />
-        </div>
-        <div className="balance-column">
-          <p className="eyebrow">Character purse</p>
-          <div className="coin-balances" aria-label="Current balance">
-            <div className="coin-balance platinum">
-              <span className="coin coin-platinum">pp</span>
-              <strong className={coinAmountClass(platinum)}>{formatCoinAmount(platinum)}</strong>
-              <span className="coin-type">pp</span>
-            </div>
-            <div className="coin-balance gold">
-              <span className="coin coin-gold">gp</span>
-              <strong className={coinAmountClass(gold)}>{formatCoinAmount(gold)}</strong>
-              <span className="coin-type">gp</span>
-            </div>
-            <div className="coin-balance">
-              <span className="coin coin-silver">sp</span>
-              <strong className={coinAmountClass(silver)}>{formatCoinAmount(silver)}</strong>
-              <span className="coin-type">sp</span>
-            </div>
-            <div className="coin-balance">
-              <span className="coin coin-copper">cp</span>
-              <strong className={coinAmountClass(copper)}>{formatCoinAmount(copper)}</strong>
-              <span className="coin-type">cp</span>
-            </div>
-          </div>
-          <div className="coin-weight">
-            <ShoppingCart size={22} />
-            <span>Coin weight</span>
-            <span className="dot-leader" />
-            <strong>{coinWeight} lb</strong>
-          </div>
-        </div>
-
-        <div className="wallet-actions">
-          <button className="primary-action" onClick={() => onAction("funds")}>
-            <Plus size={21} /> Add Funds
-          </button>
-          <button onClick={() => onAction("expense")}>
-            <ReceiptText size={20} /> Record Expense
-          </button>
-          <button onClick={() => onAction("purchase")}>
-            <ShoppingCart size={20} /> Purchase
-          </button>
-        </div>
-      </section>}
-
-      <div className="dashboard-grid">
-        <section className="ornamental-card ledger-card">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">Last activity</p>
-              <h2>Recent Ledger</h2>
-            </div>
+</section>}
+{walletReady&&<div className="wallet-home"><section className="wallet-hero" aria-label="Current balance">
+ <div className="wallet-purse">
+ <div><strong><Wallet size={19}/>Available Purse</strong><span>{weight} lb{onPerson?" on you":""}</span></div>
+ <PurseCoins coins={coins}/>
+ </div>
+ <div className="wallet-actions">
+ <button disabled={locked} onClick={()=>onAction("funds")}><Plus size={17}/>Add funds</button>
+ <button disabled={locked} onClick={()=>onAction("expense")}><ReceiptText size={17}/>Record expense</button>
+ {treasury?.payments&&<button className="wallet-solid" disabled={locked} onClick={()=>showTransfer(true)}><ArrowLeftRight size={17}/>Transfer to other PC</button>}
+ </div></section>
+ <section className="wallet-recent">
+ <div><h2>Recent transactions</h2><button className="wallet-link-text" onClick={()=>treasury?view({}):onSeeFullLedger()}>View all <ChevronRight size={16}/></button></div>
+ {transactions.slice(0,4).map(item=><TransactionRow key={item.id} item={item} open={()=>view({transaction:item.id})}/>)}
+ {!transactions.length&&<p>No transactions recorded.</p>}
+ </section></div>}
+ <div className="wallet-tools">
+          {backupMessage && <p className="sync-success" role="status">{backupMessage}</p>}
+{backupError && <p role="alert">{backupError}</p>}
+      {walletReady && treasury?.payments && (
+        <BusinessAccounts
+          key={treasury.payments.purse.entityId}
+          characterId={treasury.payments.purse.entityId}
+          locked={timeLocked || !!backupBusy || walletRecovering}
+        />
+      )}
+      {treasury?.payments?.requests && walletReady && (
+        <Obligations key={`obligations:${treasury.payments.purse.id}`} payments={treasury.payments} requests={treasury.payments.requests}
+          accounts={treasury.accounts} recipients={recipients || []} busy={!!backupBusy} error={backupError} />
+      )}
+      {treasury && walletReady && <Treasury openLedger={account=>view({account})} controls={treasury} delegates={delegates} busy={!!backupBusy} />}
+      {treasury?.exportLegacy && <p role="status">A previous device wallet is available for comparison. <button onClick={treasury.exportLegacy}>Export device copy</button></p>}
+<details className="wallet-records"><summary>Recurring expenses &amp; wallet tools</summary>
+{treasury?.payments&&<p>Visit a moneychanger for coin storage, deposits and treasury transfers.</p>}
             <div className="ledger-heading-actions">
               <button
                 className="manage-recurring-button"
@@ -271,6 +135,7 @@ export function WalletView({
                 <ReceiptText size={15} />
                 <span>Manage Recurring Expenses</span>
               </button>
+              {databaseWallet ? <button className="manage-recurring-button" disabled={Boolean(backupBusy)||walletRecovering} onClick={onRetryWallet}>Refresh database wallet</button> : <>
               <button
                 className="manage-recurring-button"
                 disabled={!backupEnabled || Boolean(backupBusy)}
@@ -289,6 +154,7 @@ export function WalletView({
                 <ScrollText size={15} />
                 <span>{backupBusy === "restore" ? "Restoring…" : "Restore Backup"}</span>
               </button>
+              </>}
               <button
                 className="manage-recurring-button"
                 disabled={!transferEnabled || !walletReady || Boolean(backupBusy)}
@@ -315,40 +181,7 @@ export function WalletView({
                   if (file) void onImport(file).catch(() => {});
                 }}
               />
-              <ScrollText size={24} />
-            </div>
-          </div>
-          {backupError && <p className="form-error" role="alert">{backupError}</p>}
-          {backupMessage && <p className="sync-success" role="status">{backupMessage}</p>}
-          <div className="transaction-list">
-            {transactions.slice(0, 4).map((item) => (
-              <div className="transaction" key={item.id}>
-                <span className={`transaction-icon ${item.kind}`}>
-                  {item.kind === "income" ? <CircleDollarSign /> : <ReceiptText />}
-                </span>
-                <span className="transaction-name">
-                  <strong>{item.label}</strong>
-                  <small className="transaction-date">{item.timestamp}</small>
-                  {item.note && <small className="transaction-note">{item.note}</small>}
-                </span>
-                <strong className={item.kind}>
-                  {transactionCoinText(item)}
-                </strong>
-              </div>
-            ))}
-            {walletReady && !transactions.length && (
-              <p className="empty-ledger">No transactions have been recorded.</p>
-            )}
-          </div>
-          <button className="full-ledger-button" disabled={!walletReady} onClick={onSeeFullLedger}>
-            <ScrollText size={18} />
-            See full ledger
-          </button>
-        </section>
-
-      </div>
-    </>
-  );
+</div></details></div></div>;
 }
 
 export function RecurringExpensesModal({
@@ -572,82 +405,22 @@ export function RecurringExpensesModal({
 }
 
 export function FullLedgerModal({
-  transactions,
-  onDelete,
+  transactions: firstPage, history,
+  review,
   onClose,
 }: {
+  history?: import("../app/useDatabaseWallet").LedgerHistory;
   transactions: Transaction[];
-  onDelete: (transaction: Transaction) => Promise<void>;
+  review?: {name: string; summary: string;account?:string;character?:string};
+  isDm?: boolean;
+  onDelete?: (transaction: Transaction) => Promise<void>;
   onClose: () => void;
-}) {
-  return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        className="modal full-ledger-modal ornamental-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="full-ledger-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <button className="modal-close" aria-label="Close full ledger" onClick={onClose}>
-          <X size={20} />
-        </button>
-        <p className="eyebrow">Transaction history</p>
-        <h2 id="full-ledger-title">Full Ledger</h2>
-        <p className="modal-intro">
-          Review every transaction recorded for this character.
-        </p>
-        <div className="full-ledger-list">
-          {transactions.map((item) => (
-            <div className="transaction" key={item.id}>
-              <span className={`transaction-icon ${item.kind}`}>
-                {item.kind === "income" ? <CircleDollarSign /> : <ReceiptText />}
-              </span>
-              <span className="transaction-name">
-                <strong>{item.label}</strong>
-                <small className="transaction-date">{item.timestamp}</small>
-                {item.note && <small className="transaction-note">{item.note}</small>}
-              </span>
-              <span
-                className="ledger-amount-actions"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  justifyContent: "flex-end",
-                  gap: "0.45rem",
-                  marginLeft: "auto",
-                  whiteSpace: "nowrap",
-                  flexShrink: 0,
-                }}
-              >
-                <strong className={item.kind}>
-                  {transactionCoinText(item)}
-                </strong>
-                <button
-                  type="button"
-                  className="edit-delete-button"
-                  style={{ margin: 0, flex: "0 0 auto" }}
-                  aria-label={`Delete ${item.label}`}
-                  title="Delete transaction"
-                  onClick={() => {
-                    if (window.confirm(`Delete "${item.label}"?`)) {
-                      void onDelete(item);
-                    }
-                  }}
-                >
-                  <Trash2 size={16} />
-                </button>
-              </span>
-            </div>
-          ))}
-          {!transactions.length && (
-            <p className="empty-ledger">No transactions have been recorded.</p>
-          )}
-        </div>
-      </section>
-    </div>
-  );
-}
+}) { return <div className="modal-backdrop" role="presentation" onMouseDown={onClose}><section className="modal full-ledger-modal ornamental-card" role="dialog" aria-modal="true" aria-labelledby="full-ledger-title" onMouseDown={e=>e.stopPropagation()}>
+<button className="modal-close" aria-label="Close full ledger" onClick={onClose}><X size={20}/></button>
+<h2 id="full-ledger-title">{review?.name??"Transactions"}</h2>
+{review&&<p>{review.summary}</p>}
+<Transactions name={review?.character} accountLabel={review?.account} transactions={firstPage} history={history} review={!!review}/>
+</section></div>}
 
 export function TransactionModal({
   mode,
@@ -668,12 +441,14 @@ export function TransactionModal({
       frequency: "weekly" | "monthly" | "annually";
       startDate: string;
     },
+    category?: string,
   ) => void;
 }) {
+  const [unit, selectUnit] = useState<CoinType>("gp");
   const [expenseType, setExpenseType] = useState<"one-time" | "recurring">("one-time");
   const config = {
-    funds: { title: "Add Funds", label: "Source", placeholder: "Treasure share", kind: "income" as const },
-    expense: { title: "Record Expense", label: "Expense", placeholder: "Room and board", kind: "expense" as const },
+    funds: { title: "Add funds", label: "Source", placeholder: "Treasure share", kind: "income" as const },
+    expense: { title: "Record expense", label: "Expense", placeholder: "Room and board", kind: "expense" as const },
   }[mode];
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -697,6 +472,7 @@ export function TransactionModal({
         config.kind,
         note,
         recurring ? { frequency, startDate } : undefined,
+        String(data.get("category") || ""),
       );
     }
   }
@@ -729,11 +505,12 @@ export function TransactionModal({
               </select>
             </label>
           )}
-          <label>{config.label}<input name="label" placeholder={config.placeholder} autoFocus required /></label>
+          {databaseWallet && <CategoryField fallback={mode==="funds" ? "Income" : "Expense"}/>}
+          <label>{config.label}<input name="label" maxLength={160} placeholder={config.placeholder} autoFocus required /></label>
           <div className="coin-entry">
             <label>Amount<input name="amount" type="number" min="1" step="1" placeholder="0" required /></label>
-            <label>Coin
-              <select name="coin" defaultValue="gp">
+            <label><span className="wallet-denomination"><WalletCoin unit={unit} size={24}/>Coin</span>
+              <select name="coin" value={unit} onChange={e=>selectUnit(e.target.value as CoinType)}>
                 <option value="pp">Platinum pieces (pp)</option>
                 <option value="gp">Gold pieces (gp)</option>
                 <option value="sp">Silver pieces (sp)</option>
@@ -773,138 +550,6 @@ export function TransactionModal({
           </label>
           <button className="primary-action" type="submit">Save to Ledger</button>
         </form>
-      </section>
-    </div>
-  );
-}
-
-export function PurchaseModal({
-  balances,
-  onClose,
-  onPurchase,
-}: {
-  balances: CoinBalances;
-  onClose: () => void;
-  onPurchase: (item: EquipmentItem, quantity: number, note: string) => void;
-}) {
-  const modalRef = useRef<HTMLElement>(null);
-  const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<EquipmentItem | null>(null);
-  const [quantity, setQuantity] = useState("1");
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const filteredItems = equipmentCatalog.filter((item) =>
-    `${item.name} ${item.category}`.toLowerCase().includes(search.toLowerCase()),
-  );
-  const parsedQuantity = quantity === "" ? NaN : Number(quantity);
-  const validQuantity = Number.isInteger(parsedQuantity) && parsedQuantity >= 1
-    ? parsedQuantity
-    : null;
-  const total = selected && validQuantity ? selected.amount * validQuantity : 0;
-  const purseValue = purseValueInCopper(balances);
-  const purchaseValue = selected
-    ? total * coinValueInCopper[selected.coin]
-    : 0;
-
-  useEffect(() => {
-    modalRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  function purchase() {
-    if (!selected) return;
-    if (validQuantity === null) {
-      setError("Enter a quantity of at least 1.");
-      return;
-    }
-    if (purseValue < purchaseValue) {
-      setError(
-        `Insufficient funds. This purchase costs ${total} ${selected.coin}.`,
-      );
-      return;
-    }
-    onPurchase(selected, validQuantity, note.trim());
-  }
-
-  return (
-    <div className="modal-backdrop" role="presentation" onMouseDown={onClose}>
-      <section
-        ref={modalRef}
-        tabIndex={-1}
-        className="modal purchase-modal ornamental-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="purchase-title"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <button className="modal-close" aria-label="Close" onClick={onClose}><X /></button>
-        <p className="eyebrow">Basic equipment and supplies</p>
-        <h2 id="purchase-title">Purchase Equipment</h2>
-        <input
-          className="equipment-search"
-          type="search"
-          placeholder="Search equipment"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-        <p className="encumbrance-note">
-          Encumbrance is shown for reference only and is not added to the wallet.
-        </p>
-        <div className="equipment-list">
-          {filteredItems.map((item) => (
-            <button
-              type="button"
-              key={`${item.category}-${item.name}`}
-              className={selected === item ? "equipment-row selected" : "equipment-row"}
-              onClick={() => {
-                setSelected(item);
-                setQuantity("1");
-                setError("");
-              }}
-            >
-              <span><strong>{item.name}</strong><small>{item.category}</small></span>
-              <span className="equipment-price">{item.amount} {item.coin}</span>
-              <span className="equipment-encumbrance">
-                {item.encumbrance === "—" ? "—" : `${item.encumbrance} enc.`}
-              </span>
-            </button>
-          ))}
-          {!filteredItems.length && <p className="empty-ledger">No matching equipment.</p>}
-        </div>
-        {selected && (
-          <div className="purchase-selection">
-            <div>
-              <strong>{selected.name}</strong>
-              <span>{total} {selected.coin} total</span>
-            </div>
-            <label>
-              Quantity
-              <input
-                type="number"
-                min="1"
-                step="1"
-                value={quantity}
-                onChange={(event) => {
-                  setQuantity(event.target.value);
-                  setError("");
-                }}
-              />
-            </label>
-            <label className="purchase-note">
-              Note
-              <input
-                className="transaction-note-input"
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-                placeholder="add note"
-                maxLength={250}
-              />
-            </label>
-            {error && <p className="purchase-error" role="alert">{error}</p>}
-            <button className="primary-action" type="button" onClick={purchase}>
-              Purchase for {total} {selected.coin}
-            </button>
-          </div>
-        )}
       </section>
     </div>
   );
