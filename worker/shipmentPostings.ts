@@ -159,7 +159,12 @@ export function saveStores(
 ) {
   return writeTrade(db, p.pc, actor, storesKey(p.id), stock);
 }
-export const localRecord = (db: D1Database, p: Party, at: number, dm = false) =>
+export const localRecord = (
+  db: D1Database,
+  p: Pick<Party, "id" | "pc" | "hex">,
+  at: number,
+  dm = false,
+) =>
   readRecord(
     db,
     p.id,

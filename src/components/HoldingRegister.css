@@ -333,3 +333,85 @@
 .holding-register .register-work h3 {
   margin-top: 10px;
 }
+
+.holding-register.dm-holding-register .register-owner {
+  color: #5a4131;
+  font-weight: 600;
+}
+.holding-register.dm-holding-register .record-status {
+  padding: 12px 16px;
+  margin: 12px 0;
+}
+.holding-register.dm-holding-register .record-status .holding-setup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  align-items: center;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.holding-register.dm-holding-register .record-status .holding-setup > * {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.holding-register.dm-holding-register
+  .record-status
+  .holding-setup
+  .harvest-heading {
+  grid-column: 1;
+  margin: 0;
+}
+.holding-register.dm-holding-register .record-status .holding-setup > button {
+  grid-column: 2;
+  grid-row: 1;
+  background: #215338;
+  color: white;
+  font-weight: 600;
+  padding: 9px 16px;
+}
+.holding-register.dm-holding-register .record-status .holding-setup h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.holding-register.dm-holding-register .holding-setup > details {
+  border: none;
+  padding: 0;
+}
+.holding-register.dm-holding-register :is(.record-section, .control-panel) {
+  margin: 7px 0;
+  border: 1px solid #d4c5af;
+  padding: 0 14px;
+  border-radius: 5px;
+  background: #fffdf8;
+}
+.holding-register.dm-holding-register
+  :is(.record-section, .control-panel)
+  > summary {
+  padding: 13px 0;
+  font-size: 16px;
+  color: #284832;
+}
+.holding-register.dm-holding-register .review-issues > summary {
+  color: #902b1e;
+}
+.holding-register.dm-holding-register .record-section > summary small {
+  float: right;
+  margin: 2px 0 0 8px;
+  font-weight: 500;
+  color: #634c36;
+}
+.holding-register.dm-holding-register .record-section[open] {
+  padding-bottom: 12px;
+}
+@media (max-width: 540px) {
+  .holding-register.dm-holding-register .record-section > summary small {
+    display: block;
+    margin-left: 18px;
+    float: none;
+  }
+  .holding-register.dm-holding-register .record-status .holding-setup > button {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

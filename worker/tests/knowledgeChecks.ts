@@ -1772,7 +1772,7 @@ export function checkKnowledge(
         .get()!.n,
     ).toBe(0);
   });
-  it("10.7 collects no coins, counts farm rent once and leaves waived food for residents", async () => {
+  it("10.7 forecasts silver in place of missing farm rent and leaves waived food for residents", async () => {
     const { db, request, player, dm, change } = await landSetup("Plain");
     db.exec(`UPDATE characters SET data=json_set(data,'$.class','Fighter','$.level',9) WHERE id='player-character';
     UPDATE records SET data=json_set(data,'$.terrain','Plain','$.establishedFields',1,'$.taxablePopulation',40)
@@ -1791,10 +1791,11 @@ export function checkKnowledge(
       { key: "4.4", tier: "Thorp", taxable: 40, silverWeight: 1200 },
     ]);
     expect(f.rent).toMatchObject({
-      silverSp: 84,
-      goodsSp: 112.3,
-      shortfallSp: 83.7,
+      baseSilverSp: 84,
     });
+    expect(f.rent.silverSp).toBeCloseTo(146.21667);
+    expect(f.rent.goodsSp).toBeCloseTo(133.78333);
+    expect(f.rent.shortfallSp).toBeCloseTo(62.21667);
     expect(f.food).toBe(109500 - 10950);
     const order = { op: "rent", today: f.today, harvest: f.next, share: 5 };
     for (const share of [-1, 11, 5.5, null, "5"])
@@ -3257,7 +3258,33 @@ export function checkKnowledge(
       vi.useRealTimers();
     }
   });
-  it("10.9 deposits actual silver, takes the tithe once, and carries fractional silver on a frozen census", async () => {
+  it("10.9 posts the projected coin substitution once, carries fractions and preserves voluntary relief", async () => {
+    try {
+      const { db, view, tick, change, dm } = await settlementTest(true, false);
+      makeLord(db);
+      await change({ op: "growth", basisPoints: 0 }, dm);
+      db.exec(
+        "UPDATE records SET data=json_set(data,'$.taxablePopulation',40) WHERE kind='hex' AND territory_id='territory' AND hex_key='4.4'",
+      );
+      const f = (await view()).harvest;
+      expect(f.rent.shortfallSp).toBeGreaterThan(0);
+      await change({ op: "rent", today: f.today, harvest: f.next, share: 5 });
+      const before = await view();
+      expect(before.harvest.rent.reliefSp).toBeGreaterThan(0);
+      expect(before.harvest.rent.silverSp).toBe(f.rent.silverSp);
+      const jan = await tick("2027-01-31");
+      expect(jan.monthlyAccounts.last).toEqual(before.monthlyAccounts.next);
+      expect(jan.treasury.balance.sp).toBe(Math.floor(f.rent.silverSp));
+      expect(jan.monthlyAccounts.last.carrySp).toBeCloseTo(f.rent.silverSp % 1);
+      expect((await tick("2027-01-31")).treasury).toEqual(jan.treasury);
+      expect((await tick("2027-02-28")).treasury.balance.sp).toBe(
+        Math.floor(2 * f.rent.silverSp),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("10.9 covers a zero harvest in silver and takes the tithe once on a frozen census", async () => {
     try {
       const { db, view, tick, change, dm } = await settlementTest(false, false);
       makeLord(db);
@@ -3267,18 +3294,18 @@ export function checkKnowledge(
       await change({ op: "growth", basisPoints: 0 }, dm);
       const start = await view();
       expect(start.monthlyAccounts.next).toMatchObject({
-        silverSp: 37,
-        carrySp: 0.8,
+        silverSp: 126,
+        carrySp: 0,
         taxable: 20,
       });
       expect(start.treasury.balance.sp).toBe(0);
       const jan = await tick("2027-01-31");
-      expect(jan.treasury.balance).toEqual({ pp: 0, gp: 0, sp: 37, cp: 0 });
+      expect(jan.treasury.balance).toEqual({ pp: 0, gp: 0, sp: 126, cp: 0 });
       expect(jan.monthlyAccounts.last).toEqual(start.monthlyAccounts.next);
       expect((await tick("2027-01-31")).treasury).toEqual(jan.treasury);
       const march = await tick("2027-03-31");
-      expect(march.treasury.balance.sp).toBe(113);
-      expect(march.monthlyAccounts.last.carrySp).toBe(0.4);
+      expect(march.treasury.balance.sp).toBe(378);
+      expect(march.monthlyAccounts.last.carrySp).toBe(0);
     } finally {
       vi.useRealTimers();
     }
@@ -3487,13 +3514,13 @@ export function checkKnowledge(
         op: "upkeep",
         action: "bill",
         label: "Sundries",
-        cp: 600,
+        cp: 1580,
       });
       const jan = await tick("2027-01-31");
       expect(jan.monthlyAccounts.last).toMatchObject({
         unpaidCp: 180,
-        paidCp: 420,
-        dueCp: 600,
+        paidCp: 1400,
+        dueCp: 1580,
       });
       expect(jan.treasury.balance).toEqual({ pp: 0, gp: 0, sp: 0, cp: 0 });
       const review = await request(
@@ -3526,7 +3553,7 @@ export function checkKnowledge(
         unpaidCp: 0,
         priorCp: 180,
       });
-      expect(june.treasury.balance.sp).toBe(24);
+      expect(june.treasury.balance.sp).toBe(122);
       expect((await view(await signin())).monthlyAccounts.next.priorCp).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -3546,10 +3573,10 @@ export function checkKnowledge(
       await tick("2027-04-03");
       const april = await tick("2027-04-30");
       expect(april.monthlyAccounts.last).toMatchObject({
-        silverSp: 42,
+        silverSp: 140,
         dueCp: 0,
       });
-      expect(april.treasury.balance.sp).toBe(42);
+      expect(april.treasury.balance.sp).toBe(140);
     } finally {
       vi.useRealTimers();
     }
@@ -4037,6 +4064,38 @@ export function checkKnowledge(
       vi.useRealTimers();
     }
   });
+  it("10.8e covers a food shortfall once at the delivered price without an agreement", async () => {
+    const { db, view, order, dm, player } = await setupTrade();
+    endow(db);
+    const before = await view(),
+      q = before.freight.year.backup;
+    expect(q.missing).toBeGreaterThan(0);
+    expect(q.costCp).toBe(Math.ceil(q.units / 20));
+    expect(
+      before.freight.year.deliveries.every(
+        (d: Row) => d.householdPurchase && !d.foodCp,
+      ),
+    ).toBe(true);
+    const buy = { action: "coverShortfall", period: "year", quote: q.quote };
+    await order(buy, dm, 403);
+    await order({ ...buy, quote: "changed" }, player, 409);
+    expect((await view()).treasury).toEqual(before.treasury);
+    const { retry } = await order(buy);
+    expect((await retry()).status).toBe(200);
+    await order(buy, player, 409);
+    const paid = await view();
+    expect(paid.freight.year.backup).toBeUndefined();
+    expect(paid.supplyPlan.agreements).toHaveLength(0);
+    const shipments = paid.supplyPlan.shipments;
+    expect(shipments.reduce((n: number, s: Row) => n + s.amount, 0)).toBe(
+      q.units,
+    );
+    expect(
+      shipments.reduce((n: number, s: Row) => n + s.price + s.freight, 0),
+    ).toBe(q.costCp);
+    const b = paid.treasury.balance;
+    expect(b.gp * 200 + b.sp * 10 + b.cp).toBe(2000000 - q.costCp);
+  });
   it("10.8e honors merchant decisions and settles only by DM ruling", async () => {
     const { db, order, view, dm, player, request } = await setupTrade();
     const issues = async () =>
@@ -4284,9 +4343,11 @@ export function checkKnowledge(
       policy: { reserveDays: 7, sellSurplus: false },
     });
     const stored = await view();
-    expect(stored.freight.year.closing).toBe(stored.harvest.residents * 7);
+    // Do not silently buy an extra week when covering a shortage.
+    expect(stored.freight.year.target).toBe(stored.harvest.residents * 7);
+    expect(stored.freight.year.closing).toBe(0);
     expect(stored.freight.year.backup.units).toBe(
-      stored.freight.year.gap - 1000 + stored.harvest.residents * 7,
+      stored.freight.year.gap - 1000,
     );
   });
   it("10.8d allows instant DM setup while frozen and keeps owner orders off", async () => {
@@ -4358,6 +4419,71 @@ export function checkKnowledge(
       request,
       address,
     };
+  }
+  for (const good of ["cotton", "wool"] as const) {
+    for (const rent of [false, true]) {
+      it(
+        "10.8e settles " +
+          (rent ? "the full price of rent " : "a 10% share of resident ") +
+          good +
+          " once on delivery",
+        async () => {
+          const { view, order, read, respond, db, offer, terms } =
+            await tradePair();
+          makeLord(db);
+          endow(db, "neighbor");
+          const initial = await view();
+          await order({
+            ...offer,
+            terms: {
+              ...terms,
+              good,
+              rent,
+              amount: 10,
+              priceCp: good === "cotton" ? 100 : 65,
+              included: good === "wool",
+            },
+            buying: false,
+            custom: true,
+            partner: "Other",
+          });
+          const id = (await read()).supplyPlan.agreements[0].id;
+          await respond({ action: "accept", id });
+          const seller = await view();
+          const sale = seller.supplyPlan.agreements[0];
+          expect(sale.planned, sale.issue).toBe(10);
+          await order({ action: "startTrade", id, quote: sale.quote });
+          const buyer = await read();
+          await respond({
+            action: "startTrade",
+            id,
+            quote: buyer.supplyPlan.agreements[0].quote,
+          });
+          const booked = await view();
+          expect(booked.treasury).toEqual(initial.treasury);
+          expect(booked.harvest.rent).toEqual(initial.harvest.rent);
+          const time = seller.harvest.next * day + 12 * 3600000;
+          expect(await advanceShipments(d1(), time)).toBe(0);
+          expect(await advanceShipments(d1(), time + 6 * day)).toBe(0);
+          expect(await advanceShipments(d1(), time + 6 * day)).toBe(0);
+          const result = await view();
+          const lot = result.supplyPlan.shipments[0];
+          expect(lot.status).toBe("delivered");
+          const net = lot.price - (good === "wool" ? sale.freightCp : 0);
+          expect(lot.proceeds).toBe(net);
+          expect(lot.textileShareCp).toBe(
+            rent ? undefined : Math.floor(net / 10),
+          );
+          const balance = result.treasury.balance;
+          expect(balance.gp * 200 + balance.sp * 10 + balance.cp).toBe(
+            rent ? net : Math.floor(net / 10),
+          );
+          expect(result.supplyPlan.stores[good]).toBeCloseTo(
+            seller.harvest.rent.delivery[good] - (rent ? 10 : 0),
+          );
+        },
+      );
+    }
   }
   for (const rent of [true, false])
     it(

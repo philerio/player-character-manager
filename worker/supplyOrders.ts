@@ -102,6 +102,7 @@ export async function saveSupply(
   if (
     o.action === "startTrade" ||
     o.action === "fundOffer" ||
+    o.action === "coverShortfall" ||
     o.action === "haltTrade" ||
     o.action === "continueTrade" ||
     o.action === "rule" ||

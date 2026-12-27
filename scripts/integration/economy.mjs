@@ -208,6 +208,10 @@ try {
         await ui.click(".economy-filters button", "Needs attention");
         await ui.find(".economy-view", "1 holding ·");
         await ui.click(".economy-row", "Willow Keep");
+        await ui.click(
+          ".record-section > summary",
+          "Rent, stores and accounts",
+        );
         await ui.click(".register-close summary", "Monthly report");
         await ui.find(".register-close", "left because of hunger");
         await ui.capture("report", ".register-close");

@@ -72,7 +72,10 @@ it("keeps staple and other outputs separate and applies one persistent bonus", (
       forecast({ ...input, today: 32, next: 396, following: 760, plan }).food,
     ).toBe(825 * 365);
   }
-  expect(365 * trialPrices.cotton).toBe(1.5 * 50 * 365 * trialPrices.grain);
+  const pasture = 25 * 365 * trialPrices.pastureFood + 140 * trialPrices.wool;
+  const cereal = 50 * 365 * trialPrices.grain;
+  expect(Math.abs(pasture / cereal - 1)).toBeLessThan(0.01);
+  expect(365 * trialPrices.cotton).toBe(2 * 50 * 365 * trialPrices.grain);
 });
 it("reserves cover until the harvest, a real zero is a shortage, and a missing census stays unknown", () => {
   expect(forecast(input)).toMatchObject({
@@ -554,15 +557,18 @@ it("previews a lower farm share in the figures and physical delivery and only sa
   const summary = () =>
     container.querySelector(".territory-income-grid")!.textContent;
   const initial = summary();
-  expect(initial).toContain("504 sp");
-  expect(screen.getByText(/Village · 60% silver/)).toBeTruthy();
-  expect(screen.getByText(/Residents owe no extra silver/)).toBeTruthy();
+  expect(initial).toContain("505.542 sp");
+  expect(screen.getByText(/Village · 60% base silver/)).toBeTruthy();
+  expect(screen.getByText(/Farms pay the difference in silver/)).toBeTruthy();
+  expect(screen.getByText(/Farm rent · 336 sp/)).toBeTruthy();
+  expect(screen.getByText("10 sp/lb")).toBeTruthy();
+  expect(screen.getByText("6.5 sp/lb")).toBeTruthy();
   expect(screen.getByText("21,900 food units")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Farm share"), {
     target: { value: "5" },
   });
   expect(summary()).not.toEqual(initial);
-  expect(summary()).toContain("504 sp");
+  expect(summary()).toContain("505.542 sp");
   expect(screen.getByText("10,950 food units")).toBeTruthy();
   expect(screen.queryByText("21,900 food units")).toBeNull();
   expect(send).not.toHaveBeenCalled();

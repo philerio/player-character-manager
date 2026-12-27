@@ -61,8 +61,8 @@ Prices are copper pieces per food unit for grain and pasture food, or per pound 
 | Good                  | Base cp |
 | --------------------- | ------: |
 | Grain or pasture food |       1 |
-| Raw cotton            |      75 |
-| Raw wool              |      10 |
+| Raw cotton            |     100 |
+| Raw wool              |      65 |
 | Fruit                 |    12.5 |
 | Timber                |     0.5 |
 | Iron ore              |      10 |

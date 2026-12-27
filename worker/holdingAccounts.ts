@@ -179,6 +179,7 @@ export async function accountView(
     record.taxRateSp ?? 0,
     !!record.payChurchTithe,
     record.treasury ? purseValueInCopper(record.treasury.balance) : 0,
+    record.harvest?.goods,
     await mines?.close(month, undefined, crewEstimates, dwarvenEstimates),
   );
   return { ...live, available, last, next, crewEstimates, dwarvenEstimates };

@@ -3,97 +3,87 @@ import { ChevronRight, ScrollText } from "lucide-react";
 import type { MapHolding } from "../../shared/presence";
 import { postSheetAction } from "../google-sheets-api";
 import type { PresenceModel } from "./WorldPresence";
+import type { AtlasHex } from "../app/worldAtlas";
 import "./HexGrant.css";
 
-export function HexGrant({
-  model,
-  hexId,
-  estates,
+function HoldingLinks({
+  holdings,
   inspect,
-  refresh,
 }: {
-  model: PresenceModel;
-  hexId: string;
-  estates: MapHolding[];
+  holdings: MapHolding[];
   inspect: (id: string) => void;
-  refresh: () => void;
 }) {
-  const [open, show] = useState(false);
-  const [receipt, save] = useState<{
-    territoryId: string;
-    name: string;
-    owner: string;
-  }>();
-  const existing = estates.filter((h) => h.hexId === hexId);
-  if (!model.dm) return null;
-  if (existing.length)
-    return (
-      <>
-        {existing.map((t) => (
-          <div key={t.territoryId} className="holding-status">
-            <b>
-              {t.name} · {t.owner}
-              {t.held ? " · On hold" : ""}
-            </b>
-            <button
-              className="atlas-open"
-              onClick={() => inspect(t.territoryId)}
-            >
-              Holding record <ChevronRight size={16} />
-            </button>
-            <small>
-              To transfer land, use Raids &amp; control → Change control.
-            </small>
-          </div>
-        ))}
-      </>
-    );
-  if (receipt)
-    return (
-      <div className="holding-status">
-        <b role="status">
-          {receipt.name} granted to {receipt.owner}.
-        </b>
-        <button
-          className="atlas-open"
-          onClick={() => inspect(receipt.territoryId)}
-        >
-          Holding record <ChevronRight size={16} />
-        </button>
-      </div>
-    );
   return (
     <>
-      <button type="button" className="grant-hex" onClick={() => show(true)}>
-        <ScrollText size={16} /> Grant {hexId.split("/").at(-1)} to a character
-      </button>
-      {open && (
-        <GrantDialog
-          model={model}
-          hexId={hexId}
-          close={() => show(false)}
-          done={(result) => {
-            save(result);
-            show(false);
-            refresh();
-          }}
-        />
-      )}
+      {holdings.map((t) => (
+        <div key={t.territoryId} className="holding-status">
+          <b>
+            {t.name} · {t.owner}
+            {t.held ? " · On hold" : ""}
+          </b>
+          <button
+            type="button"
+            className="atlas-open"
+            onClick={() => inspect(t.territoryId)}
+          >
+            Holding record <ChevronRight size={16} />
+          </button>
+          <small>
+            To transfer land, use Raids &amp; control → Change control.
+          </small>
+        </div>
+      ))}
     </>
   );
 }
-function GrantDialog({
-  model,
+
+export function HexGrant({
   hexId,
+  estates,
+  inspect,
+  start,
+}: {
+  hexId: string;
+  estates: MapHolding[];
+  inspect: (id: string) => void;
+  start: (hexId: string) => void;
+}) {
+  const existing = estates.filter((h) => h.hexId === hexId);
+  return existing.length ? (
+    <HoldingLinks holdings={existing} inspect={inspect} />
+  ) : (
+    <button
+      type="button"
+      className="grant-hex"
+      aria-haspopup="dialog"
+      onClick={() => start(hexId)}
+    >
+      <ScrollText size={16} /> Grant {hexId.split("/").at(-1)} to a character
+    </button>
+  );
+}
+
+export function GrantDialog({
+  model,
+  initial,
+  hexes,
+  estates,
   close,
+  inspect,
   done,
 }: {
   model: PresenceModel;
-  hexId: string;
+  initial: string;
+  hexes: AtlasHex[];
+  estates: MapHolding[];
   close: () => void;
-  done: (result: { territoryId: string; name: string; owner: string }) => void;
+  inspect: (id: string) => void;
+  done: (id: string) => void;
 }) {
-  const code = hexId.split("/").at(-1);
+  const [hexId, chooseHex] = useState(initial);
+  const code = hexes.find((h) => h.hexId === hexId)?.id;
+  const existing = estates.filter((h) => h.hexId === hexId);
+  const occupied = existing.length > 0;
   const ref = useRef<HTMLDialogElement>(null);
   const [name, rename] = useState("");
   const [characterId, select] = useState("");
@@ -118,7 +108,7 @@ function GrantDialog({
     return () => d.close();
   }, []);
   async function grant() {
-    if (!review || busy) return;
+    if (!review || busy || occupied || !code) return;
     setBusy(true);
     fail("");
     try {
@@ -128,11 +118,7 @@ function GrantDialog({
         name: review.name,
         hexId,
       });
-      done({
-        territoryId: r.territoryId,
-        name: review.name,
-        owner: review.owner,
-      });
+      done(r.territoryId);
     } catch (e) {
       fail(
         e instanceof Error
@@ -153,10 +139,37 @@ function GrantDialog({
       }}
     >
       <h2 id="hex-grant-title">
-        {review ? "Confirm grant" : "Grant hex"} · {code}
+        {review ? "Confirm grant" : "Grant land"}
+        {code && " · " + code}
       </h2>
       <p>Whole regional hex · All 61 subhexes</p>
-      {review ? (
+      {!review && (
+        <label>
+          Damocles hex
+          <select
+            name="hex"
+            value={hexId}
+            onChange={(e) => {
+              chooseHex(e.target.value);
+              fail("");
+            }}
+          >
+            <option value="">Choose a hex</option>
+            {hexes.map((h) => (
+              <option key={h.hexId} value={h.hexId}>
+                {h.id}
+                {h.name && " · " + h.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {occupied ? (
+        <>
+          <p>{code} already has a holding.</p>
+          <HoldingLinks holdings={existing} inspect={inspect} />
+        </>
+      ) : review ? (
         <>
           <p>
             Grant <strong>{review.name}</strong> to{" "}
@@ -172,6 +185,7 @@ function GrantDialog({
           <label>
             Player character
             <select
+              name="recipient"
               value={characterId}
               onChange={(e) => select(e.target.value)}
             >
@@ -199,7 +213,7 @@ function GrantDialog({
         <button type="button" disabled={busy} onClick={close}>
           Cancel
         </button>
-        {review ? (
+        {occupied ? null : review ? (
           <>
             <button
               type="button"
@@ -224,7 +238,7 @@ function GrantDialog({
           <button
             type="button"
             className="primary-action"
-            disabled={!owner || !name.trim()}
+            disabled={!code || !owner || !name.trim()}
             onClick={() =>
               owner &&
               setReview({

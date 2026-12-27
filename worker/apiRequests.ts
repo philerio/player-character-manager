@@ -277,6 +277,7 @@ const shapes: Shapes = {
     revision: "count",
   },
   "encounter.seen": { ...character, encounter: "id", revision: "count" },
+  "chat.start": { ...mutation, title: "id", body: "text" },
   "chat.read": character,
   "chat.properties": { ...character, thread: "id", revision: "count" },
   "chat.grantPreview": {

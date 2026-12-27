@@ -20,7 +20,7 @@ An authorized standing agreement renews at each subsequent All-Harvest until its
 
 ## Where goods and income go
 
-- Ordinary farm surplus pays the producers. The lord’s treasury receives only proceeds from the lord’s goods. Coin rent and other regular tax postings remain separate work.
+- Residents receive the proceeds of farm surplus sales. On cotton and wool, 10% of the net delivered value goes to the seller’s treasury. Calculate the cumulative share in whole copper and post only the increase with each delivered load. The lord keeps the full net proceeds on rent goods. Transfers, undelivered cargo and estimates earn no share. Regular rent is unchanged.
 - At All-Harvest the local scheduler records the eligible rent share after the lord’s reductions. A standing sale from that share reserves the goods first. Unsold grain, pasture food, cotton and wool stay in **Lord’s stores**. Sell available whole units to willing county buyers within the day’s carrying limit or release staples to feed residents.
 - A buyer receives food by dated load. One food unit feeds a resident for one day. Food in transit and unfunded estimates are shown separately. Household purchases of non-staples serve existing demand. They cannot be resold as the lord’s inventory.
 - The household record folds each delivered amount into the next food checkpoint. A retry cannot add another load. The month-end census uses real deliveries. [Monthly accounts](holding-accounts.md) collect silver and settle upkeep. The optional church share is withheld before the lord can sell or store the harvest.

@@ -47,6 +47,9 @@ export function cargoView(
     via: s.via,
     dispatched: s.sent,
     arrived: s.received,
+    ...(!buying && s.textileShareCp != null
+      ? { textileShareCp: s.textileShareCp }
+      : {}),
     reason: s.reason,
     status:
       s.result ??

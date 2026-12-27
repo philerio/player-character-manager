@@ -48,6 +48,7 @@ export function projectIncome(
     rent,
     netSilver,
     netGoods,
+    production: crop.goods,
     church: tithe ? rent.silverSp - netSilver + (rent.goodsSp - netGoods) : 0,
     supported: Math.floor(
       food / (harvest ? harvest.following - harvest.next : 365),

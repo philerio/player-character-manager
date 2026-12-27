@@ -1,3 +1,4 @@
+import { neighboring } from "../shared/routes";
 import { fields } from "../shared/mapEditor";
 import { capitalMarket } from "../shared/capitals";
 import { marketOres } from "../shared/mining";
@@ -368,5 +369,53 @@ export async function marketNetwork(
   const versions = new Map(
     [...books.keys()].map((code) => [code, ruleFor(code).version]),
   );
-  return { market, sources, books, graph, versions, links, mineRates };
+  // A capital has its own fixed staple surplus. Keep neighboring farms in
+  // separate, finite pools, outside the list of named trading partners.
+  // Reuse the same pool for all buyers and for earlier reserved offers.
+  const farms = new Map<string, MarketForecast>();
+  const byCode = new Map([...districts.values()].map((d) => [d.hex.code, d]));
+  function farm(code: string) {
+    const d = byCode.get(code);
+    if (!d || d.hex.siteId) return;
+    if (!farms.has(code)) {
+      const condition = ruleFor(links.get(code)!.hub.code).condition;
+      const quotes = countyVolumes([d], condition);
+      const factor = {
+        normal: 1,
+        poor: 0.5,
+        bumper: 1.5,
+        closed: 0,
+        depleted: 0,
+      }[condition];
+      for (const good of ["grain", "pastureFood"] as const) {
+        const q = quotes[good];
+        q.supply =
+          q.demand + Math.floor(Math.max(0, q.supply - q.demand) * factor);
+      }
+      farms.set(code, {
+        hub: code,
+        name: "Local farms",
+        miles: 0,
+        closed: !factor,
+        quotes,
+      });
+    }
+    return farms.get(code);
+  }
+  function adjacent(code: string) {
+    const from = byCode.get(code)?.hex;
+    if (!from) return [];
+    return members.filter((h) => neighboring(from, h)).map((h) => h.code);
+  }
+  return {
+    market,
+    sources,
+    books,
+    graph,
+    versions,
+    links,
+    mineRates,
+    farm,
+    adjacent,
+  };
 }

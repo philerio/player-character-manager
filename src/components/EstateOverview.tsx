@@ -27,6 +27,7 @@ import { commodities } from "../../shared/commodities";
 import { useTerritoryCommands } from "../app/useTerritoryCommands";
 import { PropertyArt } from "./PropertyArt";
 import { treasury } from "./HoldingCard";
+import { FoodShortfall } from "./SupplyPanel";
 import { HarvestPanel } from "./HarvestPanel";
 import { PopulationSummary } from "./CensusPanel";
 import { HoldingAccounts } from "./HoldingAccounts";
@@ -437,6 +438,7 @@ export function EstateAccounts(props: AccountProps) {
       {page === "Food and trade" && (
         <>
           <h2>Food and trade</h2>
+          <FoodShortfall key={data.territoryId} data={data} refresh={refresh} />
           <h3>Trade agreements</h3>
           {data.supplyPlan?.agreements.length ? (
             <div className="estate-table trade-table">
@@ -471,7 +473,7 @@ export function EstateAccounts(props: AccountProps) {
           )}
           <button className="estate-link" onClick={() => trade()}>
             <Mail size={17} />
-            Open Diplomacy in Inbox
+            Manage trade agreements
           </button>
           <HarvestPanel data={data} refresh={refresh} />
         </>

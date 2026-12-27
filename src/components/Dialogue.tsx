@@ -25,6 +25,7 @@ import {
 import {
   chatLabels,
   chatStatus,
+  directEvent,
   ended,
   orderThread,
   researchTerms,
@@ -73,6 +74,7 @@ function refreshBadge() {
   window.dispatchEvent(new Event("pcm-chat-refresh"));
 }
 import { EventNavigation } from "./EventNavigation";
+import { NewEvent } from "./NewEvent";
 import { EventRequest } from "./EventRequest";
 import type { EventBoard, AdventureRequest } from "../../shared/adventure";
 import "./Events.css";
@@ -535,7 +537,9 @@ export function Chats({
                     >
                       <span>
                         <strong>
-                          {item.speaker} · {item.place}
+                          {directEvent(item.thread)
+                            ? item.place
+                            : item.speaker + " · " + item.place}
                         </strong>
                         {item.due && (
                           <small>
@@ -577,7 +581,7 @@ export function Chats({
                               "Active encounter"
                             )
                           ) : (
-                            chatStatus(item.kind, dm)
+                            chatStatus(item.kind, dm, item.thread)
                           )}
                           {dm && item.bot ? " · AI Assistant" : ""}
                         </small>
@@ -615,14 +619,30 @@ export function Chats({
                   {notice}
                 </p>
               )}
-              {dm && matter ? (
+              {dm && matter === "new" ? (
+                <NewEvent
+                  rows={rows}
+                  beforeLeave={leave}
+                  busy={busy}
+                  lock={lock}
+                  started={(address) => {
+                    history(false);
+                    turn([]);
+                    find("");
+                    limit("");
+                    pickMatter(undefined);
+                    select(address);
+                    refreshBadge();
+                  }}
+                />
+              ) : dm && matter ? (
                 <Rulings
                   embedded
                   beforeLeave={leave}
                   key={matter}
                   rows={rows}
-                  initial={matter === "new" ? "new" : "needs"}
-                  matterId={matter === "new" ? undefined : matter}
+                  initial="needs"
+                  matterId={matter}
                   back={(result) => {
                     pickMatter(undefined);
                     tell(result || "");
@@ -1291,16 +1311,20 @@ function Conversation({
     >
       <div className="chat-intro">
         <div>
-          <h2>{data.speaker}</h2>
+          <h2>{directEvent(data.thread) ? data.place : data.speaker}</h2>
           <p>
             {!dm && data.npc && data.npc !== data.speaker
               ? data.npc + " · "
               : ""}
-            {data.place}
+            {directEvent(data.thread) ? data.speaker : data.place}
             {dm && data.location ? " · " + data.location : ""} ·{" "}
             {participantNames || data.name}
           </p>
-          {data.meeting && <p>Met {data.meeting}</p>}
+          {data.meeting && (
+            <p>
+              {directEvent(data.thread) ? "Started" : "Met"} {data.meeting}
+            </p>
+          )}
         </div>
         <span role="status">
           {data.adventure && data.scene && !closed
@@ -1319,7 +1343,7 @@ function Conversation({
                   ? resultDue
                     ? "Findings due"
                     : "Studying"
-                  : chatStatus(data.kind, dm)}
+                  : chatStatus(data.kind, dm, data.thread)}
         </span>
       </div>
       {data.order && data.lines[0]?.revision !== 1 && (
@@ -1400,39 +1424,44 @@ function Conversation({
           </button>
         </div>
       )}
-      {dm && !data.adventure && !data.order && !data.audience && (
-        <details className="chat-bio">
-          <summary>
-            <span>{data.npc || "Proprietor"}</span> <strong>View bio</strong>
-          </summary>
-          <div>
-            {data.profile?.age && (
-              <p>
-                <b>Age</b> {data.profile.age}
-              </p>
-            )}
-            {data.profile?.tendencies && (
-              <p>
-                <b>General tendencies</b> {data.profile.tendencies}
-              </p>
-            )}
-            {data.profile?.description && (
-              <p>
-                <b>Description</b> {data.profile.description}
-              </p>
-            )}
-            {!data.profile && (
-              <p>
-                No private details recorded when the conversation began. Set up
-                a bio in Settlements &amp; places under Panorama &amp; services.
-              </p>
-            )}
-            <small>
-              Age, tendencies and description are hidden from players.
-            </small>
-          </div>
-        </details>
-      )}
+      {dm &&
+        !directEvent(data.thread) &&
+        !data.adventure &&
+        !data.order &&
+        !data.audience && (
+          <details className="chat-bio">
+            <summary>
+              <span>{data.npc || "Proprietor"}</span> <strong>View bio</strong>
+            </summary>
+            <div>
+              {data.profile?.age && (
+                <p>
+                  <b>Age</b> {data.profile.age}
+                </p>
+              )}
+              {data.profile?.tendencies && (
+                <p>
+                  <b>General tendencies</b> {data.profile.tendencies}
+                </p>
+              )}
+              {data.profile?.description && (
+                <p>
+                  <b>Description</b> {data.profile.description}
+                </p>
+              )}
+              {!data.profile && (
+                <p>
+                  No private details recorded when the conversation began. Set
+                  up a bio in Settlements &amp; places under Panorama &amp;
+                  services.
+                </p>
+              )}
+              <small>
+                Age, tendencies and description are hidden from players.
+              </small>
+            </div>
+          </details>
+        )}
       {dm &&
         !data.adventure &&
         !data.order &&
@@ -1555,7 +1584,7 @@ function Conversation({
                     ? "Written ruling"
                     : line.kind === "request"
                       ? "Service request"
-                      : chatStatus(line.kind, dm)}
+                      : chatStatus(line.kind, dm, data.thread)}
               </small>
             )}
             {line.dice ? (

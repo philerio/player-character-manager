@@ -578,6 +578,10 @@ export type Operations = {
     },
     import("./dialogue").ChatPage | { unchanged: true }
   >;
+  "chat.start": Operation<
+    Character & { commandId: string; title: string; body: string },
+    import("./dialogue").ChatRef & { revision: number }
+  >;
   "chat.send": Operation<
     import("./dialogue").SendChat,
     import("./dialogue").ChatRef & {

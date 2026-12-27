@@ -1,6 +1,12 @@
 import { netRentDelivery } from "../shared/rent";
 import { harvestGoods, harvestWindow } from "../shared/harvest";
-import { staple, tradeQuote, lotCost } from "../shared/supply";
+import {
+  residentTextile,
+  textileShareCp,
+  staple,
+  tradeQuote,
+  lotCost,
+} from "../shared/supply";
 import { lotWeight } from "../shared/stores";
 import { marketNetwork } from "./market";
 import { supplyOutlook } from "./supply";
@@ -182,17 +188,27 @@ async function advanceCargo(
         true,
       );
     }
-    if (seller && s.rent) {
+    if (
+      seller &&
+      !s.transfer &&
+      (s.rent || (!s.stored && residentTextile(s.good)))
+    ) {
       const paid = proceeds(s);
-      const due =
-        share(paid, arrived, s.amount) - share(paid, before, s.amount);
+      const earned = (quantity: number) => {
+        const net = share(paid, quantity, s.amount);
+        return s.rent ? net : textileShareCp(net);
+      };
+      const due = earned(arrived) - earned(before);
+      // Store only actual payments. Prior sales, refunds and undelivered
+      // cargo never earn a share by being opened in shipment history.
+      if (!s.rent) s.textileShareCp = (s.textileShareCp ?? 0) + due;
       await post(
         db,
         batch,
         seller,
         actor,
         s.id + "/" + arrived,
-        "Rent goods sold",
+        s.rent ? "Rent goods sold" : "Resident textile sales · 10% share",
         routeNote(s),
         due,
       );

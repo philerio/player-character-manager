@@ -104,6 +104,7 @@ try {
       await ui.capture("phone", ".legacy-review");
       await ui.click(".legacy-review .holding-open", "Holding record");
       await ui.find(".holding-register", "Alder Wood");
+      await ui.click(".register-review summary", "Needs review");
       await ui.find(".register-review", "Published census incomplete");
       assert.ok(
         await ui.evaluate(() => {
@@ -167,6 +168,7 @@ try {
       await ui.click(".atlas-index button", "Territories & scouting");
       await ui.input(".legacy-review > label select", "territory");
       await ui.click(".legacy-review .holding-open");
+      await ui.click(".record-section > summary", "Population and workforce");
       await ui.click(".census-panel summary");
       await ui.resize(390);
       await ui.input('.census-panel input[name="residents"]', "201");

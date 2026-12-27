@@ -1,3 +1,10 @@
+import { coinValueInCopper } from "./coins";
+
+// Round the combined transport bill once per order, independently of distance.
+export const transportSpPerThousand = 5;
+export const foodTransportCp = (units: number) =>
+  Math.ceil((units * transportSpPerThousand * coinValueInCopper.sp) / 1000);
+
 export type Load = [
   dispatch: number,
   arrival: number,
@@ -6,6 +13,7 @@ export type Load = [
 ];
 export type FoodDelivery = {
   agreement?: string;
+  householdPurchase?: boolean;
   supplier: string;
   hub: string;
   good: "grain" | "pastureFood";

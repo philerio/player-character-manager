@@ -2578,6 +2578,67 @@ it("10.12a heals completed rest days only, ends early and keeps a replay from he
     1, 3, 8, 12, 21, 30,
   ]);
 });
+it("10.11 starts a private DM chat and grants a custom business only once", async () => {
+  const { base } = await walletSession(),
+    dm = await signin("dm"),
+    other = await signin("other");
+  const event = {
+    ...base,
+    sessionToken: dm,
+    commandId: "start-event",
+    title: "Royal charter",
+    body: "A new grant",
+  };
+  expect((await versioned("chat.start", { ...event, ...base })).status).toBe(
+    403,
+  );
+  expect((await versioned("chat.start", { ...event, title: " " })).status).toBe(
+    400,
+  );
+  const r = await versioned("chat.start", event);
+  expect(r.status, JSON.stringify(r.data)).toBe(200);
+  expect((await versioned("chat.start", event)).data).toEqual(r.data);
+  const { thread } = r.data;
+  expect(
+    (await versioned("chat.read", { ...base, thread, sessionToken: other }))
+      .status,
+  ).toBe(403);
+  const chats = async (sessionToken: string) =>
+    (await versioned("chat.list", { sessionToken, view: "active" })).data.items;
+  expect(await chats(other)).toEqual([]);
+  expect(await chats(base.sessionToken)).toMatchObject([
+    { thread, place: event.title },
+  ]);
+  const grant = {
+    ...base,
+    sessionToken: dm,
+    thread,
+    revision: 1,
+    plan: {
+      kind: "custom",
+      code: "S13",
+      name: "Wool Farm",
+      monthly: 9000,
+      place: "Whitekirk",
+      terms: "Granted by DM",
+    },
+  };
+  const preview = await versioned("chat.grantPreview", grant);
+  expect(preview.status, JSON.stringify(preview.data)).toBe(200);
+  const confirm = { ...grant, commandId: "confirm", stamp: preview.data.stamp };
+  const applied = await versioned("chat.grant", confirm);
+  expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+  expect((await versioned("chat.grant", confirm)).data).toEqual(applied.data);
+  expect(
+    (await versioned("chat.grant", { ...confirm, commandId: "again" })).status,
+  ).toBe(409);
+  expect(
+    (await versioned("business.list", base)).data.businesses,
+  ).toMatchObject([{ name: "Wool Farm", monthly: 9000 }]);
+  expect(
+    (await versioned("chat.read", { ...base, thread })).data.lines,
+  ).toHaveLength(2);
+});
 it("10.11 grants a whole hex directly and keeps map and ownership history on replay", async () => {
   const owner = await walletSession(),
     sessionToken = await signin("dm");
@@ -19681,7 +19742,7 @@ it("03.3 covers the audited methods, command receipts and all dispatcher groups"
       audited.add(action);
     }
   }
-  expect(audited.size).toBe(120);
+  expect(audited.size).toBe(123);
   expect(new Set(Object.keys(operations))).toEqual(
     new Set([
       ...audited,
@@ -19731,6 +19792,13 @@ it("03.3 covers the audited methods, command receipts and all dispatcher groups"
       "encounter.turn",
       "encounter.seen",
       "chat.read",
+      "chat.start",
+      "world.grantHex",
+      "world.ship",
+      "world.explore",
+      "adventure.decline",
+      "adventure.request",
+      "adventure.requests",
       "chat.properties",
       "chat.grantPreview",
       "chat.grant",

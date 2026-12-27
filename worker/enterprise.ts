@@ -10,6 +10,7 @@ import { services, type Listing } from "../shared/settlement";
 import {
   accrued,
   businessAction,
+  customBusiness,
   checkRate,
   closeBusiness,
   closedMonth,
@@ -276,6 +277,35 @@ async function prepare(access: SessionAccess, input: Row, h: EventHead) {
       state,
     }),
   });
+  if (plan.kind === "custom") {
+    const business = await customBusiness(access, plan, terms);
+    const summary = [business.name, business.place, business.code]
+      .filter(Boolean)
+      .join(" · ");
+    const effect =
+      businessMoney(business.monthly) +
+      " monthly for " +
+      recipient +
+      ". A new business account will be created.";
+    const result = await preview(summary, effect, {
+      plan,
+      start: business.start,
+    });
+    const commit = async () => [
+      ...eventReply(
+        access,
+        h,
+        "Business granted · " +
+          summary +
+          "\n" +
+          businessMoney(business.monthly) +
+          " monthly.\n" +
+          terms,
+      ),
+      ...business.statements,
+    ];
+    return { result, commit };
+  }
   if (plan.kind === "land") {
     if (
       typeof plan.name !== "string" ||

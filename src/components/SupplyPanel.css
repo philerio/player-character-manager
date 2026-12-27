@@ -88,3 +88,51 @@
 .trade-preview small {
   margin: 0;
 }
+
+.food-quote {
+  display: grid;
+  gap: 6px;
+  padding: 14px;
+  background: #f7edd9;
+  border: 1px solid #cebaa0;
+  border-radius: 6px;
+  margin: 12px 0;
+  font-size: 15px;
+  color: #362318;
+  overflow-wrap: anywhere;
+}
+.food-quote > strong {
+  font:
+    bold 21px/1.2 Georgia,
+    serif;
+}
+.food-quote > small {
+  font-weight: 600;
+  color: #744620;
+}
+.estate-accounts .food-quote button,
+.county-market .food-quote button,
+.holding-register .county-market .food-quote button {
+  margin-top: 4px;
+  border: none;
+  border-radius: 5px;
+  padding: 10px 16px;
+  color: white;
+  background: #215338;
+  min-height: 44px;
+  font:
+    600 16px/1.4 system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.food-quote button:enabled:hover {
+  background: #173d29;
+}
+.food-quote button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.food-receipt {
+  color: #215338;
+  font-weight: 600;
+}

@@ -114,6 +114,7 @@ export const policies = {
   "encounter.turn": "character",
   "encounter.seen": "character",
   "chat.read": "character",
+  "chat.start": "dmCharacter",
   "chat.send": "character",
   "chat.properties": "dmCharacter",
   "chat.grantPreview": "dmCharacter",

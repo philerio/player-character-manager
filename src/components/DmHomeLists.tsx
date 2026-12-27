@@ -9,7 +9,7 @@ import {
 import { postSheetAction } from "../google-sheets-api";
 import { openEventWindow } from "./ChatButton";
 import { adventureThread } from "../../shared/adventure";
-import type { ChatList } from "../../shared/dialogue";
+import { directEvent, type ChatList } from "../../shared/dialogue";
 import type { QueuePage } from "../../shared/rulings";
 import {
   directoryPageSize,
@@ -133,7 +133,7 @@ export function HomeEvents({ rows }: { rows: CommandTarget[] }) {
             <MessagesSquare size={17} />
             <span>
               <strong>
-                {c.speaker} · {c.place}
+                {directEvent(c.thread) ? c.place : c.speaker + " · " + c.place}
               </strong>
               <small>
                 {adventureThread(c.thread) && "Adventure · "}

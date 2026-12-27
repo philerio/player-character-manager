@@ -3,8 +3,13 @@ import { coinValueInCopper, purseValueInCopper } from "../../shared/coins";
 import { commodities } from "../../shared/commodities";
 import { harvestGoods, type HarvestGood } from "../../shared/harvest";
 import type { HoldingRecord } from "../../shared/holding";
-import type { ImportEstimate } from "../../shared/freight";
 import {
+  transportSpPerThousand,
+  type ImportEstimate,
+} from "../../shared/freight";
+import {
+  residentTextile,
+  textileShareCp,
   tradeQuote,
   lotCost,
   staple,
@@ -55,6 +60,12 @@ function Funding(
       ? lotCost(d.planned, d.priceCp) + (d.included ? 0 : d.freightCp)
       : 0);
   const balance = data.treasury ? purseValueInCopper(data.treasury.balance) : 0;
+  const net = d
+    ? Math.max(
+        0,
+        lotCost(d.planned, d.priceCp) - (d.included ? d.freightCp : 0),
+      )
+    : 0;
   const standby = d?.authorized && !d.issueFunding;
   const allow =
     offer ||
@@ -110,14 +121,13 @@ function Funding(
             d && (
               <span>
                 {d.rent
-                  ? gp(
-                      Math.max(
-                        0,
-                        lotCost(d.planned, d.priceCp) -
-                          (d.included ? d.freightCp : 0),
-                      ),
-                    ) + " to the treasury on delivery."
-                  : "Proceeds go to producers."}
+                  ? gp(net) + " to the treasury on delivery."
+                  : residentTextile(d.good)
+                    ? gp(textileShareCp(net)) +
+                      " to the treasury (10%) and " +
+                      gp(net - textileShareCp(net)) +
+                      " to residents on delivery."
+                    : "Proceeds go to producers."}
               </span>
             )
           )}
@@ -218,7 +228,12 @@ function CargoLine(props: Props & { s: ShipmentView }) {
           ? "Transfer · " + gp(s.freight) + " freight paid by sender"
           : s.buying
             ? gp(s.paid) + " committed"
-            : gp(s.proceeds) + (s.rent ? " to treasury" : " to producers")}
+            : s.textileShareCp != null
+              ? gp(s.textileShareCp) +
+                " to treasury · " +
+                gp(s.proceeds - s.textileShareCp) +
+                " to residents"
+              : gp(s.proceeds) + (s.rent ? " to treasury" : " to producers")}
       </div>
       {s.reason && <small>{s.reason}</small>}
       {canRule && (
@@ -381,6 +396,165 @@ function Storehouse(props: Props) {
         </div>
       )}
     </details>
+  );
+}
+
+// The holding and the trade desk use the same server-quoted lots. An open
+// agreement is a promise, so keep its unfunded units separate from the gap.
+export function FoodShortfall(props: Props) {
+  const { data, refresh } = props;
+  const [notice, setNotice] = useState("");
+  const { busy, error, send } = useTrade({
+    data,
+    refresh: () => {
+      if (!data.review)
+        setNotice("Food ordered. Transport paid from the holding treasury.");
+      refresh();
+    },
+  });
+  if (!data.harvest?.supply) return null;
+  const held = data.heldAt != null;
+  const balance = data.treasury && purseValueInCopper(data.treasury.balance);
+  const canOrder = !!(data.capacity && data.supplyPlan && data.freight);
+  return (
+    <>
+      {notice && (
+        <p role="status" className="food-receipt">
+          {notice}
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {!data.freight && data.harvest.supply.shortfall > 0 && (
+        <div className="food-quote">
+          <strong>{num(data.harvest.supply.shortfall)} food units short</strong>
+          No merchant quote is available. Check market access or release food
+          from stores.
+        </div>
+      )}
+      {(["before", "year"] as const).map((period) => {
+        const plan = data.freight?.[period];
+        if (!plan) return null;
+        const q = plan.backup;
+        const short = q?.missing ?? plan.missing;
+        const promised = Math.max(0, (plan.uncovered ?? 0) - short);
+        if (!short && !promised) return null;
+        const suppliers = [
+          ...new Set(
+            plan.deliveries.filter((d) => !d.agreement).map((d) => d.hub),
+          ),
+        ];
+        const ready = q && balance != null && balance >= q.costCp;
+        return (
+          <section
+            className="food-quote"
+            key={period}
+            aria-label={period === "before" ? "Before harvest" : "Harvest year"}
+          >
+            <small>
+              {period === "before" ? "Before harvest" : "Harvest year"} ·{" "}
+              {plan.start} – {plan.end}
+            </small>
+            {short > 0 && <strong>{num(short)} food units short</strong>}
+            {promised > 0 && (
+              <span>
+                {num(promised)} units depend on unfunded agreements. Start
+                deliveries under the agreements below.
+              </span>
+            )}
+            {short > 0 &&
+              (!q || !canOrder ? (
+                <span>
+                  No merchant can cover this gap in time. Check routes or
+                  release food from stores.
+                </span>
+              ) : (
+                <>
+                  <span>
+                    Residents buy the food. The treasury pays{" "}
+                    <b>{gp(q.costCp)}</b> for transport at{" "}
+                    {transportSpPerThousand} sp per 1,000 units.
+                  </span>
+                  <span>
+                    {num(q.units)} units from {suppliers.join(", ")}
+                  </span>
+                  {plan.missing > 0 && (
+                    <b>
+                      {num(plan.missing)} units will still be short after
+                      delivery.
+                    </b>
+                  )}
+                  {held ? (
+                    data.review ? (
+                      <>
+                        <span>
+                          {q.accepted
+                            ? "Offer saved. The owner pays after activation."
+                            : "Save the offer for the owner to fund after activation. No charge now."}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            void send({
+                              action: "backup",
+                              period,
+                              quote: q.quote,
+                              accept: !q.accepted,
+                            })
+                          }
+                        >
+                          {q.accepted ? "Withdraw offer" : "Make up shortfall"}
+                        </button>
+                      </>
+                    ) : (
+                      <span>
+                        The DM must activate this holding before you can order.
+                      </span>
+                    )
+                  ) : data.review ? (
+                    <span>
+                      {data.character || "The owner"} can pay from Food and
+                      trade.
+                    </span>
+                  ) : (
+                    <>
+                      <span>
+                        {balance == null
+                          ? "No holding treasury is linked."
+                          : ready
+                            ? "One purchase · Treasury " +
+                              gp(balance) +
+                              " → " +
+                              gp(balance - q.costCp)
+                            : "Add " +
+                              gp(q.costCp - balance) +
+                              " to the holding treasury to order."}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busy || !ready}
+                        onClick={() => {
+                          setNotice("");
+                          void send({
+                            action: "coverShortfall",
+                            period,
+                            quote: q.quote,
+                          });
+                        }}
+                      >
+                        {plan.missing
+                          ? "Buy available food"
+                          : "Make up shortfall"}{" "}
+                        · {gp(q.costCp)}
+                      </button>
+                    </>
+                  )}
+                </>
+              ))}
+          </section>
+        );
+      })}
+    </>
   );
 }
 
@@ -610,7 +784,12 @@ export function SupplyPanel(props: Props) {
     Number(days) !== policy.reserveDays || sell !== policy.sellSurplus;
   return (
     <div className="supply-panel">
-      <h4>Supply plan</h4>
+      <h4>Trade agreements</h4>
+      <p>
+        The treasury earns 10% when residents sell cotton or wool. Each delivery
+        pays after deducting any freight the seller covers. The lord keeps the
+        full proceeds from selling their own goods.
+      </p>
       <span>
         {policy.reserveDays
           ? policy.reserveDays + " days in reserve"
@@ -702,8 +881,8 @@ export function SupplyPanel(props: Props) {
                 </select>
               </label>
               <small>
-                Orchards keep their own instructions. Merchants offer to cover
-                missing food and reserves. You decide whether to accept.
+                Cover missing meals first. Additional reserves are priced
+                separately.
               </small>
               <button
                 type="submit"
@@ -935,7 +1114,10 @@ function Terms(props: Props & { counter?: AgreementView; close: () => void }) {
             value={rent ? "rent" : "farm"}
             onChange={(e) => setRent(e.target.value === "rent")}
           >
-            <option value="farm">Farm surplus · producers paid</option>
+            <option value="farm">
+              Farm surplus ·{" "}
+              {residentTextile(good) ? "10% to treasury" : "producers paid"}
+            </option>
             <option value="rent">Next rent share · treasury paid</option>
           </select>
         </label>

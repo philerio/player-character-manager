@@ -2,8 +2,12 @@ import { Coins } from "lucide-react";
 import { useState } from "react";
 import type { Workforce } from "../../shared/census";
 import type { HoldingRecord } from "../../shared/holding";
+import { coinValueInCopper } from "../../shared/coins";
+import { asFields } from "../../shared/capacity";
 import { commodities } from "../../shared/commodities";
 import {
+  annualGoodsValueSp,
+  trialPrices,
   netRentDelivery,
   rentLines,
   standardShare,
@@ -105,6 +109,94 @@ function FarmShare({
 const percent = (value: number) =>
   value.toLocaleString(undefined, { maximumFractionDigits: 1 }) + "%";
 
+function HarvestValue({
+  production,
+  fields,
+  delivery,
+  rent,
+  date,
+  tithe,
+}: {
+  production: Rent["delivery"];
+  fields?: FarmFields;
+  delivery: Rent["delivery"];
+  rent: Rent;
+  date?: string;
+  tithe?: boolean;
+}) {
+  return (
+    <details className="rent-harvest">
+      <summary>Harvest quantities and prices</summary>
+      {fields && (
+        <p>
+          <strong>
+            {asFields(fields.cereal + fields.pasture + fields.cotton)} fields
+          </strong>{" "}
+          · {asFields(fields.cereal)} cereal · {asFields(fields.pasture)}{" "}
+          pasture · {asFields(fields.cotton)} cotton
+        </p>
+      )}
+      <p>
+        These crops and livestock produce{" "}
+        <strong>{silver(annualGoodsValueSp(production))}</strong> worth of goods
+        per year. Pasture supplies both food and wool. Fruit is excluded from
+        rent.
+      </p>
+      <table aria-label="Annual production and goods collected">
+        <thead>
+          <tr>
+            <th>Goods</th>
+            <th>Annual output</th>
+            <th>Rent collected{tithe ? " after tithe" : ""}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {(Object.keys(delivery) as (keyof Rent["delivery"])[]).map((k) => {
+            const pound = commodities[k].unit === "lb";
+            const unit = pound ? "lb" : "food units";
+            return (
+              <tr key={k}>
+                <th scope="row">
+                  {commodities[k].name}
+                  <small>
+                    {pound
+                      ? silver(trialPrices[k] / coinValueInCopper.sp) + "/lb"
+                      : trialPrices[k] + " cp/unit"}
+                  </small>
+                </th>
+                <td>
+                  {production[k].toLocaleString()} {unit}
+                </td>
+                <td>
+                  {delivery[k].toLocaleString()} {unit}
+                  <small>
+                    {silver(
+                      (delivery[k] * trialPrices[k]) /
+                        coinValueInCopper.sp /
+                        12,
+                    )}
+                    /mo
+                  </small>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p>
+        At a {rent.share}% farm share, the holding receives{" "}
+        <strong>{silver(annualGoodsValueSp(delivery))}</strong> in goods on{" "}
+        {date ?? "All-Harvest"}
+        {tithe && " after tithe"}. Divide by 12 for the monthly average. One
+        food unit feeds one person for a day.
+      </p>
+      {rent.capped && (
+        <p>The goods target limits how much the holding can collect.</p>
+      )}
+    </details>
+  );
+}
+
 function Breakdown({ data, rent }: { data: HoldingRecord; rent: Rent }) {
   const rows = rentLines(data.rentRoll ?? [], rent);
   if (!rows.length) return null;
@@ -113,8 +205,8 @@ function Breakdown({ data, rent }: { data: HoldingRecord; rent: Rent }) {
     <details>
       <summary>Dues by subhex</summary>
       <p>
-        Settlement size sets the silver rate. Each community receives credit for
-        its share of the goods delivered. Monthly averages before tithe.
+        Settlement size sets the base split. Silver includes any coin paid in
+        place of goods. Monthly averages before tithe.
       </p>
       <table>
         <thead>
@@ -135,7 +227,7 @@ function Breakdown({ data, rent }: { data: HoldingRecord; rent: Rent }) {
                   {row.key}
                   {label && <small>{label}</small>}
                   <small>
-                    {row.tier} · {percent(row.silverPercent)} silver
+                    {row.tier} · {percent(row.silverPercent)} base silver
                   </small>
                 </th>
                 <td>{row.taxable.toLocaleString()}</td>
@@ -149,7 +241,9 @@ function Breakdown({ data, rent }: { data: HoldingRecord; rent: Rent }) {
     </details>
   );
 }
-export function IncomeSummary(props: Props & { financesOnly?: boolean }) {
+export function IncomeSummary(
+  props: Props & { financesOnly?: boolean; hideMarket?: boolean },
+) {
   const d = props.data;
   return (
     <>
@@ -189,7 +283,9 @@ export function IncomeSummary(props: Props & { financesOnly?: boolean }) {
           locked={props.locked}
         />
       )}
-      {d?.review && <CountyMarket data={d} refresh={props.refresh} />}
+      {d?.review && !props.hideMarket && (
+        <CountyMarket data={d} refresh={props.refresh} />
+      )}
     </>
   );
 }
@@ -231,7 +327,7 @@ function RentCard({
                   rateSp +
                   " sp = " +
                   silver(income.dues) +
-                  " per month before harvest limits and relief."}
+                  " per month before relief and tithe."}
           </p>
         </div>
       </div>
@@ -241,27 +337,31 @@ function RentCard({
           <strong>{silver(income.netSilver)}</strong>
         </div>
         <div>
-          <span>Monthly goods value{tithe ? " after tithe" : ""}</span>
+          <span>Goods per month (average){tithe ? " after tithe" : ""}</span>
           <strong>{silver(income.netGoods)}</strong>
         </div>
         <div>
-          <span>Church tithe value</span>
-          <strong>{silver(income.church)}</strong>
+          <span>Goods at harvest{tithe ? " after tithe" : ""}</span>
+          <strong>{silver(goods && annualGoodsValueSp(goods))}</strong>
         </div>
+        {tithe && (
+          <div>
+            <span>Monthly church tithe</span>
+            <strong>{silver(income.church)}</strong>
+          </div>
+        )}
       </div>
       {rent && rent.duesSp > 0 && (
         <>
           <p className="rent-mix">
-            <strong>Target by settlement size</strong>{" "}
-            {percent(rent.silverPercent)} silver ·{" "}
-            {percent(100 - rent.silverPercent)} goods
-            {rent.shortfallSp >= 0.001 && (
-              <span>
-                At the standard 10% share, farms fall {silver(rent.shortfallSp)}{" "}
-                short of the {silver(rent.targetGoodsSp)} monthly goods target
-                before tithe. Residents owe no extra silver.
-              </span>
-            )}
+            <strong>
+              Farm rent · {silver(rent.goodsSp + rent.shortfallSp)} per month
+              {tithe ? " before tithe" : ""}
+            </strong>
+            <span>
+              {silver(rent.goodsSp)} in goods and {silver(rent.shortfallSp)} in
+              coin. The silver total above already includes this payment.
+            </span>
           </p>
           {data?.harvest?.rent && data.capacity && (
             <FarmShare
@@ -273,38 +373,55 @@ function RentCard({
               locked={locked}
             />
           )}
-          <details>
-            <summary>
-              What arrives at harvest{share !== saved ? " · Preview" : ""}
-            </summary>
+          <details className="rent-calculation">
+            <summary>How rent is calculated</summary>
             <p>
-              {data?.harvest?.harvestDate ?? "All-Harvest"} ·{" "}
-              {silver(income.netGoods! * 12)} worth of goods
-              {tithe && " after tithe"}.
+              Settlement sizes set the monthly target at{" "}
+              {percent(rent.silverPercent)} silver and{" "}
+              {percent(100 - rent.silverPercent)} goods. These amounts are
+              before tithe.
             </p>
-            {rent.capped && (
-              <p>
-                The goods portion of annual dues limits the standard farm share.
-              </p>
-            )}
             <dl className="harvest-lines">
-              {(Object.keys(rent.delivery) as (keyof Rent["delivery"])[]).map(
-                (k) => (
-                  <div key={k}>
-                    <dt>{commodities[k].name}</dt>
-                    <dd>
-                      {goods![k].toLocaleString()}{" "}
-                      {commodities[k].unit === "lb" ? "lb" : "food units"}
-                    </dd>
-                  </div>
-                ),
+              <div>
+                <dt>Base silver</dt>
+                <dd>{silver(rent.baseSilverSp)}</dd>
+              </div>
+              <div>
+                <dt>Farm rent target</dt>
+                <dd>{silver(rent.targetGoodsSp)}</dd>
+              </div>
+              <div>
+                <dt>Standard harvest share per month</dt>
+                <dd>{silver(rent.goodsSp + rent.reliefSp)}</dd>
+              </div>
+              <div>
+                <dt>Farm payment in silver</dt>
+                <dd>{silver(rent.shortfallSp)}</dd>
+              </div>
+              {rent.reliefSp > 0 && (
+                <div>
+                  <dt>Goods waived by lowering the share</dt>
+                  <dd>{silver(rent.reliefSp)}</dd>
+                </div>
               )}
             </dl>
             <p>
-              Fruit has no assessed price yet. The household food forecast
-              already excludes food owed as rent.
+              Farms pay the difference in silver between their rent target and
+              the standard {standardShare}% harvest share. Lowering the share
+              gives produce back to residents without increasing the coin
+              payment.
             </p>
           </details>
+          {income.production && goods && (
+            <HarvestValue
+              production={income.production}
+              fields={fields ?? data?.capacity?.fields}
+              delivery={goods}
+              rent={rent}
+              date={data?.harvest?.harvestDate}
+              tithe={tithe}
+            />
+          )}
           {data && <Breakdown data={data} rent={rent} />}
         </>
       )}

@@ -11,6 +11,7 @@ import { prepareDice } from "./adventureDice";
 import { orderDialogue } from "./orderDialogue";
 import { diplomacyThread } from "../shared/diplomacy";
 import { ApiError } from "./errors";
+import { guard } from "./parties";
 import { characterCommand } from "./characterCommand";
 import { commandHash } from "./game";
 import type { SessionAccess, CampaignReader } from "./permissions";
@@ -359,6 +360,65 @@ async function read(
   };
 }
 
+// Direct DM events share the ordinary chat history, unread index, dice and
+// grant receipts. The dialogue FK needs a directory revision. Use one hidden
+// counter at the regional capital for correspondence, with no visit, location
+// in the public metadata, NPC, storefront, or travel requirement.
+function startEvent(access: SessionAccess, input: Row) {
+  const { player, db, target } = access;
+  if (player.role !== "dm") throw unavailable();
+  return characterCommand(
+    access,
+    input,
+    async () => {
+      const title = input.title.trim(),
+        body = input.body.trim();
+      if (
+        !title ||
+        title.length > 120 ||
+        /[\x00-\x1f\x7f]/.test(title) ||
+        body.length > 2000 ||
+        body.includes("\0")
+      )
+        throw invalid();
+      const eligible =
+        "SELECT 1 FROM notice_owners o JOIN players p ON p.id=o.player_id WHERE p.role='player' AND o.character_id=? AND o.player_id=?";
+      const owner = [target.id, target.player_id];
+      if (
+        !(await db
+          .prepare(eligible)
+          .bind(...owner)
+          .first())
+      )
+        throw unavailable();
+      const thread = "dm-event:" + crypto.randomUUID();
+      return {
+        result: { thread, revision: 1 },
+        statements: [
+          ...guard(db, "EXISTS(" + eligible + ")", ...owner),
+          db.prepare(
+            "INSERT INTO geo_sites(id,hex_id,kind,name) VALUES('counter/dm-events','damocles/I5','counter','Dungeon Master') ON CONFLICT(id) DO NOTHING",
+          ),
+          db
+            .prepare(
+              `INSERT INTO geo_directory_revisions(site_id,version,actor_id,command_id,details)
+          VALUES('counter/dm-events',1,?,'counter/dm-events','{"name":"Dungeon Master"}')
+          ON CONFLICT(site_id,version) DO NOTHING`,
+            )
+            .bind(player.id),
+          db
+            .prepare(
+              `INSERT INTO geo_dialogue_lines(thread,encounter,revision,character_id,player_id,visit,site_id,directory_version,service_id,place,speaker,actor_id,kind,body,zone)
+          VALUES(?,?,1,?,?,0,'counter/dm-events',1,'@dm-event',?,'Dungeon Master',?,'reply',?,coalesce((SELECT value FROM settings WHERE key='campaignTimeZone'),'UTC'))`,
+            )
+            .bind(thread, thread, ...owner, title, player.id, body || title),
+        ],
+      };
+    },
+    "The recipient changed. Check the character before starting the chat.",
+  );
+}
+
 function send(access: SessionAccess, input: Row) {
   return characterCommand(
     access,
@@ -494,6 +554,8 @@ export async function dialogue(access: SessionAccess, input: Row) {
   switch (access.action) {
     case "chat.list":
       return listChats(access, input);
+    case "chat.start":
+      return startEvent(access, input);
     case "chat.read":
       return read(access, input);
     case "chat.send":

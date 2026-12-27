@@ -21,6 +21,7 @@ import { closeAccounts } from "../shared/holdingAccounts";
 import { monthlyLines, type MonthlyResult } from "../shared/economy";
 import type { RentRow } from "../shared/rent";
 import { monthlyTerms } from "./holdingAccounts";
+import { localRecord } from "./shipmentPostings";
 import { mineBook } from "./mining";
 import type { HouseholdRecord, Settings } from "./harvest";
 import { parseCalendar } from "./worldCalendar";
@@ -158,6 +159,12 @@ export async function monthlyFood(db: D1Database, c: Census) {
         )
       : undefined;
   const tithe = raw.tithe === 1 || String(raw.tithe).toLowerCase() === "true";
+  // Read the owner's productive fields once per close run. Reassess
+  // against each month's actual taxable roll, including catch-up months.
+  const goods =
+    terms && rate && fund
+      ? (await localRecord(db, { id, pc, hex }, Date.now())).harvest?.goods
+      : undefined;
   let paidOrder = false;
   const reports = new Map<number, MonthlyResult>();
   let balance = fund?.balance;
@@ -195,6 +202,7 @@ export async function monthlyFood(db: D1Database, c: Census) {
         rate,
         tithe,
         purseValueInCopper(balance),
+        goods,
         await mines?.close(month, batch),
       );
       reports.set(month, { statement });

@@ -1,3 +1,4 @@
+import { foodTransportCp } from "../shared/freight";
 import type {
   FreightForecast,
   ImportEstimate,
@@ -34,6 +35,7 @@ export type Source = {
 // Server-only cargo schedules are tied to the quote objects, never supplied by a client.
 export const departures = new WeakMap<FoodDelivery, Load[]>();
 export type Commitments = {
+  nearby?: { farms: Source[]; neighbors: string[] };
   early?: { day: number; amount: number }[];
   paid?: { day: number; amount: number }[];
   policy: SupplyPolicy;
@@ -144,7 +146,9 @@ export function planImports(
     opening,
     committed?.receipts,
   );
-  const goal = Math.max(0, target - initial.closing);
+  // Cover actual missing meals first. Extra stores are a separate purchase.
+  const nearby = initial.missing ? committed?.nearby : undefined;
+  const goal = nearby ? 0 : Math.max(0, target - initial.closing);
   const deadline = initial.first ?? end - 1;
   const plan: ImportEstimate = {
     start: label(start),
@@ -177,7 +181,7 @@ export function planImports(
   // Only a proportional part of this year's surplus remains available
   // before the next harvest. Use one fresh annual pool for the next year.
   const fraction = window.annual ? 1 : Math.min(1, (end - start) / 365);
-  for (const source of sources) {
+  for (const source of nearby ? [...nearby.farms, ...sources] : sources) {
     const { book } = source;
     if (book.closed || seen.has(book.hub)) continue;
     const route = options(source, arrival, window, deadline);
@@ -203,6 +207,7 @@ export function planImports(
         route,
         available,
         priceCp,
+        local: !!nearby?.neighbors.includes(book.hub),
         delivered: priceCp + route.freightPerUnit,
         loads: [] as Load[],
         used: 0,
@@ -213,6 +218,7 @@ export function planImports(
   }
   offers.sort(
     (a, b) =>
+      Number(b.local) - Number(a.local) ||
       Number(b.book.hub === home) - Number(a.book.hub === home) ||
       a.delivered - b.delivered ||
       a.route.days - b.route.days ||
@@ -290,15 +296,22 @@ export function planImports(
       closing: initial.closing,
       firstShort: initial.first == null ? undefined : label(initial.first),
     };
+  let quoted = 0;
   for (const o of offers) {
     if (!o.used) continue;
     const { route: r } = o;
-    const foodCp = Math.ceil(o.priceCp * o.used);
-    const freightCp = Math.ceil(o.used * r.freightPerUnit - 1e-8) || 0;
+    // Households pay for staples. Split the holding's one transport bill
+    // across the actual shipments, so refunds and the quote agree exactly.
+    const foodCp = nearby ? 0 : Math.ceil(o.priceCp * o.used);
+    const freightCp = nearby
+      ? foodTransportCp(quoted + o.used) - foodTransportCp(quoted)
+      : Math.ceil(o.used * r.freightPerUnit - 1e-8) || 0;
+    quoted += o.used;
     plan.foodCp += foodCp;
     plan.freightCp += freightCp;
     if (plan.backup) plan.backup.costCp += foodCp + freightCp;
     plan.deliveries.push({
+      ...(nearby ? { householdPurchase: true } : {}),
       supplier: o.book.name,
       hub: o.book.hub,
       good: o.good,
@@ -357,12 +370,13 @@ export function importForecast(
         end: f.next,
         opening: f.opening,
         annual: false,
-        commitments: commitments?.early
+        commitments: commitments
           ? {
               policy: { reserveDays: 0, sellSurplus: false },
               sales: [],
               food: [],
-              receipts: commitments.early,
+              nearby: commitments.nearby,
+              receipts: commitments.early ?? [],
               paid: commitments.early,
             }
           : undefined,

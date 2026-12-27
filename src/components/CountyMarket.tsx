@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Store } from "lucide-react";
 import { OrchardReview } from "./OrchardPlan";
-import { SupplyPanel, BackupOffer } from "./SupplyPanel";
+import { SupplyPanel, BackupOffer, FoodShortfall } from "./SupplyPanel";
 import { coinValueInCopper, purseValueInCopper } from "../../shared/coins";
 import { regionMiles } from "../../shared/travelMap";
 import { capitalKind, capitalMarket } from "../../shared/capitals";
@@ -20,6 +20,7 @@ import {
   type MarketForecast,
 } from "../../shared/market";
 import { silver } from "../app/territoryIncome";
+import { textileShareCp, lotCost } from "../../shared/supply";
 import { useForecastCommand } from "./HarvestPanel";
 import "./CountyMarket.css";
 
@@ -317,7 +318,7 @@ function DeliveryPeriod({
           </dl>
         )}
       </div>
-      {show && (
+      {show && !plan.backup?.missing && (
         <BackupOffer plan={plan} early={early} data={data} refresh={refresh} />
       )}
       {quantity > 0 && (
@@ -338,7 +339,10 @@ function DeliveryPeriod({
                         ? " · Merchant offer"
                         : ""}
                   </strong>
-                  <b>{value(d.foodCp + d.freightCp)} delivered</b>
+                  <b>
+                    {value(d.foodCp + d.freightCp)}{" "}
+                    {d.householdPurchase ? "transport" : "delivered"}
+                  </b>
                 </div>
                 <div>
                   <span>
@@ -349,7 +353,13 @@ function DeliveryPeriod({
                 </div>
                 <div>
                   <span>
-                    {value(d.foodCp)} food + {value(d.freightCp)} freight
+                    {d.householdPurchase ? (
+                      "Residents pay for food"
+                    ) : (
+                      <>
+                        {value(d.foodCp)} food + {value(d.freightCp)} freight
+                      </>
+                    )}
                   </span>
                 </div>
                 <div>
@@ -447,7 +457,7 @@ function FoodImports({
             </span>
           )}
           <span>
-            The lord must fund food imports from the holding treasury.{" "}
+            Only confirmed orders draw from the treasury.{" "}
             {leaving != null && leaving > 0 && (
               <>
                 Without a subsidy, up to <b>{number(leaving)} residents</b>{" "}
@@ -559,6 +569,14 @@ function Outlook({
                     <span>at {number(row.priceCp)} cp each</span>
                   )}
                 </div>
+                {row.matched > 0 &&
+                  (row.good === "cotton" || row.good === "wool") && (
+                    <small>
+                      Potential treasury share ·{" "}
+                      {value(textileShareCp(lotCost(row.matched, row.priceCp)))}{" "}
+                      before freight
+                    </small>
+                  )}
               </li>
             ))}
           </ul>
@@ -615,6 +633,7 @@ export function CountyMarket({ data, refresh }: Props) {
           )}
         </div>
       </div>
+      <FoodShortfall key={data.territoryId} data={data} refresh={refresh} />
       {!m ? (
         <>
           <p>No land route to a county capital is known.</p>
@@ -637,12 +656,15 @@ export function CountyMarket({ data, refresh }: Props) {
             />
           )}
           {data.freight && (
-            <FoodImports
-              plan={data.freight}
-              data={data}
-              market={m}
-              refresh={refresh}
-            />
+            <details>
+              <summary>Food forecast and delivery details</summary>
+              <FoodImports
+                plan={data.freight}
+                data={data}
+                market={m}
+                refresh={refresh}
+              />
+            </details>
           )}
           {!m.closed && (
             <>

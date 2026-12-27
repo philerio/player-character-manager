@@ -34,27 +34,11 @@ const labels = {
   waiting: "Waiting",
   resolved: "Resolved",
 };
-const empty = (): Ruling => ({
-  id: "event-" + crypto.randomUUID(),
-  revision: 0,
-  state: "needs",
-  answerId: null,
-  response: null,
-  characterId: "",
-  playerId: "",
-  title: "",
-  situation: "",
-  location: "",
-  notes: "",
-  outcome: "",
-  fee: null,
-  billStatus: null,
-});
 type Props = {
   embedded?: boolean;
   beforeLeave?: RefObject<(() => boolean) | null>;
   rows: CommandTarget[];
-  initial: "new" | RulingState;
+  initial: RulingState;
   matterId?: string;
   closeInbox?: RefObject<(() => void) | null>;
   back: (result?: string) => void;
@@ -334,9 +318,7 @@ export function Rulings({
   const [retry, refresh] = useState(0);
   const [data, show] = useState<QueuePage>();
   const [failure, fail] = useState("");
-  const [selected, select] = useState<Ruling | undefined>(() =>
-    initial === "new" ? empty() : undefined,
-  );
+  const [selected, select] = useState<Ruling>();
   const [dirty, mark] = useState(false);
   const [busy, wait] = useState(false);
   const [preview, review] = useState(false);
@@ -695,14 +677,6 @@ export function Rulings({
                     : "Active events"}
               </h1>
             </div>
-            {!matterId && (
-              <button
-                disabled={busy}
-                onClick={(e) => open(empty(), e.currentTarget)}
-              >
-                New event
-              </button>
-            )}
           </header>
         </>
       )}
@@ -825,7 +799,7 @@ export function Rulings({
                 ? ask || scheduled
                   ? "Review event"
                   : "Review ruling"
-                : selected.title || "New event"}
+                : selected.title || "Ruling"}
             </h2>
             {preview || frozen ? (
               <div className="ruling-preview">

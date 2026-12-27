@@ -422,7 +422,7 @@ function Attraction({ data, f, refresh }: Props & { f: HarvestForecast }) {
   );
 }
 
-function HoldingSetup({ data, refresh, cell, select }: Props) {
+export function HoldingSetup({ data, refresh, cell, select }: Props) {
   const held = data.heldAt != null;
   const [confirming, confirm] = useState(false);
   const [localCell, choose] = useState("4.4");
@@ -453,14 +453,13 @@ function HoldingSetup({ data, refresh, cell, select }: Props) {
       </div>
       {held && (
         <p>
-          Food estimates are a preview. Growth, land orders and project timers
-          are on hold. Time spent on hold will be skipped.
+          Growth, orders and project timers start when the holding is active.
         </p>
       )}
       {dm && (
         <>
           {held && (
-            <details open>
+            <details>
               <summary>Existing improvements</summary>
               <form
                 onSubmit={(e) => {
@@ -564,11 +563,17 @@ function HoldingSetup({ data, refresh, cell, select }: Props) {
   );
 }
 
-export function HarvestPanel({ data, refresh, cell, select }: Props) {
+export function HarvestPanel({
+  data,
+  refresh,
+  cell,
+  select,
+  hideSetup,
+}: Props & { hideSetup?: boolean }) {
   const f = data.harvest;
   const [saved, setSaved] = useState("");
   if (!data.controlled) return null;
-  const setup = (
+  const setup = !hideSetup && (
     <HoldingSetup
       key={JSON.stringify([data.territoryId, data.heldAt])}
       data={data}
@@ -597,6 +602,7 @@ export function HarvestPanel({ data, refresh, cell, select }: Props) {
     .find((p) => p.missing);
   const short =
     data.supplyPlan && data.freight ? !!shortage : !!supply?.shortfall;
+  const funded = !!data.freight && periods.every((p) => p.uncovered === 0);
   const status = !supply
     ? "Census needed"
     : !f.residents
@@ -604,7 +610,9 @@ export function HarvestPanel({ data, refresh, cell, select }: Props) {
       : short
         ? "Imports needed"
         : supply.shortfall && data.supplyPlan
-          ? "Covered by trade plan"
+          ? funded
+            ? "Deliveries funded"
+            : "Awaiting payment"
           : f.supported < f.residents
             ? "Covered by reserves"
             : "Secure";
@@ -698,8 +706,9 @@ export function HarvestPanel({ data, refresh, cell, select }: Props) {
             </p>
           ) : supply.shortfall && data.supplyPlan ? (
             <p>
-              Planned imports cover the shortfall if funded. No payment has been
-              made.
+              {funded
+                ? "Booked deliveries cover the shortfall."
+                : "The plan covers the gap once outstanding deliveries are funded."}
             </p>
           ) : f.residents > 0 && f.supported < f.residents ? (
             <p>Reserves cover the gap until {f.followingDate}.</p>

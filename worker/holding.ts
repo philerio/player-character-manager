@@ -51,6 +51,10 @@ const header = `SELECT t.character_id, t.active AND c.active AS active,
  (SELECT since_ms FROM geo_custody WHERE territory_id=t.id) custody,
   (SELECT held_ms FROM geo_paused_holdings WHERE territory_id=t.id) AS held_ms,
   ${playerOwnedSQL} AS player_owned,
+  EXISTS(SELECT 1 FROM geo_control_history g WHERE g.territory_id=t.id
+    AND g.destination=t.id AND g.hex_id=l.hex_id
+    AND json_extract(g.data,'$.effect.before')='Unclaimed'
+    AND json_extract(g.data,'$.to')=t.character_id) AS granted,
   ${forecastColumns},
   coalesce((SELECT revision FROM campaign_clocks WHERE character_id=t.character_id),0) AS revision,
   json_extract(c.data,'$.name') AS character, json_extract(t.data,'$.name') AS name,
@@ -449,6 +453,7 @@ export async function readRecord(
     });
   }
   const mapped = new Map<string, FieldPlan>();
+  const unseen = new Set<string>();
   if (farmland.results.length) {
     const visible = dm
       ? undefined
@@ -466,8 +471,13 @@ export async function readRecord(
     for (const { cell, plan, card } of farmland.results) {
       const visibleCard =
         card && known.has(cell) && matches.get(cell)?.length === 1;
-      if (!parcels.has(cell) || (visible && !visible.has(cell) && !visibleCard))
-        continue;
+      if (!parcels.has(cell)) continue;
+      if (visible && !visible.has(cell) && !visibleCard) {
+        // A whole-hex grant includes the harvest from published farms.
+        // Keep their coordinates and editing controls behind discovery.
+        if (!h.granted || card) continue;
+        unseen.add(cell);
+      }
       mapped.set(cell, plan ? JSON.parse(plan) : {});
     }
   }
@@ -491,6 +501,10 @@ export async function readRecord(
       );
   }
   record.capacity = landCapacity(record, h.revision, evidence, assets, mapped);
+  if (unseen.size)
+    record.capacity.sites = record.capacity.sites.filter(
+      (site) => !site.mapped || !unseen.has(site.cell),
+    );
   if (!record.npc && access?.action !== "world.order") {
     record.rentRoll = censusRoll(book);
     record.harvest = holdingForecast(
@@ -670,7 +684,7 @@ export async function readRecord(
 }
 
 // One due holding per scheduler rotation. Keep separate, non-tradable
-// estimates so private census rows and unseen fields never affect the player.
+// estimates so private census and legacy map details stay DM-only.
 export async function checkpointFood(
   db: D1Database,
   characterId: string,

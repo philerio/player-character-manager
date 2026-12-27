@@ -188,7 +188,7 @@ Open **Territories**, select a holding and look at **Income** and **Expenses** f
 
 ## Play an event
 
-Open **Events** for conversations, encounters and adventures. Choose a thread to pick up where you left off. Completed conversations can be found in **History**.
+Open **Events** for conversations, encounters and adventures. When the DM starts an event for your character, open the chat here to reply or read a property grant. Completed conversations can be found in **History**.
 
 ### Make a request
 
@@ -270,8 +270,24 @@ Open **Map**, select a subhex and read **Available orders**. Pick the work you w
 
 Use **Land** to find improvements by subhex or type. Check which workers are assigned before starting another project. When work finishes, look for the outcome in your reports and check the map for the resulting change.
 
+### Cover a food shortage
+
+Open **Food and trade** in your holding. The quote shows the food needed, where it will come from and the cost to your treasury. Nearby farms can supply food even if their hex has no town. More distant markets can cover the rest.
+
+Residents buy the food. Your treasury pays **5 sp for transport per 1,000 food units**, rounded up to the next copper for the order. One unit feeds one person for a day. Choose **Make up shortfall** to fund a single order at the displayed price. If only some food is available, **Buy available food** shows how much you can order. Check the dates, since the weeks before harvest and the following harvest year have separate quotes.
+
+### Sell cotton and wool
+
+In **Food and trade**, open **New agreement**, choose to sell cotton or wool and select **Farm surplus**. The available quantity excludes goods reserved for rent, local use and existing commitments. Review the price and authorize the sale. For a sale to another holding, the buyer must also fund the shipment.
+
+Each delivered load pays the treasury 10% of the residents’ proceeds after any freight they cover. The rest goes to producers. Check **Shipment history** for the split. Potential sales are estimates. Selling your own rent goods pays the full net price instead.
+
 ### Understand your accounts
 
 Open **More** for **Population & workforce** and **Monthly accounts**. Compare community names, residents and taxable residents. Check the income sources and upkeep before spending treasury funds. Field allocations can be adjusted as your plans change.
+
+**Rent in silver and goods** shows how much silver goes to your treasury each month and which goods arrive at All-Harvest. Open **Harvest quantities and prices** to see annual production, the rent share and the value of each crop. The monthly goods figure is an average over 12 months.
+
+At the standard 10% share, farms pay the balance of their rent in silver. That coin is already in the monthly total. Lowering the share leaves more produce with residents and waives its value. For example, if farms owe 100 sp and the standard share supplies 40 sp of goods, they pay 60 sp in silver. At a 5% share, they deliver 20 sp of goods and the same 60 sp in silver.
 
 > **Something looks wrong?** Note the character, holding, subhex and campaign date. Check the latest report, then ask for a ruling before repeating an order or payment.

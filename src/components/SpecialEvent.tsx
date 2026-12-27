@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import type { ChatPage } from "../../shared/dialogue";
+import { directEvent, type ChatPage } from "../../shared/dialogue";
 import type { ControlRequest } from "../../shared/control";
 import { purseValueInCopper } from "../../shared/coins";
 import {
@@ -33,9 +33,10 @@ function GrantEditor({ data, busy, lock, done }: Props) {
   const [options, set] = useState<PropertyOptions>(),
     [problem, fail] = useState(""),
     [attempt, retry] = useState(0);
-  const [kind, choose] = useState<"business" | "land">("business"),
+  const [kind, choose] = useState<"business" | "custom" | "land">("business"),
+    [custom, change] = useState({ name: "", code: "", place: "", monthly: "" }),
     [rate, adjust] = useState<BusinessRate>(),
-    [terms, write] = useState("");
+    [terms, write] = useState(directEvent(thread) ? "Granted by DM" : "");
   const [id, pick] = useState(""),
     [name, rename] = useState(""),
     [cells, select] = useState<string[]>([]),
@@ -54,7 +55,13 @@ function GrantEditor({ data, busy, lock, done }: Props) {
         if (!live) return;
         set(r);
         adjust(r.business?.rate);
-        choose(r.business && !r.business.mine ? "business" : "land");
+        choose(
+          r.business && !r.business.mine
+            ? "business"
+            : directEvent(thread)
+              ? "custom"
+              : "land",
+        );
       },
       (e) => {
         if (live) fail(errorMessage(e));
@@ -112,7 +119,14 @@ function GrantEditor({ data, busy, lock, done }: Props) {
           plan:
             kind === "business"
               ? { kind, terms, rate: rate!, includeBalance }
-              : { kind, terms, code: id, name },
+              : kind === "custom"
+                ? {
+                    kind,
+                    terms,
+                    ...custom,
+                    monthly: Math.round(Number(custom.monthly) * 200),
+                  }
+                : { kind, terms, code: id, name },
         };
         const p = await postSheetAction("chat.grantPreview", grant);
         show({
@@ -210,6 +224,15 @@ function GrantEditor({ data, busy, lock, done }: Props) {
                   Grant business
                 </button>
               )}
+              {directEvent(thread) && (
+                <button
+                  type="button"
+                  aria-pressed={kind === "custom"}
+                  onClick={() => choose("custom")}
+                >
+                  Grant business
+                </button>
+              )}
               <button
                 type="button"
                 aria-pressed={kind === "land"}
@@ -222,7 +245,61 @@ function GrantEditor({ data, busy, lock, done }: Props) {
             {business?.mine && (
               <p>Already owns {business.name}. Manage earnings in Events.</p>
             )}
-            {kind === "business" && business && rate ? (
+            {kind === "custom" ? (
+              <>
+                <label>
+                  Business name
+                  <input
+                    name="name"
+                    required
+                    maxLength={100}
+                    value={custom.name}
+                    onChange={(e) =>
+                      change({ ...custom, name: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Regional hex
+                  <input
+                    name="code"
+                    required
+                    maxLength={12}
+                    placeholder="S13"
+                    value={custom.code}
+                    onChange={(e) =>
+                      change({ ...custom, code: e.target.value.toUpperCase() })
+                    }
+                  />
+                </label>
+                <label>
+                  Settlement (optional)
+                  <input
+                    name="place"
+                    maxLength={100}
+                    value={custom.place}
+                    onChange={(e) =>
+                      change({ ...custom, place: e.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  Monthly income (gp)
+                  <input
+                    name="monthly"
+                    required
+                    type="number"
+                    min="0"
+                    max="10000000"
+                    step="0.005"
+                    value={custom.monthly}
+                    onChange={(e) =>
+                      change({ ...custom, monthly: e.target.value })
+                    }
+                  />
+                </label>
+              </>
+            ) : kind === "business" && business && rate ? (
               <div>
                 <p>
                   {business.name} · {data.place}
@@ -332,7 +409,8 @@ function GrantEditor({ data, busy, lock, done }: Props) {
               />
             </label>
             <small>
-              Record the agreed price here. Settle payment separately.
+              Granting property does not charge the character. Record any
+              payment separately.
             </small>
             <button
               className="deed-primary"
@@ -357,7 +435,12 @@ export function SpecialEvent(props: Props) {
       onToggle={(e) => toggle(e.currentTarget.open)}
     >
       <summary>
-        Special event <strong>Grant property</strong>
+        {directEvent(props.data.thread) ? "Grant property" : "Special event"}{" "}
+        <strong>
+          {directEvent(props.data.thread)
+            ? "Business or land"
+            : "Grant property"}
+        </strong>
       </summary>
       {open && <GrantEditor {...props} />}
     </details>

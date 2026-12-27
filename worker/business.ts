@@ -157,6 +157,83 @@ function denominations(cp: number) {
     cp: cp % 10,
   };
 }
+export async function customBusiness(
+  access: SessionAccess,
+  input: Row,
+  terms = "Granted by DM",
+) {
+  const { db, player, target } = access,
+    characterId = target.id;
+  if (player.role !== "dm")
+    throw new ApiError(403, "Only the DM can grant a business.");
+  if (
+    typeof input.code !== "string" ||
+    typeof input.name !== "string" ||
+    typeof input.place !== "string"
+  )
+    throw new ApiError(400, "Check the business details.");
+  const code = input.code.trim().toUpperCase(),
+    name = input.name.trim(),
+    place = input.place.trim(),
+    monthly = input.monthly;
+  if (
+    !name ||
+    name.length > 100 ||
+    place.length > 100 ||
+    /[\x00-\x1f\x7f]/.test(name + place)
+  )
+    throw new ApiError(
+      400,
+      "Use a business name and an optional place of up to 100 characters each.",
+    );
+  const rate = checkRate({
+    gross: monthly,
+    costs: 0,
+    share: 100,
+    net: monthly,
+  });
+  const hex = await db
+    .prepare("SELECT id FROM geo_hexes WHERE region_id='damocles' AND code=?")
+    .bind(code)
+    .first<{ id: string }>();
+  if (!hex) throw new ApiError(400, "Choose an existing regional hex.");
+  const account = crypto.randomUUID(),
+    start = closedMonth() + 1;
+  const statements = guard(
+    db,
+    "EXISTS(SELECT 1 FROM notice_owners o JOIN players p ON p.id=o.player_id WHERE o.character_id=? AND p.role='player')",
+    characterId,
+  );
+  statements.push(
+    db
+      .prepare(
+        "INSERT INTO finance_accounts(id,kind,entity_id,label) VALUES(?,'enterprise',?,?)",
+      )
+      .bind(account, account, name),
+    db
+      .prepare(
+        "INSERT INTO enterprise_deeds(service_id,account_id,character_id,actor_id,terms,label,place,trade,settlement,start_month,hex_id) VALUES(?,?,?,?,?,?,?,'Custom','',?,?)",
+      )
+      .bind(
+        account,
+        account,
+        characterId,
+        player.id,
+        terms,
+        name,
+        place,
+        start,
+        hex.id,
+      ),
+    db
+      .prepare(
+        "INSERT INTO enterprise_rates(deed_id,actor_id,monthly_cp,terms_json,effective_month) VALUES((SELECT id FROM enterprise_deeds WHERE account_id=?),?,?,?,?)",
+      )
+      .bind(account, player.id, monthly, JSON.stringify(rate), start),
+  );
+  return { name, place, code, monthly, start, statements };
+}
+
 export async function businessAction(access: SessionAccess, input: Row) {
   const { db, action, player } = access;
   if (action === "business.register") {
@@ -223,68 +300,7 @@ export async function businessAction(access: SessionAccess, input: Row) {
     input,
     async (hash) => {
       if (action === "business.grant") {
-        if (player.role !== "dm")
-          throw new ApiError(403, "Only the DM can grant a business.");
-        const code = input.code.trim().toUpperCase(),
-          name = input.name.trim(),
-          place = input.place.trim(),
-          monthly = input.monthly;
-        if (
-          !name ||
-          name.length > 100 ||
-          place.length > 100 ||
-          /[\x00-\x1f\x7f]/.test(name + place)
-        )
-          throw new ApiError(
-            400,
-            "Use a business name and an optional place of up to 100 characters each.",
-          );
-        const rate = checkRate({
-          gross: monthly,
-          costs: 0,
-          share: 100,
-          net: monthly,
-        });
-        const hex = await db
-          .prepare(
-            "SELECT id FROM geo_hexes WHERE region_id='damocles' AND code=?",
-          )
-          .bind(code)
-          .first<{ id: string }>();
-        if (!hex) throw new ApiError(400, "Choose an existing regional hex.");
-        const account = crypto.randomUUID(),
-          start = closedMonth() + 1;
-        const statements = guard(
-          db,
-          "EXISTS(SELECT 1 FROM notice_owners o JOIN players p ON p.id=o.player_id WHERE o.character_id=? AND p.role='player')",
-          characterId,
-        );
-        statements.push(
-          db
-            .prepare(
-              "INSERT INTO finance_accounts(id,kind,entity_id,label) VALUES(?,'enterprise',?,?)",
-            )
-            .bind(account, account, name),
-          db
-            .prepare(
-              "INSERT INTO enterprise_deeds(service_id,account_id,character_id,actor_id,terms,label,place,trade,settlement,start_month,hex_id) VALUES(?,?,?,?,'Granted by DM',?,?,'Custom','',?,?)",
-            )
-            .bind(
-              account,
-              account,
-              characterId,
-              player.id,
-              name,
-              place,
-              start,
-              hex.id,
-            ),
-          db
-            .prepare(
-              "INSERT INTO enterprise_rates(deed_id,actor_id,monthly_cp,terms_json,effective_month) VALUES((SELECT id FROM enterprise_deeds WHERE account_id=?),?,?,?,?)",
-            )
-            .bind(account, player.id, monthly, JSON.stringify(rate), start),
-        );
+        const { monthly, statements } = await customBusiness(access, input);
         return { result: { monthly }, statements };
       }
 

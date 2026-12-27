@@ -1,4 +1,4 @@
-.grant-hex {
+.world-atlas .grant-hex {
   display: flex;
   width: 100%;
   gap: 8px;
@@ -14,8 +14,49 @@
   cursor: pointer;
   font-weight: 600;
 }
-.grant-hex:hover {
+.world-atlas .grant-hex:hover {
   background: #f3e8d2;
+}
+.atlas-grants {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.world-atlas .atlas-grants .grant-hex,
+.world-atlas .hex-grant button.primary-action {
+  background: var(--action);
+  color: white;
+  font-weight: 600;
+  border: 1px solid var(--action);
+  border-radius: 5px;
+  padding: 7px 14px;
+}
+.world-atlas .atlas-grants .grant-hex {
+  margin: 0;
+  width: auto;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.dm-region .atlas-grants + .region-tools {
+  margin-left: 0;
+}
+.world-atlas .atlas-grants .grant-hex:enabled:hover,
+.world-atlas .hex-grant button.primary-action:enabled:hover {
+  background: #641226;
+}
+.atlas-grants [role="alert"] {
+  font-size: 14px;
+  color: var(--action);
+}
+.atlas-grants [role="alert"] button {
+  color: inherit;
+  text-decoration: underline;
+}
+.hex-grant .holding-status {
+  display: grid;
+  gap: 8px;
 }
 .hex-grant {
   width: min(28rem, 92vw);
@@ -37,6 +78,7 @@
 }
 .hex-grant label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 5px;
   margin-block: 16px;
   font-weight: 600;
@@ -53,19 +95,19 @@
   border: 1px solid #b68b66;
   border-radius: 4px;
 }
-.hex-grant > div {
+.hex-grant > div:not(.holding-status) {
   display: flex;
   gap: 8px;
   justify-content: flex-end;
   flex-wrap: wrap;
   margin-top: 20px;
 }
-.hex-grant button {
+.world-atlas .hex-grant button {
   min-height: 44px;
   padding: 8px 12px;
   cursor: pointer;
 }
-.hex-grant button:not(.primary-action) {
+.world-atlas .hex-grant button:not(.primary-action) {
   border: 1px solid #b68b66;
   background: #fffaf1;
   border-radius: 4px;

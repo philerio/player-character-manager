@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { domainTaxRateSp } from "../shared/characterClasses";
-import { assessRent, rentBand, rentLines, rentRow } from "../shared/rent";
+import { production } from "../shared/harvest";
+import {
+  annualGoodsValueSp,
+  assessRent,
+  rentBand,
+  rentLines,
+  rentRow,
+} from "../shared/rent";
 import { monthlyDuesSp, projectIncome } from "../src/app/territoryIncome";
 
 const farm = {
@@ -66,21 +73,23 @@ describe("territory income estimates", () => {
     const rent = assessRent(crops, 100, 7, 5, roll)!;
     expect(rent).toMatchObject({
       silverPercent: 50,
-      silverSp: 350,
+      baseSilverSp: 350,
+      silverSp: 600,
       targetGoodsSp: 350,
       shortfallSp: 250,
       reliefSp: 50,
       goodsSp: 50,
     });
     expect(rentLines(roll, rent)).toMatchObject([
-      { key: "1.1", silverSp: 140, goodsSp: 30 },
-      { key: "1.2", silverSp: 210, goodsSp: 20 },
+      { key: "1.1", silverSp: 290, goodsSp: 30 },
+      { key: "1.2", silverSp: 310, goodsSp: 20 },
     ]);
   });
   it("leaves silver fixed as relief returns food to residents", () => {
     expect(assessRent(crops, 100, 7)).toMatchObject({
       duesSp: 700,
-      silverSp: 280,
+      baseSilverSp: 280,
+      silverSp: 600,
       shortfallSp: 320,
       goodsSp: 100,
       food: 12000,
@@ -88,7 +97,8 @@ describe("territory income estimates", () => {
     });
     expect(assessRent(crops, 100, 7, 5)).toMatchObject({
       duesSp: 700,
-      silverSp: 280,
+      baseSilverSp: 280,
+      silverSp: 600,
       shortfallSp: 320,
       goodsSp: 50,
       food: 6000,
@@ -96,7 +106,8 @@ describe("territory income estimates", () => {
       reliefSp: 50,
     });
     expect(assessRent(crops, 100, 7, 0)).toMatchObject({
-      silverSp: 280,
+      baseSilverSp: 280,
+      silverSp: 600,
       shortfallSp: 320,
       goodsSp: 0,
       food: 0,
@@ -127,12 +138,12 @@ describe("territory income estimates", () => {
       cotton: 292,
       wool: 336,
     });
-    expect(result.netSilver).toBe(2856);
-    expect(result.netGoods).toBe(1123);
-    expect(result.rent!.shortfallSp).toBe(781);
+    expect(result.netSilver).toBeCloseTo(3422.16667);
+    expect(result.netGoods).toBeCloseTo(1337.83333);
+    expect(result.rent!.shortfallSp).toBeCloseTo(566.16667);
     expect(t.netSilver).toBeCloseTo(result.netSilver! * 0.9);
     expect(t.netGoods).toBeCloseTo(result.netGoods! * 0.9);
-    expect(t.church).toBeCloseTo(397.9);
+    expect(t.church).toBeCloseTo(476);
     const half = projectIncome(
       { ...farm, cereal: 5000, cotton: 0, pasture: 0 },
       800,
@@ -141,13 +152,29 @@ describe("territory income estimates", () => {
     );
     expect(half.rent?.food).toBe(912);
   });
+  it("values 192 fields at harvest, averaging one annual share over twelve months", () => {
+    const crop = production(
+      { cereal: 1152000, pasture: 576000, cotton: 192000, idle: 0, orchard: 0 },
+      { soil: "common", help: "druidic" },
+    );
+    const rent = assessRent(crop.goods, 13482, 7, 10, [
+      { key: "4.4", taxable: 13482, tier: "Mixed", silverWeight: 1066840 },
+    ])!;
+    expect(annualGoodsValueSp(crop.goods)).toBeCloseTo(423825.6);
+    expect(annualGoodsValueSp(rent.delivery)).toBeCloseTo(42382.56);
+    expect(rent.goodsSp).toBeCloseTo(3531.88);
+    expect(rent.shortfallSp).toBeCloseTo(16163.32);
+    expect(rent.silverSp).toBeCloseTo(90842.12);
+    expect(rent.goodsSp + rent.silverSp).toBeCloseTo(94374);
+  });
   it("preserves missing data and never collects from exempt residents or an ineligible owner", () => {
     expect(projectIncome(undefined, 680, 7, false).netSilver).toBeUndefined();
     expect(projectIncome(farm, undefined, 7, false).netSilver).toBeUndefined();
     expect(assessRent(crops, 0, 7)).toMatchObject({ duesSp: 0, food: 0 });
     expect(assessRent(crops, 720, 0)).toMatchObject({ duesSp: 0, food: 0 });
     expect(assessRent({ ...crops, grain: 0 }, 100, 7)).toMatchObject({
-      silverSp: 280,
+      baseSilverSp: 280,
+      silverSp: 700,
       shortfallSp: 420,
       goodsSp: 0,
     });

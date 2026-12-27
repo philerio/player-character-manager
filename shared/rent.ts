@@ -68,7 +68,9 @@ export type RentRow = ReturnType<typeof rentRow>;
 
 // Illustrative farm-gate values, in copper per person-day or pound.
 // A market quote for fruit does not change the four assessed crops.
-export const trialPrices = { grain: 1, pastureFood: 1, cotton: 75, wool: 10 };
+// A common pasture yields 9,125 food units and 140 lb of wool.
+// At 65 cp/lb that is 18,225 cp per year, close to cereal's 18,250 cp.
+export const trialPrices = { grain: 1, pastureFood: 1, cotton: 100, wool: 65 };
 type Produce = Record<keyof typeof trialPrices, number>;
 export type RentOrder = {
   op: "rent";
@@ -100,8 +102,12 @@ export function netRentDelivery(gross: Produce, tithe = false): Produce {
   };
 }
 
+export function annualGoodsValueSp(goods: Produce) {
+  return value(goods) / (coinValueInCopper.sp * 100);
+}
+
 export function monthlyGoodsValueSp(delivered: Produce) {
-  return value(delivered) / (coinValueInCopper.sp * 12 * 100);
+  return annualGoodsValueSp(delivered) / 12;
 }
 
 export function silverAssessment(
@@ -134,16 +140,16 @@ export function assessRent(
   roll?: RentRow[],
 ) {
   if (taxable == null && rateSp > 0) return;
-  const { duesSp, silverPercent, silverSp } = silverAssessment(
-    taxable ?? 0,
-    rateSp,
-    roll,
-  );
-  const targetGoodsSp = duesSp - silverSp;
+  const {
+    duesSp,
+    silverPercent,
+    silverSp: baseSilverSp,
+  } = silverAssessment(taxable ?? 0, rateSp, roll);
+  const targetGoodsSp = duesSp - baseSilverSp;
   const annualUnitsPerSp = coinValueInCopper.sp * 12 * 100;
   const gross = value(goods);
-  // Cap the normal basket at the goods portion alone. A weak harvest
-  // leaves a shortfall. It cannot increase the silver assessment.
+  // Farms cover any gap at the standard share with coin. Intentionally
+  // reducing the share grants relief, so never charge silver for that part.
   const annualTarget = Math.round(targetGoodsSp * annualUnitsPerSp);
   const capped = gross * standardShare > annualTarget * 100;
   function basket(percent: number) {
@@ -173,7 +179,8 @@ export function assessRent(
     duesSp,
     delivery,
     silverPercent,
-    silverSp,
+    baseSilverSp,
+    silverSp: (duesSp * annualUnitsPerSp - standardValue) / annualUnitsPerSp,
     targetGoodsSp,
     shortfallSp: (annualTarget - standardValue) / annualUnitsPerSp,
     goodsSp: goodsValue / annualUnitsPerSp,
@@ -197,7 +204,12 @@ export function rentLines(roll: RentRow[], rent: Rent) {
   return roll.map((row) => ({
     ...row,
     silverPercent: row.silverWeight / row.taxable,
-    silverSp: silver ? (rent.silverSp * row.silverWeight) / silver : 0,
+    // Apportion replacement coin like the goods it replaces.
+    silverSp:
+      (silver ? (rent.baseSilverSp * row.silverWeight) / silver : 0) +
+      (goods
+        ? (rent.shortfallSp * (row.taxable * 100 - row.silverWeight)) / goods
+        : 0),
     goodsSp: goods
       ? (rent.goodsSp * (row.taxable * 100 - row.silverWeight)) / goods
       : 0,

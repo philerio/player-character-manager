@@ -1,7 +1,13 @@
 import { coinValueInCopper } from "./coins";
 import { civilDayMs } from "./worldClock";
 import { campaignMonth } from "./harvest";
-import { silverAssessment, type RentRow } from "./rent";
+import {
+  assessRent,
+  silverAssessment,
+  standardShare,
+  type Rent,
+  type RentRow,
+} from "./rent";
 import { mineExpenses, type MineReport } from "./mining";
 
 export type UpkeepOrder =
@@ -68,6 +74,7 @@ export function closeAccounts(
   rateSp: number,
   tithe: boolean,
   openingCp: number,
+  goods?: Rent["delivery"],
   mines: MineReport[] = [],
 ) {
   const month = campaignMonth(lastDay);
@@ -75,7 +82,11 @@ export function closeAccounts(
     limit ?? Infinity,
     roll.reduce((n, r) => n + r.taxable, 0),
   );
-  const rent = silverAssessment(taxable, rateSp, roll);
+  // Use the same harvest as the forecast. A known zero harvest is all
+  // silver. If the crop data is unavailable, keep the base assessment.
+  const rent = goods
+    ? assessRent(goods, taxable, rateSp, standardShare, roll)!
+    : silverAssessment(taxable, rateSp, roll);
   const thousandths = Math.round(
     (rent.silverSp * (tithe ? 0.9 : 1) + (state.last?.carrySp ?? 0)) * 1000,
   );

@@ -86,6 +86,7 @@ export const operations = {
   "encounter.turn": receipt,
   "encounter.seen": command,
   "chat.read": query,
+  "chat.start": receipt,
   "chat.send": receipt,
   "chat.properties": query,
   "chat.grantPreview": query,

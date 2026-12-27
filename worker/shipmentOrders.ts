@@ -96,7 +96,9 @@ export async function shipmentOrder(
     return batch;
   }
   const entry =
-    o.action !== "fundOffer" && o.action !== "sellStock"
+    o.action !== "fundOffer" &&
+    o.action !== "coverShortfall" &&
+    o.action !== "sellStock"
       ? book.deals.find(
           ({ value: d }) =>
             d.id === o.id &&
@@ -224,7 +226,7 @@ export async function shipmentOrder(
     stock.goods[o.good] -= o.amount;
     return [saveStores(db, me, actor, stock), saveCargo(db, s, actor)];
   }
-  if (o.action === "fundOffer") {
+  if (o.action === "fundOffer" || o.action === "coverShortfall") {
     if (o.period !== "year" && o.period !== "before") throw refreshTrade();
     const { freight } = cropOutlook(
       record,
@@ -239,11 +241,19 @@ export async function shipmentOrder(
     await priceBackups(freight, mine);
     const estimate = freight?.[o.period],
       q = estimate?.backup;
-    if (!estimate || !q?.accepted || q.quote !== o.quote) throw refreshTrade();
+    // A one-time purchase authorizes this exact delivered quote in the same
+    // transaction. The older two-step flow still requires prior acceptance.
+    if (
+      !estimate ||
+      !q ||
+      q.quote !== o.quote ||
+      (o.action === "fundOffer" ? !q.accepted : !q.missing)
+    )
+      throw refreshTrade();
     const lots: Shipment[] = [];
     for (const d of estimate.deliveries) {
       if (d.agreement) continue;
-      lockMarket(d.hub);
+      lockMarket(network.links.get(d.hub)?.hub.code ?? d.hub);
       const loads = departures.get(d);
       if (!loads?.length) throw refreshTrade();
       lots.push({

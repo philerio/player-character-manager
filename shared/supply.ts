@@ -24,6 +24,7 @@ export type ShipmentAction =
   | { action: "useStock"; good: HarvestGood; amount: number }
   | { action: "startTrade"; id: string; quote: string }
   | { action: "fundOffer"; period: "year" | "before"; quote: string }
+  | { action: "coverShortfall"; period: "year" | "before"; quote: string }
   | { action: "haltTrade"; id: string }
   | { action: "continueTrade"; id: string }
   | {
@@ -44,6 +45,7 @@ export type ShipmentView = {
   freight: number;
   paid: number;
   proceeds: number;
+  textileShareCp?: number;
   status:
     | "reserved"
     | "in transit"
@@ -123,6 +125,12 @@ export type SupplyPlan = {
   agreements: AgreementView[];
   available: Record<HarvestGood, number>;
 };
+
+// The holding receives one tenth of the net price of residents' delivered
+// cotton and wool. Work in whole copper, rounding once across all loads.
+export const residentTextile = (good: ShipmentView["good"]) =>
+  good === "cotton" || good === "wool";
+export const textileShareCp = (netCp: number) => Math.floor(netCp / 10);
 
 export const staple = (good: import("./stores").StoreGood) =>
   good === "grain" || good === "pastureFood";

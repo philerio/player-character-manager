@@ -224,15 +224,19 @@ const fields = {
   orchard: 0,
   idle: 0,
 };
-it("gives a mature orchard up to 50% more gross value than an ordinary farm at base price", () => {
+it("values an orchard above a mixed farm but below cotton at the current base prices", () => {
   const { goods } = production(fields, usualPlan);
   const normal = Object.entries(goods).reduce(
     (v, [k, n]) => v + n * marketPrices[k as keyof typeof goods],
     0,
   );
   const orchard = (areaUnits(100) / 10000) * 2000 * marketPrices.fruit;
-  expect(orchard / normal).toBeGreaterThan(1.45);
-  expect(orchard / normal).toBeLessThanOrEqual(1.5);
+  expect(normal).toBe(160540);
+  expect(orchard).toBe(200000);
+  expect(orchard).toBeGreaterThan(normal);
+  expect(orchard).toBeLessThan(
+    (areaUnits(100) / 10000) * 365 * marketPrices.cotton,
+  );
 });
 function sample(residents: number, dm = false) {
   const market: MarketForecast = {

@@ -22,6 +22,14 @@ export type PropertyOptions = {
 };
 export type GrantPlan =
   | {
+      kind: "custom";
+      terms: string;
+      code: string;
+      name: string;
+      place: string;
+      monthly: number;
+    }
+  | {
       kind: "business";
       terms: string;
       rate: BusinessRate;

@@ -105,7 +105,7 @@ try {
   await check("dm", async (ui, shots) => {
     await enter(ui);
     await ui.click(".event-create");
-    await ui.find(".ruling-editor", "New event");
+    await ui.find(".new-event-chat", "New event");
     await ui.click(".chat-back");
     await ui.click(".event-proposal", title);
     await ui.input(

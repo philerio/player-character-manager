@@ -59,8 +59,21 @@
 }
 .rent-card .rent-mix span {
   display: block;
-  margin-top: 4px;
   font-size: 0.9rem;
+  margin-top: 3px;
+}
+.rent-card .rent-harvest td small {
+  display: block;
+  color: #214e37;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.rent-card .rent-harvest tr th:first-child {
+  width: 30%;
+}
+.rent-card .rent-harvest td,
+.rent-card .rent-harvest th {
+  vertical-align: top;
 }
 .rent-card .rent-share {
   margin: 12px 0;

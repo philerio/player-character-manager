@@ -19,6 +19,18 @@ can be recorded under **Unreleased** without changing the displayed app version.
 
 ## Unreleased
 
+## v2.0.1 — 2026-12-27
+
+Prepared for separate review on the **Version 2.0** branch. No production deployment.
+
+- **New event** starts an active chat for the chosen character from DM Home or Events. The DM can grant land or a custom business in the conversation. Existing notices stay in their original history.
+- Use **Grant land** at the top of World. The holding record now puts activation, treasury and land counts first, with separate sections for orders and accounts.
+- **Make up shortfall** orders food from nearby farms and markets in one step. Residents buy the food and the treasury pays 5 sp per 1,000 units delivered. Fields on a granted hex count toward farm output without disclosing undiscovered sites.
+- Farms pay any gap between the standard harvest share and the rent target in silver. Lowering the share still grants relief. **Rent, stores and accounts** shows the harvest, the goods received and the monthly income breakdown.
+- Cotton is valued at 10 sp per pound and wool at 6.5 sp. Delivering resident cotton or wool sales credits 10% of the net proceeds to the holding treasury. Sales of the lord’s goods still pay the full net price. The player guide covers food orders, trade and rent.
+- Release the UI and Worker together. No new database migration or map import is required for this patch. Closed accounts and completed transactions retain their original amounts.
+- Checked the production build, formatting, rent and market calculations, monthly treasury deposits and textile delivery receipts. Disposable browser campaigns covered DM chat and reply, map grants, the holding record at desktop and phone widths, and food payment.
+
 ## v2.0.0 — 2026-12-27
 
 Prepared for separate review as **Version 2.0**. No production deployment or campaign migration has taken place.

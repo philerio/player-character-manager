@@ -250,7 +250,7 @@ export async function supplyOutlook(
     if (!n) continue;
     if (!s.transfer && (!s.seller || !s.buyer)) {
       if (annual || storedSale) {
-        const pool = books.get(s.hub)?.quotes[s.good];
+        const pool = (books.get(s.hub) ?? network.farm(s.hub))?.quotes[s.good];
         if (pool) pool.reserved = (pool.reserved ?? 0) + n;
       } else if (!seller && (s.good === "grain" || s.good === "pastureFood")) {
         const pool = early.get(s.hub) ?? {};
@@ -494,6 +494,20 @@ export async function supplyOutlook(
     s.earlyReserved = early.get(hub);
     return s;
   }
+  function nearby(p: Party) {
+    const farms: Source[] = [];
+    const neighbors = network.adjacent(p.code);
+    for (const code of neighbors) {
+      const book = network.farm(code);
+      if (!book || book.closed) continue;
+      const cheap = path(code, p.code, "cost");
+      if (cheap)
+        farms.push(
+          applySlots({ book, paths: [cheap, path(code, p.code, "time")!] }),
+        );
+    }
+    return { farms, neighbors };
+  }
   for (const period of ["year", "before"] as const) {
     const selected = mine[period];
     const prior = [...ledger.plans.values()]
@@ -540,6 +554,7 @@ export async function supplyOutlook(
           }),
         );
       }
+      orders(p).nearby = nearby(p);
       const crop = cropOutlook(
         state,
         calendar,
@@ -566,7 +581,7 @@ export async function supplyOutlook(
       for (const d of quote.deliveries) {
         if (d.agreement) continue;
         if (period === "year") {
-          const q = books.get(d.hub)!.quotes[d.good];
+          const q = (books.get(d.hub) ?? network.farm(d.hub))!.quotes[d.good];
           q.reserved = (q.reserved ?? 0) + d.amount;
         } else {
           const pool = early.get(d.hub) ?? {};
@@ -588,6 +603,7 @@ export async function supplyOutlook(
     }
   }
   sources.forEach(applySlots);
+  commitments.nearby = nearby(me);
   const supplyPlan: SupplyPlan = {
     ...(withStores
       ? {

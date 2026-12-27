@@ -75,6 +75,7 @@ export type Shipment = (
   loads: Load[];
   sent: number;
   received: number;
+  textileShareCp?: number;
   paused?: number;
   stopped?: number;
   cleared?: boolean;

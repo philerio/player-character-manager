@@ -67,6 +67,39 @@ function hex(code: string, column: number, halfRow: number) {
 }
 
 describe("10.8d supply planning", () => {
+  it("uses adjacent farms first and bills five silver per thousand only on food that can arrive", () => {
+    const local = source("A2", 211, route(1, 12));
+    const county = source("N5", 789, route(1, 3));
+    const commitments = {
+      policy: { reserveDays: 0, sellSurplus: false },
+      nearby: { farms: [local], neighbors: ["A2"] },
+      sales: [],
+      food: [],
+      receipts: [],
+    };
+    const quote = () =>
+      planImports(
+        calendar,
+        now,
+        "N5",
+        { ...window, commitments },
+        [county],
+        () => start,
+      );
+    const plan = quote();
+    expect(plan.backup).toMatchObject({ units: 1000, costCp: 50 });
+    expect(plan.deliveries.map((d) => [d.hub, d.amount])).toEqual([
+      ["A2", 211],
+      ["N5", 789],
+    ]);
+    expect(plan.foodCp).toBe(0);
+    expect(plan.freightCp).toBe(50);
+    county.book.closed = true;
+    expect(quote()).toMatchObject({
+      missing: 789,
+      backup: { units: 211, costCp: 11 },
+    });
+  });
   it("meets a month-end reserve goal while reporting the first uncovered day of late trade", () => {
     const test = (offset: number, extra: boolean) => {
       const commitments = {

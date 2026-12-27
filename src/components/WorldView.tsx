@@ -9,13 +9,14 @@ import {
 } from "./Fleet";
 import { chart, ports, sailing } from "../../shared/waterChart";
 import { WorldDiplomacy } from "./WorldDiplomacy";
-import { HexGrant } from "./HexGrant";
+import { HexGrant, GrantDialog } from "./HexGrant";
 import { CharacterLocations } from "./MapCharacters";
 import type { MapPosition } from "../../shared/presence";
 import { partyFigure, localFacing } from "./PartySprite";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Anchor,
+  ScrollText,
   ChevronRight,
   Search,
   LocateFixed,
@@ -99,6 +100,8 @@ export function WorldView({
   const [estates, setEstates] = useState<
     import("../../shared/presence").MapHolding[]
   >([]);
+  const [grantHex, startGrant] = useState<string>();
+  const [holdingsFailed, setHoldingsFailed] = useState(false);
   const [landRevision, refreshLand] = useState(0);
   const [register, inspectHolding] = useState<string>();
   const [maps, setMaps] = useState<
@@ -322,12 +325,14 @@ export function WorldView({
       try {
         const r = await postSheetAction("world.maps", {});
         if (live) {
+          setHoldingsFailed(false);
           setEstates(r.holdings ?? []);
           setMaps(r.maps);
           setRoster(r.positions);
         }
       } catch {
         if (live) {
+          setHoldingsFailed(true);
           setEstates([]);
           setMaps(undefined);
           setRoster(undefined);
@@ -517,11 +522,10 @@ export function WorldView({
     presence.dm && maps && selected?.hexId && !isDemoMode ? (
       <HexGrant
         key={selected.hexId}
-        model={presence}
+        start={startGrant}
         hexId={selected.hexId}
         estates={estates}
         inspect={inspectHolding}
-        refresh={() => refreshLand((n) => n + 1)}
       />
     ) : null;
   const chosenMap = maps?.find((m) => m.hexId === selected?.hexId);
@@ -584,6 +588,28 @@ export function WorldView({
       }
       aria-labelledby="world-title"
     >
+      {presence.dm &&
+        !isDemoMode &&
+        grantHex !== undefined &&
+        saved &&
+        maps && (
+          <GrantDialog
+            model={presence}
+            initial={grantHex}
+            hexes={saved}
+            estates={estates}
+            close={() => startGrant(undefined)}
+            inspect={(id) => {
+              startGrant(undefined);
+              inspectHolding(id);
+            }}
+            done={(id) => {
+              startGrant(undefined);
+              refreshLand((n) => n + 1);
+              inspectHolding(id);
+            }}
+          />
+        )}
       {presence.dm && register && (
         <HoldingRegister
           territoryId={register}
@@ -624,6 +650,33 @@ export function WorldView({
             </>
           )}
         </nav>
+        {presence.dm && !isDemoMode && !editing && (
+          <div className="atlas-grants">
+            <button
+              type="button"
+              className="grant-hex"
+              aria-haspopup="dialog"
+              disabled={!maps || !saved}
+              onClick={() => startGrant(world ? "" : (selected?.hexId ?? ""))}
+            >
+              <ScrollText size={17} /> Grant land
+            </button>
+            {(holdingsFailed || saved === null) && (
+              <span role="alert">
+                Couldn’t check land ownership.{" "}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (saved === null) retry((n) => n + 1);
+                    refreshLand((n) => n + 1);
+                  }}
+                >
+                  Retry
+                </button>
+              </span>
+            )}
+          </div>
+        )}
         {regional && (
           <>
             <div className="region-tools">

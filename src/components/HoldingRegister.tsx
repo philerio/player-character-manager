@@ -10,7 +10,8 @@ import { CensusPanel, PopulationSummary } from "./CensusPanel";
 import { catalog, statusLabel, usesSpace } from "../../shared/land";
 import { useHoldingRecord } from "./useHoldingRecord";
 import { IncomeSummary } from "./TerritoryIncome";
-import { HarvestPanel } from "./HarvestPanel";
+import { HarvestPanel, HoldingSetup } from "./HarvestPanel";
+import { CountyMarket } from "./CountyMarket";
 import { monthlyLines } from "../../shared/economy";
 import "./HoldingRegister.css";
 
@@ -88,6 +89,27 @@ function LastClose({ data }: { data: HoldingRecord }) {
   );
 }
 
+function RecordSection({
+  title,
+  detail,
+  children,
+}: {
+  title?: string;
+  detail?: string;
+  children: React.ReactNode;
+}) {
+  if (!title) return <>{children}</>;
+  return (
+    <details className="record-section">
+      <summary>
+        {title}
+        {detail && <small>{detail}</small>}
+      </summary>
+      {children}
+    </details>
+  );
+}
+
 function Register({
   data,
   owner,
@@ -103,6 +125,18 @@ function Register({
   const [filter, choose] = useState(owner ? "" : "recorded");
   const [query, search] = useState("");
   const review = data.review;
+  const gap = data.freight
+    ? [data.freight.before, data.freight.year].reduce(
+        (n, p) => n + (p?.uncovered ?? p?.backup?.missing ?? p?.missing ?? 0),
+        0,
+      )
+    : data.harvest?.supply?.shortfall;
+  const foodStatus =
+    gap == null
+      ? "Check census"
+      : gap
+        ? gap.toLocaleString() + " units to cover"
+        : "Food covered";
   const money =
     data.treasury &&
     Object.entries(data.treasury.balance)
@@ -190,99 +224,40 @@ function Register({
               </dd>
             </div>
             <div>
-              <dt>Completed improvements</dt>
-              <dd>{built}</dd>
+              <dt>{review ? "Farmed subhexes" : "Completed improvements"}</dt>
+              <dd>
+                {review
+                  ? data.capacity
+                    ? new Set(
+                        data.capacity.sites
+                          .filter((s) => s.kind === "field")
+                          .map((s) => s.cell),
+                      ).size
+                    : "Unknown"
+                  : built}
+              </dd>
             </div>
           </>
         )}
       </dl>
-      <LastClose data={data} />
-      {review && data.controlled && (
-        <ControlPanel key={data.territoryId} data={data} refresh={refresh} />
-      )}
-      {review?.mineRates && data.capacity && (
-        <MineSettingsPanel
-          key={data.territoryId}
-          data={data}
-          refresh={refresh}
-        />
-      )}
-      {!data.npc && (
-        <>
-          <PopulationSummary data={data} />
-          <HarvestPanel
-            data={data}
-            refresh={refresh}
-            cell={cell}
-            select={select}
-          />
-          {review && data.controlled && data.taxRateSp != null && (
-            <IncomeSummary
+      {review &&
+        data.controlled &&
+        !data.npc &&
+        (data.heldAt != null || data.capacity) && (
+          <div className="harvest-panel record-status">
+            <HoldingSetup
+              key={JSON.stringify([data.territoryId, data.heldAt])}
               data={data}
               refresh={refresh}
-
-              workforce={data.workforce}
-              rateSp={data.taxRateSp}
-              tithe={data.payChurchTithe}
-              fields={data.capacity?.fields}
+              cell={cell}
+              select={select}
             />
-          )}
-          {review && <CapacityPanel data={data} refresh={refresh} />}
-        </>
-      )}
+          </div>
+        )}
       {review && (
         <section className="register-review">
-          <h3>DM review</h3>
-          {data.controlled && !data.npc && (
-            <>
-              <dl className="register-totals">
-                <div>
-                  <dt>Published residents</dt>
-                  <dd>{total(review.census, rows.length)}</dd>
-                </div>
-                <div>
-                  <dt>Published taxable</dt>
-                  <dd>{total(review.taxable, rows.length)}</dd>
-                </div>
-                <div>
-                  <dt>Controlled residents</dt>
-                  <dd>
-                    {(
-                      review.controlledResidents ?? data.workforce?.residents
-                    )?.toLocaleString() ?? "Unknown"}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Legacy total</dt>
-                  <dd>
-                    {review.legacyPopulation?.toLocaleString() ?? "Unknown"}
-                  </dd>
-                </div>
-              </dl>
-              <p>
-                Current census across recorded subhexes ·{" "}
-                {review.current?.toLocaleString() ?? "Unknown"} residents ·{" "}
-                {review.currentTaxable?.toLocaleString() ?? "Unknown"} confirmed
-                taxable
-              </p>
-              <CensusPanel
-                data={data}
-                holdings={holdings ?? []}
-                cell={cell}
-                select={select}
-                refresh={refresh}
-              />
-              <p>
-                {review.controlledResidents === undefined
-                  ? "Control uses known residents. "
-                  : "Control uses the DM’s count. "}
-                Published figures cover recorded parcels only. Compare these
-                sources without adding them together.
-              </p>
-            </>
-          )}
-          {review.issues.length ? (
-            <details open={review.issues.length <= 5}>
+          {review.issues.length > 0 && (
+            <details className="record-section review-issues">
               <summary>Needs review · {review.issues.length}</summary>
               <ul>
                 {review.issues.map((issue, i) => (
@@ -293,8 +268,6 @@ function Register({
                 ))}
               </ul>
             </details>
-          ) : (
-            <p>No conflicts found.</p>
           )}
           {review.regionalSites.length > 0 && (
             <p>
@@ -303,6 +276,126 @@ function Register({
             </p>
           )}
         </section>
+      )}
+      {!data.npc && (
+        <>
+          {data.controlled && (
+            <RecordSection
+              title={review && "Food and trade"}
+              detail={foodStatus}
+            >
+              {review && <CountyMarket data={data} refresh={refresh} />}
+              <HarvestPanel
+                data={data}
+                refresh={refresh}
+                cell={cell}
+                select={select}
+                hideSetup={!!review}
+              />
+            </RecordSection>
+          )}
+          <RecordSection
+            title={review && "Population and workforce"}
+            detail={
+              data.workforce?.taxable != null
+                ? data.workforce.taxable.toLocaleString() + " taxable"
+                : undefined
+            }
+          >
+            {review && data.controlled && (
+              <>
+                <CensusPanel
+                  data={data}
+                  holdings={holdings ?? []}
+                  cell={cell}
+                  select={select}
+                  refresh={refresh}
+                />
+                <details>
+                  <summary>Compare census records</summary>
+                  <dl className="register-totals">
+                    <div>
+                      <dt>Published residents</dt>
+                      <dd>{total(review.census, rows.length)}</dd>
+                    </div>
+                    <div>
+                      <dt>Published taxable</dt>
+                      <dd>{total(review.taxable, rows.length)}</dd>
+                    </div>
+                    <div>
+                      <dt>Controlled residents</dt>
+                      <dd>
+                        {(
+                          review.controlledResidents ??
+                          data.workforce?.residents
+                        )?.toLocaleString() ?? "Unknown"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Legacy total</dt>
+                      <dd>
+                        {review.legacyPopulation?.toLocaleString() ?? "Unknown"}
+                      </dd>
+                    </div>
+                  </dl>
+                  <p>
+                    Current census across recorded subhexes ·{" "}
+                    {review.current?.toLocaleString() ?? "Unknown"} residents ·{" "}
+                    {review.currentTaxable?.toLocaleString() ?? "Unknown"}{" "}
+                    confirmed taxable
+                  </p>
+                </details>
+              </>
+            )}
+            <PopulationSummary data={data} />
+          </RecordSection>
+        </>
+      )}
+      {review && data.controlled && !data.npc && data.taxRateSp != null ? (
+        <RecordSection title="Rent, stores and accounts">
+          <LastClose data={data} />
+          <IncomeSummary
+            hideMarket
+            data={data}
+            refresh={refresh}
+            workforce={data.workforce}
+            rateSp={data.taxRateSp}
+            tithe={data.payChurchTithe}
+            fields={data.capacity?.fields}
+          />
+        </RecordSection>
+      ) : (
+        <LastClose data={data} />
+      )}
+      {review && !data.npc && data.capacity && (
+        <RecordSection
+          title="Fields and improvements"
+          detail={
+            built
+              ? built +
+                (built === 1 ? " project completed" : " projects completed")
+              : undefined
+          }
+        >
+          <CapacityPanel data={data} refresh={refresh} />
+          {review.mineRates && (
+            <MineSettingsPanel
+              key={data.territoryId}
+              data={data}
+              refresh={refresh}
+            />
+          )}
+        </RecordSection>
+      )}
+      {review && data.controlled && (
+        <ControlPanel key={data.territoryId} data={data} refresh={refresh} />
+      )}
+      {data.npc && review?.mineRates && data.capacity && (
+        <MineSettingsPanel
+          key={data.territoryId}
+          data={data}
+          refresh={refresh}
+        />
       )}
       {data.assets.length > 0 && (
         <details className="register-assets">
@@ -318,8 +411,11 @@ function Register({
         </details>
       )}
       {data.controlled && (
-        <>
-          <h3>Land register</h3>
+        <RecordSection
+          title={review && "Land register"}
+          detail={rows.length + " subhexes"}
+        >
+          {!review && <h3>Land register</h3>}
           <div className="register-find">
             <input
               type="search"
@@ -366,6 +462,8 @@ function Register({
                           .closest("dialog")
                           ?.querySelector<HTMLDetailsElement>(".census-panel");
                         if (panel) {
+                          const group = panel.parentElement?.closest("details");
+                          if (group) group.open = true;
                           panel.open = true;
                           panel.scrollIntoView({ block: "start" });
                         }
@@ -427,7 +525,7 @@ function Register({
               {!filtered.length && <p role="status">No matching subhexes.</p>}
             </div>
           )}
-        </>
+        </RecordSection>
       )}
     </>
   );
@@ -452,7 +550,7 @@ export default function HoldingRegister(props: Props) {
   }, []);
   return (
     <dialog
-      className="holding-register"
+      className={"holding-register" + (owner ? "" : " dm-holding-register")}
       ref={ref}
       aria-label="Holding record"
       onCancel={(e) => {

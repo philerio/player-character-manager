@@ -123,7 +123,11 @@ export function ended(kind?: ChatKind) {
 }
 export const orderThread = (thread: unknown): thread is `order:${string}` =>
   typeof thread === "string" && thread.startsWith("order:");
-export function chatStatus(kind?: ChatKind, dm = false) {
+export const directEvent = (thread: unknown) =>
+  typeof thread === "string" && thread.startsWith("dm-event:");
+export function chatStatus(kind?: ChatKind, dm = false, thread?: string) {
+  if (directEvent(thread) && kind === "reply")
+    return dm ? "Active" : "DM message";
   switch (kind) {
     case "reopen":
       return "Reopened";

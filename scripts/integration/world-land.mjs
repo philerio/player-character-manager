@@ -256,6 +256,7 @@ try {
     await ui.click(".atlas-index button", "Territories & scouting");
     await ui.input(".legacy-review > label select", "territory");
     await ui.click(".legacy-review .holding-open");
+    await ui.click(".record-section > summary", "Fields and improvements");
     await ui.click(".capacity-provisional summary");
     await ui.find(".capacity-provisional", "Private farm name");
     await ui.click(".capacity-sites summary");
@@ -304,14 +305,8 @@ try {
     await ui.capture("supply-order", ".supply-panel form");
     await ui.click(".supply-panel button", "Establish agreement");
     await ui.find(".supply-panel li", "Stonebridge");
-    await ui.click(".trade-help button", "Decline offer");
-    await ui.find(".trade-help", "Offer declined");
-    await ui.click(".trade-help button", "Accept offer");
-    await ui.find(".trade-help", "Offer accepted");
-    await ui.evaluate(() =>
-      document.querySelector(".trade-help").scrollIntoView({ block: "center" }),
-    );
-    await ui.capture("supply-offer", ".trade-help");
+    await ui.find(".food-quote", "5 sp per 1,000");
+    await ui.capture("supply-offer", ".food-quote");
     await ui.click(".supply-panel .shipment-review button", "Start deliveries");
     await ui.find(".supply-panel .shipment-review", "Treasury");
     await ui.evaluate(() =>

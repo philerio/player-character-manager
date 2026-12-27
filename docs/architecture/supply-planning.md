@@ -6,11 +6,11 @@
 
 ## Plan a holding’s supplies
 
-Open **Holding record → County market → Supply plan** or find the same section in **Manage Territory**. A lord can do this away from home. A holding on hold is read-only for the player.
+Open **Food and trade** in the holding. A lord can do this away from home. A holding on hold is read-only for the player.
 
 1. **Reserves and surplus** sets a closing target in days of food for the current population, from zero to one year. One food unit feeds one resident for one day. Protect household needs and the target before offering fresh farm output. Earlier stores and purchased food cannot be sold again. Sell the remaining surplus or stockpile it. Orchards keep their own fruit instructions.
 2. **New agreement** lets the lord choose a county or another holding, direction, good, quantity per harvest and term. Enter one for a single harvest or leave the term blank to renew until canceled. Agreements start at the next All-Harvest. Current shortages before then have a separate offer.
-3. **Food imports** shows how much the accepted plan could deliver, the first uncovered day and projected closing stock. Check the breakdown of food, freight, and today's treasury. **Merchant offer** shows the additional amount that could arrive, the suppliers, dates and price. Accept or decline the offer as a whole. An unaccepted offer leaves the gap visible. A changed delivery or price calls for a new decision.
+3. **Food imports** shows how much the accepted plan could deliver, the first uncovered day and projected closing stock. Check the breakdown of food, freight, and today's treasury. **Make up shortfall** covers a single shortage. The quote draws first on eligible neighboring farms, including hexes without printed towns. Residents pay for the food. The treasury pays 5 sp per 1,000 food units delivered, rounded up once to a whole copper per order. Check pre-harvest and harvest-year orders separately. The DM can save an offer during setup. Only the owner funds a delivery after activation. A changed delivery or price calls for a new decision.
 
 For example, if a holding needs 3,610 units and has agreed to buy 1,000, merchants look for the remaining 2,610. If an early delivery is impossible, the forecast still shows the first hungry day even if enough supplies could arrive later.
 
