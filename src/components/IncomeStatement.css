@@ -16,10 +16,47 @@
   margin: 0;
   font: bold 1.35rem/1.25 var(--font-heading, Georgia);
 }
+.income-statement .statement-toggle,
+.world-atlas .holding-register .statement-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 42px;
+  padding: 6px 12px;
+  color: #6e1926;
+  border: 1px solid #bb997a;
+  background: #fffaf0;
+  border-radius: 5px;
+  font:
+    600 0.9rem/1.2 system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+.income-statement .statement-toggle:hover {
+  background: #f1e6d3;
+}
+.register-statement {
+  margin: 18px 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--edge, #cebea8);
+}
+.world-atlas .holding-register .register-statement h3 {
+  margin: 0;
+}
+.world-atlas .holding-register .statement-total button {
+  padding: 0;
+  border: 0;
+  color: #751126;
+  font-size: 0.95rem;
+}
 .income-statement header span,
 .income-statement > small {
   font-size: 0.87rem;
   color: var(--muted, #635341);
+}
+.income-statement > small {
+  display: block;
+  margin-top: 5px;
 }
 .income-statement table {
   font-size: 1rem;
@@ -38,7 +75,9 @@
 .income-statement thead th:first-child {
   width: 41%;
 }
+.income-statement td > small,
 .income-statement th > small {
+  display: block;
   margin-top: 0.2rem;
   font-size: 0.9em;
 }
@@ -81,6 +120,11 @@
 .income-statement .statement-line th {
   padding-inline-start: 36px;
 }
+.income-statement .statement-notes td {
+  text-align: left;
+  color: var(--muted, #635341);
+  white-space: normal;
+}
 .income-statement .statement-line td[colspan] {
   text-align: left;
 }
@@ -93,6 +137,22 @@
 .income-statement .statement-net > * {
   border-block: 1px solid #adb699;
   padding-block: 14px;
+}
+.income-statement .archive-empty {
+  margin-bottom: 10px;
+}
+.income-statement .statement-archive {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
+  max-width: none;
+  margin: 0 0 14px;
+}
+.statement-archive select {
+  max-width: 100%;
+  min-width: 0;
+  width: auto;
 }
 @container (max-width: 465px) {
   .income-statement table {

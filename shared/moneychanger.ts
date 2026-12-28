@@ -74,6 +74,23 @@ export function exchangeFee(value: number, percent: number) {
     Math.ceil(((value % 100) * percent) / 100)
   );
 }
+export const deliveryPercent = 10;
+export function treasuryDelivery(coins: CoinBalances) {
+  if (!whole(coins)) return null;
+  const value = purseValueInCopper(coins);
+  const fee = exchangeFee(value, deliveryPercent);
+  if (fee >= value) return null;
+  const received = deductCostPreservingCoins(coins, fee);
+  return received ? { percent: deliveryPercent, fee, received } : null;
+}
+
+// The treasury receives floor(gross * (100 - percent) / 100) copper.
+export function deliveryForCredit(credit: number) {
+  return (
+    credit + Math.ceil((credit * deliveryPercent) / (100 - deliveryPercent))
+  );
+}
+
 export function transferAccounts(counter: Counter) {
   return [counter.purse, ...counter.treasuries, ...(counter.shared ?? [])];
 }

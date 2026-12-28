@@ -1,4 +1,4 @@
-import { foodTransportCp } from "../shared/freight";
+import { foodTransportCp, reserveForShortfall } from "../shared/freight";
 import type {
   FreightForecast,
   ImportEstimate,
@@ -162,6 +162,8 @@ export function planImports(
     deliveries: [...orders],
   };
   if (committed) {
+    if (window.opening > opening)
+      plan.committedExports = window.opening - opening;
     plan.fundedUnits = (committed.paid ?? []).reduce(
       (n, r) => n + (r.day >= start && r.day < end ? r.amount : 0),
       0,
@@ -291,6 +293,7 @@ export function planImports(
     plan.backup = {
       quote: "",
       units: backup,
+      ...(nearby ? { reserveUnits: reserveForShortfall(backup) } : {}),
       costCp: 0,
       missing: initial.missing,
       closing: initial.closing,
@@ -303,15 +306,23 @@ export function planImports(
     // Households pay for staples. Split the holding's one transport bill
     // across the actual shipments, so refunds and the quote agree exactly.
     const foodCp = nearby ? 0 : Math.ceil(o.priceCp * o.used);
+    const beforeReserve = reserveForShortfall(quoted);
+    const afterReserve = reserveForShortfall(quoted + o.used);
     const freightCp = nearby
-      ? foodTransportCp(quoted + o.used) - foodTransportCp(quoted)
+      ? foodTransportCp(quoted + o.used + afterReserve) -
+        foodTransportCp(quoted + beforeReserve)
       : Math.ceil(o.used * r.freightPerUnit - 1e-8) || 0;
     quoted += o.used;
     plan.foodCp += foodCp;
     plan.freightCp += freightCp;
     if (plan.backup) plan.backup.costCp += foodCp + freightCp;
     plan.deliveries.push({
-      ...(nearby ? { householdPurchase: true } : {}),
+      ...(nearby
+        ? {
+            householdPurchase: true,
+            reserveUnits: afterReserve - beforeReserve,
+          }
+        : {}),
       supplier: o.book.name,
       hub: o.book.hub,
       good: o.good,

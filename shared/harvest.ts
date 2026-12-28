@@ -481,7 +481,27 @@ export function forecast({
     },
   };
 }
+export type ReserveDelivery = {
+  shipment: string;
+  offset: number;
+  units: number;
+  start: number;
+  months: number;
+  paused?: boolean;
+};
+// Distribute whole units across all twelve months of the order. Each supplier
+// continues where the previous one left off, even though lots can pause separately.
+export function creditedReserve(r: ReserveDelivery, months = r.months) {
+  const prefix = (units: number) =>
+    Math.floor(units / 12) * months + Math.min(units % 12, months);
+  return prefix(r.offset + r.units) - prefix(r.offset);
+}
+export function reserveInstallment(r: ReserveDelivery, month: number) {
+  if (r.paused || month < r.start || r.months >= 12) return 0;
+  return creditedReserve(r, r.months + 1) - creditedReserve(r);
+}
 export type FoodReport = {
+  reserveAdded?: number;
   date: string;
   residents: number;
   missing: number;
@@ -496,6 +516,9 @@ export type FoodReport = {
 export type HarvestForecast = ReturnType<typeof forecast> & {
   lastMonth?: FoodReport;
   growthRoom?: number;
+  deliveredThisMonth?: number;
+  reserveDue?: number;
+  reserveRemaining?: number;
   exported?: number;
   cropYear?: number;
   annualBasisPoints: number;

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { rateLabel } from "../../shared/hospitality";
+import { deliveryForCredit, deliveryPercent } from "../../shared/moneychanger";
 import { coinValueInCopper, purseValueInCopper } from "../../shared/coins";
 import { commodities } from "../../shared/commodities";
 import { harvestGoods, type HarvestGood } from "../../shared/harvest";
@@ -19,6 +21,7 @@ import {
   type ShipmentView,
 } from "../../shared/supply";
 import { useForecastCommand } from "./HarvestPanel";
+import { TradeAgreements, pastAgreement } from "./TradeAgreements";
 import "./SupplyPanel.css";
 
 const num = (n: number) =>
@@ -399,6 +402,24 @@ function Storehouse(props: Props) {
   );
 }
 
+function TreasuryGap({ missing, name }: { missing: number; name: string }) {
+  const send = deliveryForCredit(missing);
+  const gold = Math.ceil(send / coinValueInCopper.gp);
+  return (
+    <span>
+      The treasury needs <b>{rateLabel(missing)}</b> more. From{" "}
+      <b>Wallet → Transfer to treasury</b>, send <b>{rateLabel(send)}</b>
+      {send % coinValueInCopper.gp !== 0 && (
+        <>
+          {" "}
+          or <b>{num(gold)} gp</b>
+        </>
+      )}{" "}
+      to {name}. This includes the {deliveryPercent}% delivery fee.
+    </span>
+  );
+}
+
 // The holding and the trade desk use the same server-quoted lots. An open
 // agreement is a promise, so keep its unfunded units separate from the gap.
 export function FoodShortfall(props: Props) {
@@ -454,11 +475,15 @@ export function FoodShortfall(props: Props) {
               {period === "before" ? "Before harvest" : "Harvest year"} ·{" "}
               {plan.start} – {plan.end}
             </small>
-            {short > 0 && <strong>{num(short)} food units short</strong>}
+            {short > 0 && (
+              <strong>
+                {num(short)} food units {q?.accepted ? "to import" : "short"}
+              </strong>
+            )}
             {promised > 0 && (
               <span>
-                {num(promised)} units depend on unfunded agreements. Start
-                deliveries under the agreements below.
+                {num(promised)} units depend on unfunded agreements. In Food and
+                trade, open Manage trade agreements and choose Start deliveries.
               </span>
             )}
             {short > 0 &&
@@ -470,12 +495,27 @@ export function FoodShortfall(props: Props) {
               ) : (
                 <>
                   <span>
-                    Residents buy the food. The treasury pays{" "}
-                    <b>{gp(q.costCp)}</b> for transport at{" "}
+                    Residents buy the food. Transport costs{" "}
                     {transportSpPerThousand} sp per 1,000 units.
+                    {(data.review || held) && (
+                      <>
+                        {" "}
+                        Total · <b>{rateLabel(q.costCp)}</b>
+                      </>
+                    )}
                   </span>
+                  {!!q.reserveUnits && (
+                    <span>
+                      Includes transport for {num(q.units)} food units plus{" "}
+                      {num(q.reserveUnits)} extra (10%) for the hex food
+                      reserve. The reserve arrives over 12 monthly installments.
+                    </span>
+                  )}
                   <span>
-                    {num(q.units)} units from {suppliers.join(", ")}
+                    {short === q.units
+                      ? "From "
+                      : num(q.units) + " units from "}
+                    {suppliers.join(", ")}
                   </span>
                   {plan.missing > 0 && (
                     <b>
@@ -513,23 +553,17 @@ export function FoodShortfall(props: Props) {
                     )
                   ) : data.review ? (
                     <span>
-                      {data.character || "The owner"} can pay from Food and
-                      trade.
+                      {data.character || "The owner"} can pay from the Holding
+                      record or Food and trade.
                     </span>
                   ) : (
                     <>
-                      <span>
-                        {balance == null
-                          ? "No holding treasury is linked."
-                          : ready
-                            ? "One purchase · Treasury " +
-                              gp(balance) +
-                              " → " +
-                              gp(balance - q.costCp)
-                            : "Add " +
-                              gp(q.costCp - balance) +
-                              " to the holding treasury to order."}
-                      </span>
+                      {ready && (
+                        <span>
+                          One purchase · Treasury {gp(balance)} →{" "}
+                          {gp(balance - q.costCp)}
+                        </span>
+                      )}
                       <button
                         type="button"
                         disabled={busy || !ready}
@@ -544,9 +578,21 @@ export function FoodShortfall(props: Props) {
                       >
                         {plan.missing
                           ? "Buy available food"
-                          : "Make up shortfall"}{" "}
-                        · {gp(q.costCp)}
+                          : q.accepted
+                            ? "Pay for transport"
+                            : "Make up shortfall"}{" "}
+                        · {rateLabel(q.costCp)}
                       </button>
+                      {balance == null ? (
+                        <span>No holding treasury is linked.</span>
+                      ) : (
+                        !ready && (
+                          <TreasuryGap
+                            missing={q.costCp - balance}
+                            name={data.name}
+                          />
+                        )
+                      )}
                     </>
                   )}
                 </>
@@ -583,6 +629,12 @@ export function BackupOffer(
             : "Offer declined"}{" "}
         · {num(q.units)} food units
       </strong>
+      {!!q.reserveUnits && (
+        <span>
+          Plus {num(q.reserveUnits)} food units for the hex reserve over 12
+          months. Transport included.
+        </span>
+      )}
       {!!data.harvest?.residents && (
         <span>
           About {num(Math.round((q.units / data.harvest.residents) * 10) / 10)}{" "}
@@ -647,6 +699,7 @@ function Agreement(props: Props & { item: AgreementView }) {
   const { send, busy, error } = useTrade(props);
   const [counter, edit] = useState(false);
   const [ending, end] = useState(false);
+  const past = pastAgreement(d);
   const waiting = d.status === "pending";
   const status = waiting
     ? d.respond
@@ -676,14 +729,16 @@ function Agreement(props: Props & { item: AgreementView }) {
             ? gp(d.freightCp) + " freight paid by buyer"
             : "buyer pays freight"}
       </div>
-      <div>
-        {d.remaining == null
-          ? "Until canceled"
-          : d.remaining +
-            " harvest" +
-            (d.remaining === 1 ? "" : "s") +
-            " remaining"}
-      </div>
+      {!past && (
+        <div>
+          {d.remaining == null
+            ? "Until canceled"
+            : d.remaining +
+              " harvest" +
+              (d.remaining === 1 ? "" : "s") +
+              " remaining"}
+        </div>
+      )}
       {waiting && d.via && (
         <small>
           Estimated by {d.via} ·{" "}
@@ -697,14 +752,15 @@ function Agreement(props: Props & { item: AgreementView }) {
           {d.first !== d.last ? " – " + d.last : ""}
         </small>
       )}
-      {d.issue && (
+      {!past && d.issue && (
         <p role="status">
           {num(d.planned)} of {num(d.amount)} possible. {d.issue}
         </p>
       )}
       {d.rent && <small>From the lord’s rent share</small>}
       {d.status === "active" && <Funding {...props} />}
-      {canEdit(data) &&
+      {!past &&
+        canEdit(data) &&
         (counter ? (
           <Terms {...props} counter={d} close={() => edit(false)} />
         ) : (
@@ -765,7 +821,7 @@ function Agreement(props: Props & { item: AgreementView }) {
   );
 }
 
-export function SupplyPanel(props: Props) {
+export function SupplyPanel(props: Props & { initialAgreement?: string }) {
   const { data } = props;
   const { agreements, policy, shipments = [] } = data.supplyPlan!;
   const current = shipments.filter((s) =>
@@ -776,15 +832,23 @@ export function SupplyPanel(props: Props) {
   const [sell, setSell] = useState(policy.sellSurplus);
   const [offer, show] = useState(false);
   const { send, busy, error } = useTrade(props);
-  const open = agreements
-    .filter((a) => a.status === "pending" || a.status === "active")
-    .sort((a, b) => Number(b.respond) - Number(a.respond));
-  const past = agreements.filter((a) => !open.includes(a));
   const changed =
     Number(days) !== policy.reserveDays || sell !== policy.sellSurplus;
   return (
     <div className="supply-panel">
-      <h4>Trade agreements</h4>
+      <TradeAgreements
+        heading="h4"
+        agreements={agreements}
+        initialAgreement={props.initialAgreement}
+      >
+        {(items) => (
+          <ul>
+            {items.map((item) => (
+              <Agreement key={item.id} {...props} item={item} />
+            ))}
+          </ul>
+        )}
+      </TradeAgreements>
       <p>
         The treasury earns 10% when residents sell cotton or wool. Each delivery
         pays after deducting any freight the seller covers. The lord keeps the
@@ -823,13 +887,6 @@ export function SupplyPanel(props: Props) {
             ))}
           </ul>
         </details>
-      )}
-      {open.length > 0 && (
-        <ul>
-          {open.map((item) => (
-            <Agreement key={item.id} {...props} item={item} />
-          ))}
-        </ul>
       )}
       {canEdit(data) && (
         <>
@@ -895,16 +952,6 @@ export function SupplyPanel(props: Props) {
             </form>
           </details>
         </>
-      )}
-      {past.length > 0 && (
-        <details>
-          <summary>Past agreements ({past.length})</summary>
-          <ul>
-            {past.map((item) => (
-              <Agreement key={item.id} {...props} item={item} />
-            ))}
-          </ul>
-        </details>
       )}
     </div>
   );
@@ -1215,7 +1262,7 @@ function Terms(props: Props & { counter?: AgreementView; close: () => void }) {
         {short && <span>Reduce the quantity to fit the market.</span>}
         {direct && !staple(good) && (
           <span>
-            Household goods. Only grain and pasture food cover a food shortage.
+            Household goods. Only grain and meat cover a food shortage.
           </span>
         )}
         <small>Starts at {data.harvest!.harvestDate}. Preview only.</small>

@@ -1,5 +1,5 @@
 import type { FoodReport } from "./harvest";
-import type { Statement } from "./holdingAccounts";
+import { saleTotal, paidExpenses, type Statement } from "./holdingAccounts";
 import { coinValueInCopper } from "./coins";
 
 export type EconomyRow = {
@@ -43,13 +43,27 @@ export function amount(cp: number) {
 }
 
 export function netAtClose(
-  s: Pick<Statement, "silverSp" | "mineSalesCp" | "paidCp">,
+  s: Pick<
+    Statement,
+    | "silverSp"
+    | "mineSalesCp"
+    | "paidCp"
+    | "recruitEquipmentCp"
+    | "foodImportsCp"
+    | "foodPurchasesCp"
+    | "earlyFoodCp"
+    | "foodRefundCp"
+    | "sales"
+    | "localTextiles"
+  >,
   settlersGp = 0,
 ) {
   return (
     s.silverSp * coinValueInCopper.sp +
-    (s.mineSalesCp ?? 0) -
+    (s.mineSalesCp ?? 0) +
+    saleTotal(s) -
     s.paidCp -
+    paidExpenses(s).reduce((sum, line) => sum + line.cp, 0) -
     settlersGp * coinValueInCopper.gp
   );
 }
@@ -82,6 +96,10 @@ export function monthlyLines({ statement: s, food: f }: MonthlyResult) {
               number(s.taxable) +
               (s.taxable === 1 ? " taxable resident" : " taxable residents")),
       );
+    if (s.titheCp)
+      lines.push(
+        "Church tithe · " + amount(s.titheCp) + " withheld from coin rent",
+      );
     if (s.mineSalesCp || s.mines?.length)
       lines.push("Mine sales · " + amount(s.mineSalesCp ?? 0));
     lines.push(
@@ -90,6 +108,16 @@ export function monthlyLines({ statement: s, food: f }: MonthlyResult) {
         (s.priorCp ? " plus " + amount(s.priorCp) + " previously owed" : ""),
     );
     lines.push("Upkeep paid · " + amount(s.paidCp));
+    for (const line of s.localTextiles ?? [])
+      lines.push(
+        (line.good === "cotton" ? "Cotton" : "Wool") +
+          " textiles · 10% of local sales · " +
+          amount(line.cp),
+      );
+    for (const line of s.sales ?? [])
+      if (line.cp) lines.push(line.label + " · " + amount(line.cp));
+    for (const line of paidExpenses(s))
+      lines.push(line.label + " · " + amount(line.cp));
   } else lines.push("No treasury statement for this month.");
   if (f) {
     if (f.paid)
@@ -118,6 +146,8 @@ export function monthlyLines({ statement: s, food: f }: MonthlyResult) {
       );
     const units = (n: number) => number(n) + (n === 1 ? " unit" : " units");
     lines.push("Food delivered · " + units(f.delivered));
+    if (f.reserveAdded)
+      lines.push("Added to household reserves · " + units(f.reserveAdded));
     lines.push("Food remaining · " + units(f.closing));
     if (f.missing)
       lines.push("Food ran short by " + units(f.missing) + " this month.");

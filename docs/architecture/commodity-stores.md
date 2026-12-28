@@ -1,10 +1,10 @@
 # Commodity stores
 
-Open a holding’s income view in **Territories** and select a row in **Commodity stores**. Each row shows goods on hand, the amount already committed to projects and what the lord can use. Ore keeps its source and grade. The table excludes predicted harvests, household provisions and producers’ goods.
+Open **Rent and stores** in a holding. **Manor stores** lists each farm commodity, its source, the amount in store, the stockpile and sale percentages and this month’s net proceeds. Ore keeps its source and grade. The table excludes predicted harvests, household provisions and producers’ goods.
 
 ## Sell or reserve
 
-Merchants offer unreserved farm goods to profitable buyers at month end. Lords can maintain a minimum reserve or keep the entire stockpile. A reserve protects goods from merchants while leaving them available for the lord’s own orders. A lord can also sell stored farm goods directly to a county or release staples to residents.
+Merchants offer unreserved farm goods to profitable buyers at month end. Each month the saved stockpile percentage applies to goods free of allocations. Merchants offer only whole units and keep the remainder. Existing fixed reserves continue until the lord saves a percentage. A reserve protects goods from merchants while leaving them available for the lord’s own orders. A lord can also sell stored farm goods directly to a county or release staples to residents.
 
 Ore follows the [monthly mine rules](mining.md#sell-and-settle). Existing mine policies continue. Ore transferred into another holding starts reserved there until the receiving lord changes the policy. A holding on hold stays frozen.
 

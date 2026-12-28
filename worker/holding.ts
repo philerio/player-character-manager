@@ -734,6 +734,7 @@ export async function checkpointFood(
     accounts: previous.accounts ?? { start: campaignMonth(today + 1) },
     lastMonth: previous.lastMonth,
     flows: previous.flows,
+    reserves: previous.reserves,
   };
   for (const side of ["owner", "dm"] as const) {
     const record = await readRecord(db, due.id, side === "dm", at, {

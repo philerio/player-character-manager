@@ -46,6 +46,7 @@ export type Stores = {
   through: number;
   goods: Record<HarvestGood, number>;
   reserves?: Partial<Record<HarvestGood, number | "all">>;
+  stockpilePercent?: Partial<Record<HarvestGood, number>>;
   depotReserves?: import("../shared/mining").OreReserve[];
   entries?: Allocation[];
   offered?: number;

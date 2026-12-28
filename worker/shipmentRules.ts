@@ -16,6 +16,7 @@ import {
   post,
   routeNote,
   foodMovement,
+  changeReserves,
   inventory,
   saveStores,
   type Guard,
@@ -79,6 +80,14 @@ export async function ruleShipment(
   const seller = s.seller && checkOwner(book, guard, s.seller);
   if (s.result || s.paused != null) throw refreshTrade();
   const batch: Batch = [];
+  if (s.period && buyer)
+    await changeReserves(db, batch, guard, buyer, (rows) => {
+      const i = rows.findIndex((r) => r.shipment === s.id);
+      if (i < 0) return;
+      if (ruling === "interrupt") rows[i].paused = true;
+      else if (ruling === "resume") delete rows[i].paused;
+      else rows.splice(i, 1);
+    });
   const note = routeNote(s);
   const d = book.deals.find((x) => x.value.id === s.agreement)?.value;
   if (ruling === "interrupt") {

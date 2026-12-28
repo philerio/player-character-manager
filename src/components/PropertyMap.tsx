@@ -66,7 +66,7 @@ type Props = {
   back: () => void;
   remember: (cell: string) => void;
 };
-type Task = "manage" | "missions" | "recruit";
+type Task = "manage" | "recruit";
 export default function PropertyMap(props: Props) {
   const { territoryId, backLabel, back } = props;
   const { data, error, refresh, loading } = usePropertyRecord(props);

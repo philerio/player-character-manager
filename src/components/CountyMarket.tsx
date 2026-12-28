@@ -592,7 +592,11 @@ function Outlook({
   );
 }
 
-export function CountyMarket({ data, refresh }: Props) {
+export function CountyMarket({
+  data,
+  refresh,
+  initialAgreement,
+}: Props & { initialAgreement?: string }) {
   const m = data.market;
   if (m === undefined || !data.harvest) return null;
   return (
@@ -650,6 +654,7 @@ export function CountyMarket({ data, refresh }: Props) {
           )}
           {data.supplyPlan && (
             <SupplyPanel
+              initialAgreement={initialAgreement}
               key={data.territoryId + "-" + data.supplyPlan.version}
               data={data}
               refresh={refresh}

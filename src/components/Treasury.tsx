@@ -1,6 +1,6 @@
 import { CharacterOptions } from "./CharacterOptions";
 import { useState } from "react";
-import { type GrantPermission } from "../../shared/accounts";
+import { acceptsDelivery, type GrantPermission } from "../../shared/accounts";
 import type { TreasuryControls } from "../app/useDatabaseWallet";
 
 export type DelegateOption = { characterId: string; name: string };
@@ -73,7 +73,14 @@ function TreasuryDetails({
       {access.permission !== "owner" && (
         <p>Shared access &middot; {levels[access.permission]}</p>
       )}
-      {access.permission !== "view" && (
+      {access.onHold && <p>This holding is on hold.</p>}
+      {controls.payments && acceptsDelivery(access) && (
+        <p>
+          Use Transfer to treasury at the top of Wallet for delivery from
+          anywhere (10% fee).
+        </p>
+      )}
+      {!access.onHold && access.permission !== "view" && (
         <p>Move coins at a moneychanger in this holding’s regional hex.</p>
       )}
       {owner && controls.payments && openLedger && (

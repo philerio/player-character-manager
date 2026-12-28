@@ -1,7 +1,7 @@
 import type { Commodity } from "./commodities";
 import { capitalMarket } from "./capitals";
 import { minePrices } from "./mining";
-import { trialPrices } from "./rent";
+import { textileBalance, trialPrices } from "./rent";
 import type { HarvestForecast } from "./harvest";
 
 // Producer prices in copper per food unit or pound. Keep the assessment
@@ -155,12 +155,10 @@ export function harvestTrade(market: MarketForecast, f: HarvestForecast) {
       if (f.fruit.offer) exports.push(exchange(id, f.fruit.offer, false));
       continue;
     }
-    const local =
-      id === "fruit"
-        ? fruitDemand(f.residents)
-        : f.residents * (id === "cotton" ? 0.25 : 1);
     const surplus = Math.floor(
-      f.goods[id] - (id === "fruit" ? 0 : delivery[id]) - local,
+      id === "fruit"
+        ? f.goods.fruit - fruitDemand(f.residents)
+        : textileBalance(id, f.residents, f.goods[id], delivery[id]).surplus,
     );
     if (surplus > 0) exports.push(exchange(id, surplus, false));
   }

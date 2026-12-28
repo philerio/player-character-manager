@@ -2,6 +2,8 @@ import { coinValueInCopper } from "./coins";
 
 // Round the combined transport bill once per order, independently of distance.
 export const transportSpPerThousand = 5;
+// The extra food goes into household reserves over twelve monthly closes.
+export const reserveForShortfall = (units: number) => Math.round(units / 10);
 export const foodTransportCp = (units: number) =>
   Math.ceil((units * transportSpPerThousand * coinValueInCopper.sp) / 1000);
 
@@ -14,6 +16,7 @@ export type Load = [
 export type FoodDelivery = {
   agreement?: string;
   householdPurchase?: boolean;
+  reserveUnits?: number;
   supplier: string;
   hub: string;
   good: "grain" | "pastureFood";
@@ -31,12 +34,14 @@ export type FoodDelivery = {
 export type ImportEstimate = {
   closing?: number;
   fundedUnits?: number;
+  committedExports?: number;
   uncovered?: number;
   target?: number;
   backup?: {
     quote: string;
     accepted?: boolean;
     units: number;
+    reserveUnits?: number;
     costCp: number;
     missing: number;
     closing: number;

@@ -53,7 +53,7 @@ export function TerritoryContent({
   task?: {
     id: string;
     hexId: string;
-    kind: "manage" | "missions" | "recruit";
+    kind: "manage" | "recruit";
     close: () => void;
   };
 }) {
@@ -86,7 +86,6 @@ export function TerritoryContent({
       dataFresh={background.resources.territories.status === "ready"}
       territories={territories}
       fightingForces={retainers.filter((item) => item.type === "force")}
-      officerRetainers={retainers.filter((item) => item.type === "individual")}
       scoutingMissions={scoutingMissions}
       customMissions={customMissions}
       territoryHexes={territoryHexes}

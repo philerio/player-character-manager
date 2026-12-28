@@ -7,7 +7,7 @@ import {
   tradeQuote,
   lotCost,
 } from "../shared/supply";
-import { lotWeight } from "../shared/stores";
+import { lotWeight, saleQuantity } from "../shared/stores";
 import { marketNetwork } from "./market";
 import { supplyOutlook } from "./supply";
 import { stamp } from "./tradeBook";
@@ -339,8 +339,12 @@ async function offerStores(
   );
   for (const good of harvestGoods) {
     const reserve = stock.reserves?.[good] ?? 0;
-    if (good === "fruit" || reserve === "all") continue;
-    const left = Math.floor(stock.goods[good] - reserve + 1e-8);
+    if (good === "fruit") continue;
+    const left = saleQuantity(
+      stock.goods[good],
+      reserve,
+      stock.stockpilePercent?.[good],
+    );
     if (left <= 0) continue;
     const weight = lotWeight(good);
     const best = supplyPlan.partners
@@ -468,9 +472,11 @@ export async function advanceShipments(
         !harvestGoods.some(
           (g) =>
             g !== "fruit" &&
-            v.goods[g] >= 1 &&
-            v.reserves?.[g] !== "all" &&
-            v.goods[g] >= 1 + Number(v.reserves?.[g] ?? 0),
+            saleQuantity(
+              v.goods[g],
+              v.reserves?.[g] ?? 0,
+              v.stockpilePercent?.[g],
+            ) > 0,
         )
       )
         continue;

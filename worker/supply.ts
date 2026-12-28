@@ -1,4 +1,4 @@
-import { netRentDelivery } from "../shared/rent";
+import { netRentDelivery, textileBalance } from "../shared/rent";
 import { storeView } from "./stores";
 import type { HoldingRecord } from "../shared/holding";
 import { fruitTravelDays, type FreightForecast } from "../shared/freight";
@@ -67,8 +67,12 @@ export function tradeStock(record: HoldingRecord, days: number) {
     sell[good] = Math.min(extra, f.goods[good] - owed[good]);
   }
   for (const good of ["wool", "cotton"] as const) {
-    const left =
-      f.goods[good] - owed[good] - local * (good === "wool" ? 1 : 0.25);
+    const { surplus: left } = textileBalance(
+      good,
+      local,
+      f.goods[good],
+      owed[good],
+    );
     sell[good] = Math.max(0, Math.floor(left));
     buy[good] = Math.max(0, Math.floor(-left));
   }

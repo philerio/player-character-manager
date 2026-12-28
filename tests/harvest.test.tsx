@@ -74,7 +74,8 @@ it("keeps staple and other outputs separate and applies one persistent bonus", (
   }
   const pasture = 25 * 365 * trialPrices.pastureFood + 140 * trialPrices.wool;
   const cereal = 50 * 365 * trialPrices.grain;
-  expect(Math.abs(pasture / cereal - 1)).toBeLessThan(0.01);
+  expect(trialPrices.pastureFood).toBe(2);
+  expect(pasture).toBe(cereal + 140 * trialPrices.wool);
   expect(365 * trialPrices.cotton).toBe(2 * 50 * 365 * trialPrices.grain);
 });
 it("reserves cover until the harvest, a real zero is a shortage, and a missing census stays unknown", () => {
@@ -200,6 +201,172 @@ it("shows each month’s sources separately and keeps prior debt out of new expe
   expect(screen.queryByText("Mine sales")).toBeNull();
   expect(screen.getByText("Wages")).toBeTruthy();
 });
+it.each([false, true])(
+  "opens a frozen statement with tithe and a paid transport bill, DM view %s",
+  (dm) => {
+    const next = {
+      date: "April",
+      silverSp: 50,
+      carrySp: 0,
+      costs: [],
+      priorCp: 0,
+      dueCp: 0,
+      paidCp: 0,
+      unpaidCp: 0,
+    };
+    const prior = {
+      ...next,
+      date: "March",
+      silverSp: 90,
+      titheCp: 100,
+      foodImportsCp: 50,
+      rentSources: [{ label: "Town rent", cp: 1000 }],
+      sales: [{ label: "Raw wool · manor sales", cp: 70 }],
+      localTextiles: [
+        {
+          good: "wool" as const,
+          annualHundredths: 12000,
+          clothing: [
+            { name: "Cloak", priceCp: 50 },
+            { name: "Hat", priceCp: 70 },
+          ],
+          monthlySalesCp: 1200,
+          cp: 120,
+          remainder: 0,
+        },
+      ],
+    };
+    render(
+      <IncomeStatement
+        data={{
+          ...sample(dm),
+          monthlyAccounts: {
+            next,
+            expenses: [],
+            available: [],
+            archive: [
+              { month: 3, statement: prior, settlersGp: 1 },
+              {
+                month: 2,
+                statement: { ...next, date: "February", silverSp: 30 },
+                settlersGp: 0,
+              },
+            ],
+          },
+        }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Statement archive" }));
+    const archive = screen.getByRole("combobox", { name: "Archived month" });
+    expect((archive as HTMLSelectElement).value).toBe("3");
+    fireEvent.change(archive, { target: { value: "2" } });
+    expect(screen.getByText("Net income").closest("tr")!.textContent).toContain(
+      "30 sp",
+    );
+    fireEvent.change(archive, { target: { value: "3" } });
+    const income = screen.getByRole("button", { name: "Income" });
+    const expenses = screen.getByRole("button", { name: "Expenses" });
+    expect(income.getAttribute("aria-expanded")).toBe("false");
+    expect(expenses.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Town rent")).toBeNull();
+    expect(screen.queryByText(/Annual food transport/)).toBeNull();
+    fireEvent.click(income);
+    expect(screen.getByText("Town rent")).toBeTruthy();
+    expect(screen.queryByText("Church tithe")).toBeNull();
+    fireEvent.click(expenses);
+    expect(screen.getByText(/Annual food transport/)).toBeTruthy();
+    expect(
+      screen.getByText("Church tithe").closest("tr")!.textContent,
+    ).toContain("10 sp");
+    expect(screen.getByText("Income").closest("tr")!.textContent).toContain(
+      "119 sp",
+    );
+    expect(
+      screen.getByText("Wool textiles · 10% of local sales").closest("tr")!
+        .textContent,
+    ).toContain("12 sp");
+    expect(
+      screen.getByText("Cloak 5 sp + Hat 7 sp · 120 sp in sales"),
+    ).toBeTruthy();
+    expect(screen.getByText("Expenses").closest("tr")!.textContent).toContain(
+      "35 sp",
+    );
+    expect(screen.getByText("Net income").closest("tr")!.textContent).toContain(
+      "84 sp",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Current statement" }));
+    for (const name of ["Income", "Expenses"])
+      expect(
+        screen.getByRole("button", { name }).getAttribute("aria-expanded"),
+      ).toBe("false");
+    expect(screen.getByText("Net income").closest("tr")!.textContent).toContain(
+      "50 sp",
+    );
+    expect(screen.queryByText("Church tithe")).toBeNull();
+  },
+);
+it("keeps allocations out of the split and shows only the manor's receipts", async () => {
+  const send = vi.spyOn(api, "postSheetAction").mockResolvedValue({ ok: true });
+  const data = sample();
+  data.supplyPlan = {
+    version: 3,
+    partners: [],
+    commodities: {
+      lines: [
+        {
+          good: "wool",
+          location: data.name,
+          available: 81,
+          committed: 19,
+          reserve: 0,
+        },
+      ],
+      entries: [],
+      routes: [],
+      chats: [],
+    },
+  } as unknown as HoldingRecord["supplyPlan"];
+  data.monthlyAccounts = {
+    expenses: [],
+    available: [],
+    next: {
+      date: "March",
+      silverSp: 90,
+      carrySp: 0,
+      costs: [],
+      priorCp: 0,
+      dueCp: 0,
+      paidCp: 0,
+      unpaidCp: 0,
+      sales: [
+        { label: "Raw wool · manor sales", cp: 150 },
+        { label: "Raw wool · 10% of residents’ sales", cp: 20 },
+      ],
+    },
+  };
+  render(<CommodityStores data={data} refresh={vi.fn()} />);
+  expect(screen.getByText("100 lb")).toBeTruthy();
+  expect(screen.getByText("15 sp")).toBeTruthy();
+  const input = screen.getByLabelText("Raw wool stockpile percentage");
+  const save = screen.getByRole("button", { name: "Save Raw wool split" });
+  fireEvent.change(input, { target: { value: "110" } });
+  expect((save as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(input, { target: { value: "25" } });
+  expect(screen.getByText(/keep 21 lb and offer 60 lb/)).toBeTruthy();
+  fireEvent.click(save);
+  await waitFor(() =>
+    expect(send).toHaveBeenCalledWith(
+      "world.order",
+      expect.objectContaining({
+        order: expect.objectContaining({
+          action: "stockPolicy",
+          lot: { good: "wool" },
+          keep: { percent: 25 },
+        }),
+      }),
+    ),
+  );
+});
 it("10.10a shows the physical weight needed for a project before committing graded ore", async () => {
   const send = vi.spyOn(api, "postSheetAction").mockResolvedValue({ ok: true });
   const data = sample();
@@ -224,7 +391,7 @@ it("10.10a shows the physical weight needed for a project before committing grad
   } as unknown as HoldingRecord["supplyPlan"];
   const refresh = vi.fn();
   render(<CommodityStores data={data} refresh={refresh} />);
-  fireEvent.click(screen.getByRole("button", { name: /Mine · 4.4/ }));
+  fireEvent.click(screen.getByText(/Manage .*Mine · 4.4/));
   fireEvent.change(screen.getByLabelText("Action"), {
     target: { value: "allocate" },
   });
@@ -557,20 +724,20 @@ it("previews a lower farm share in the figures and physical delivery and only sa
   const summary = () =>
     container.querySelector(".territory-income-grid")!.textContent;
   const initial = summary();
-  expect(initial).toContain("505.542 sp");
+  expect(initial).toContain("504.031 sp");
   expect(screen.getByText(/Village · 60% base silver/)).toBeTruthy();
   expect(screen.getByText(/Farms pay the difference in silver/)).toBeTruthy();
   expect(screen.getByText(/Farm rent · 336 sp/)).toBeTruthy();
   expect(screen.getByText("10 sp/lb")).toBeTruthy();
   expect(screen.getByText("6.5 sp/lb")).toBeTruthy();
-  expect(screen.getByText("21,900 food units")).toBeTruthy();
+  expect(screen.getByText("19,359 food units")).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Farm share"), {
     target: { value: "5" },
   });
   expect(summary()).not.toEqual(initial);
-  expect(summary()).toContain("505.542 sp");
-  expect(screen.getByText("10,950 food units")).toBeTruthy();
-  expect(screen.queryByText("21,900 food units")).toBeNull();
+  expect(summary()).toContain("504.031 sp");
+  expect(screen.getByText("9,679 food units")).toBeTruthy();
+  expect(screen.queryByText("19,359 food units")).toBeNull();
   expect(send).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("Save farm share"));
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());

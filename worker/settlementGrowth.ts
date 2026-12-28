@@ -7,6 +7,7 @@ import {
   harvestLabel,
   harvestWindow,
   settlers,
+  reserveInstallment,
   type FoodReport,
 } from "../shared/harvest";
 import { civilDayMs } from "../shared/worldClock";
@@ -17,10 +18,14 @@ import {
 } from "./financialAccounts";
 import { holdingEntry } from "./finance";
 import { domainTaxRateSp } from "../shared/characterClasses";
-import { closeAccounts } from "../shared/holdingAccounts";
+import { closeAccounts, localTextileTotal } from "../shared/holdingAccounts";
 import { monthlyLines, type MonthlyResult } from "../shared/economy";
 import type { RentRow } from "../shared/rent";
-import { monthlyTerms } from "./holdingAccounts";
+import {
+  archiveKey,
+  includePostedTransactions,
+  monthlyTerms,
+} from "./holdingAccounts";
 import { localRecord } from "./shipmentPostings";
 import { mineBook } from "./mining";
 import type { HouseholdRecord, Settings } from "./harvest";
@@ -161,12 +166,15 @@ export async function monthlyFood(db: D1Database, c: Census) {
   const tithe = raw.tithe === 1 || String(raw.tithe).toLowerCase() === "true";
   // Read the owner's productive fields once per close run. Reassess
   // against each month's actual taxable roll, including catch-up months.
-  const goods =
-    terms && rate && fund
-      ? (await localRecord(db, { id, pc, hex }, Date.now())).harvest?.goods
+  const harvest =
+    terms && fund
+      ? (await localRecord(db, { id, pc, hex }, Date.now())).harvest
       : undefined;
   let paidOrder = false;
   const reports = new Map<number, MonthlyResult>();
+  const prior = saved.accounts?.last;
+  const priorGrowth =
+    saved.lastMonth?.date === prior?.date ? (saved.lastMonth?.paid ?? 0) : 0;
   let balance = fund?.balance;
   let updated = false;
   function post(label: string, note: string, cp: number) {
@@ -202,9 +210,21 @@ export async function monthlyFood(db: D1Database, c: Census) {
         rate,
         tithe,
         purseValueInCopper(balance),
-        goods,
+        harvest?.goods,
         await mines?.close(month, batch),
+        { residents, share: harvest?.rent?.share },
       );
+      // Show the expense in the close without debiting a second time.
+      await includePostedTransactions(
+        db,
+        fund!.id,
+        id,
+        calendar,
+        month,
+        statement,
+        saved.accounts.tradeClose,
+      );
+      saved.accounts.tradeClose = { month, revision: fund!.revision };
       reports.set(month, { statement });
       post(
         "Domain dues",
@@ -215,6 +235,13 @@ export async function monthlyFood(db: D1Database, c: Census) {
           (tithe ? " · after tithe" : ""),
         statement.silverSp * coinValueInCopper.sp,
       );
+      const cloth = localTextileTotal(statement);
+      if (cloth)
+        post(
+          "Local textile sales",
+          stamp + " · 10% of local cotton and wool purchases",
+          cloth,
+        );
       if (statement.mineSalesCp)
         post(
           "Mine sales",
@@ -240,6 +267,18 @@ export async function monthlyFood(db: D1Database, c: Census) {
     if (!window || !owner || owner.day > last) return;
     const after = foodThrough(calendar, owner, end)!;
     const dm = saved.dm && foodThrough(calendar, saved.dm, end);
+    // Credit after this month's consumption. These are household reserves,
+    // not trade flows, taxable harvest, or a recurring source of growth.
+    let reserveAdded = 0;
+    for (const r of saved.reserves ?? []) {
+      if (r.paused || month < r.start || r.months >= 12) continue;
+      reserveAdded += reserveInstallment(r, month);
+      r.months++;
+    }
+    if (saved.reserves)
+      saved.reserves = saved.reserves.filter((r) => r.months < 12);
+    after.amount += reserveAdded;
+    if (dm) dm.amount += reserveAdded;
     const flows = (saved.flows ?? []).filter(
       (r) => campaignMonth(r.day) > month - 12,
     );
@@ -273,6 +312,7 @@ export async function monthlyFood(db: D1Database, c: Census) {
       paid: 0,
       bonus: 0,
       closing: after.amount,
+      ...(reserveAdded ? { reserveAdded } : {}),
       delivered,
     };
     if (
@@ -317,6 +357,42 @@ export async function monthlyFood(db: D1Database, c: Census) {
   function write(batch: D1PreparedStatement[]) {
     if (!updated) return;
     mines?.write(batch);
+    // Keep each close with its own growth expense, independent of Inbox
+    // retention and future changes to rent or sales. The checkpoint guard
+    // below rolls this back too if the month already closed elsewhere.
+    const archive = Array.from(reports, ([month, result]) => ({
+      month,
+      statement: result.statement,
+      settlersGp: result.food?.paid ?? 0,
+    })).filter((row) => row.statement);
+    if (archive.length) {
+      const history = archiveKey(id, hex);
+      // Upgrade the one prior statement kept by older versions, once.
+      if (prior)
+        batch.push(
+          db
+            .prepare(
+              "INSERT INTO geo_land_settings(character_id,force_id,actor_id,data) SELECT ?1,?2,?3,?4 WHERE NOT EXISTS(SELECT 1 FROM geo_land_settings WHERE character_id=?1 AND force_id=?2)",
+            )
+            .bind(
+              pc,
+              history,
+              raw!.actor,
+              JSON.stringify({
+                month: archive[0].month - 1,
+                statement: prior,
+                settlersGp: priorGrowth,
+              }),
+            ),
+        );
+      batch.push(
+        db
+          .prepare(
+            "INSERT INTO geo_land_settings(character_id,force_id,actor_id,data) SELECT ?,?,?,j.value FROM json_each(?) j ORDER BY CAST(j.key AS INTEGER)",
+          )
+          .bind(pc, history, raw!.actor, JSON.stringify(archive)),
+      );
+    }
     // Queue every distinct close in the same guarded transaction. Inbox
     // delivery can resume independently after a crash, without re-posting.
     const notices = Array.from(reports, ([month, result]) => {
@@ -335,7 +411,7 @@ export async function monthlyFood(db: D1Database, c: Census) {
           "",
           ...monthlyLines(result),
           "",
-          "One food unit feeds one resident for a day. Net includes dues, mine sales, upkeep and paid settlement growth. Other transfers and shipments are recorded separately in the ledger.",
+          "One food unit feeds one resident for a day. Net includes rent, mine sales, local textiles, export shares, sales of rent goods, upkeep, food imports and paid settlement growth. Other transfers and shipments are recorded separately in the ledger.",
         ].join("\n"),
       };
     });

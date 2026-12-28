@@ -33,7 +33,7 @@ export function HoldingDesk({
   const [error, fail] = useState(false);
   const [attempt, retry] = useState(0);
   const [id, choose] = useState(initial?.territoryId);
-  const target = useRef(initial?.agreement);
+  const [target, setTarget] = useState(initial?.agreement);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let live = true;
@@ -58,17 +58,15 @@ export function HoldingDesk({
     window.dispatchEvent(new Event("pcm-holding-refresh"));
   };
   useEffect(() => {
-    if (!data || !target.current) return;
+    if (!data || !target) return;
     const item = Array.from(
       root.current?.querySelectorAll<HTMLElement>("[data-agreement]") ?? [],
-    ).find((n) => n.dataset.agreement === target.current);
+    ).find((n) => n.dataset.agreement === target);
     if (!item) return;
-    const past = item.closest("details");
-    if (past) past.open = true;
     item.focus();
     item.scrollIntoView({ block: "nearest" });
-    target.current = undefined;
-  }, [data]);
+    setTarget(undefined);
+  }, [data, target]);
   if (error || failed)
     return (
       <p role="alert">
@@ -93,7 +91,7 @@ export function HoldingDesk({
           value={holding?.territoryId ?? ""}
           onChange={(e) => {
             choose(e.target.value);
-            target.current = undefined;
+            setTarget(undefined);
           }}
         >
           {!holding && (
@@ -121,7 +119,12 @@ export function HoldingDesk({
           <p>Personnel unavailable.</p>
         )
       ) : data.market !== undefined && data.harvest ? (
-        <CountyMarket key={data.territoryId} data={data} refresh={updated} />
+        <CountyMarket
+          key={data.territoryId}
+          initialAgreement={target}
+          data={data}
+          refresh={updated}
+        />
       ) : (
         <p>No market is available here.</p>
       )}

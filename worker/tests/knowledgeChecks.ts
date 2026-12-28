@@ -1,4 +1,6 @@
 import { it, expect, vi } from "vitest";
+import { purseValueInCopper } from "../../shared/coins";
+import { localTextileTotal } from "../../shared/holdingAccounts";
 import { addresses } from "../../shared/mapEditor";
 import { workDay as day } from "../../shared/land";
 import type { DatabaseSync } from "node:sqlite";
@@ -1793,9 +1795,9 @@ export function checkKnowledge(
     expect(f.rent).toMatchObject({
       baseSilverSp: 84,
     });
-    expect(f.rent.silverSp).toBeCloseTo(146.21667);
-    expect(f.rent.goodsSp).toBeCloseTo(133.78333);
-    expect(f.rent.shortfallSp).toBeCloseTo(62.21667);
+    expect(f.rent.silverSp).toBeCloseTo(127.96667);
+    expect(f.rent.goodsSp).toBeCloseTo(152.03333);
+    expect(f.rent.shortfallSp).toBeCloseTo(43.96667);
     expect(f.food).toBe(109500 - 10950);
     const order = { op: "rent", today: f.today, harvest: f.next, share: 5 };
     for (const share of [-1, 11, 5.5, null, "5"])
@@ -2461,7 +2463,7 @@ export function checkKnowledge(
   }
   function endow(db: DatabaseSync, id = "territory") {
     db.prepare(
-      `INSERT INTO account_events SELECT id,0,'test-reserve',NULL,'player','opening','opening','2026-01-01',
+      `INSERT INTO account_events SELECT id,coalesce((SELECT revision FROM account_totals WHERE account_id=finance_accounts.id),0),'test-reserve',NULL,'player','opening','opening','2026-01-01',
  '{"transactions":[{"label":"Reserve","kind":"income","coins":{"pp":0,"gp":10000,"sp":0,"cp":0}}]}'
  FROM finance_accounts WHERE entity_id=? AND kind='territory' AND slot='primary'`,
     ).run(id);
@@ -2693,6 +2695,17 @@ export function checkKnowledge(
       const { db, order, view, on } = await settlementTest();
       seedStores(db);
       await order({ action: "stockPolicy", lot: { good: "wool" }, keep: 5 });
+      for (const percent of [101, -1, 0.5, "10", null])
+        await order(
+          { action: "stockPolicy", lot: { good: "wool" }, keep: { percent } },
+          await signin(),
+          400,
+        );
+      await order({
+        action: "stockPolicy",
+        lot: { good: "wool" },
+        keep: { percent: 40 },
+      });
       await order({
         action: "stockPolicy",
         lot: { good: "grain" },
@@ -2702,9 +2715,12 @@ export function checkKnowledge(
       expect(await advanceShipments(d1())).toBe(0);
       expect(await advanceShipments(d1())).toBe(0);
       const v = await view(await signin());
-      expect(v.supplyPlan.stores).toMatchObject({ grain: 120, wool: 5 });
+      expect(v.supplyPlan.stores).toMatchObject({ grain: 120, wool: 8 });
+      expect(
+        v.supplyPlan.commodities.lines.find((l: Row) => l.good === "wool"),
+      ).toMatchObject({ stockpilePercent: 40, reserve: 0 });
       expect(v.supplyPlan.shipments).toMatchObject([
-        { amount: 15, good: "wool" },
+        { amount: 12, good: "wool" },
       ]);
     } finally {
       vi.useRealTimers();
@@ -3274,11 +3290,51 @@ export function checkKnowledge(
       expect(before.harvest.rent.silverSp).toBe(f.rent.silverSp);
       const jan = await tick("2027-01-31");
       expect(jan.monthlyAccounts.last).toEqual(before.monthlyAccounts.next);
-      expect(jan.treasury.balance.sp).toBe(Math.floor(f.rent.silverSp));
+      // Forty residents can buy a robe, cap, cloak and hat each year.
+      expect(purseValueInCopper(jan.treasury.balance)).toBe(
+        Math.floor(f.rent.silverSp) * 10 + 63,
+      );
       expect(jan.monthlyAccounts.last.carrySp).toBeCloseTo(f.rent.silverSp % 1);
       expect((await tick("2027-01-31")).treasury).toEqual(jan.treasury);
-      expect((await tick("2027-02-28")).treasury.balance.sp).toBe(
-        Math.floor(2 * f.rent.silverSp),
+      expect(
+        purseValueInCopper((await tick("2027-02-28")).treasury.balance),
+      ).toBe(Math.floor(2 * f.rent.silverSp) * 10 + 126);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("10.9 settles local textile sales without an agreement once per month and archives both shares", async () => {
+    try {
+      const { db, view, tick, change, dm } = await settlementTest(true, false);
+      makeLord(db);
+      await change({ op: "growth", basisPoints: 0 }, dm);
+      db.exec(
+        "UPDATE records SET data=json_set(data,'$.fieldCapacity',8,'$.cerealFields',4,'$.cottonFields',1,'$.pastureFields',3) WHERE kind='hex' AND territory_id='territory' AND hex_key='4.4'",
+      );
+      const before = await view();
+      expect(before.supplyPlan.agreements).toHaveLength(0);
+      expect(before.monthlyAccounts.next.localTextiles).toHaveLength(2);
+      const n = before.workforce.residents;
+      const income = (months: number) =>
+        Math.floor((n * 70 * months) / 120) +
+        Math.floor((n * 120 * months) / 120);
+      const total = (r: Row) =>
+        r.treasury.balance.sp * 10 + r.treasury.balance.cp;
+      const jan = await tick("2027-01-31");
+      expect(jan.monthlyAccounts.last).toEqual(before.monthlyAccounts.next);
+      expect(total(jan)).toBe(
+        jan.monthlyAccounts.last.silverSp * 10 + income(1),
+      );
+      expect((await tick("2027-01-31")).treasury).toEqual(jan.treasury);
+      const march = await tick("2027-03-31");
+      const archive = march.monthlyAccounts.archive;
+      expect(archive).toHaveLength(3);
+      expect(archive[2].statement).toEqual(jan.monthlyAccounts.last);
+      expect(total(march)).toBe(
+        archive.reduce(
+          (sum: number, a: Row) => sum + a.statement.silverSp * 10,
+          0,
+        ) + income(3),
       );
     } finally {
       vi.useRealTimers();
@@ -3295,6 +3351,7 @@ export function checkKnowledge(
       const start = await view();
       expect(start.monthlyAccounts.next).toMatchObject({
         silverSp: 126,
+        titheCp: 140,
         carrySp: 0,
         taxable: 20,
       });
@@ -3376,6 +3433,26 @@ export function checkKnowledge(
       db.exec("DROP TRIGGER reject_post");
       const march = await tick("2027-03-31");
       const mail = reports();
+      const history = march.monthlyAccounts.archive;
+      const dmReview = (
+        await request(
+          "holdingReview",
+          { territoryId: "territory" },
+          await signin("dm"),
+        )
+      ).data;
+      expect(dmReview.monthlyAccounts.archive).toEqual(history);
+      expect(history.map((a: Row) => a.month)).toEqual(
+        [...mail].reverse().map((r) => r.revision),
+      );
+      expect(history[0].statement).toEqual(march.monthlyAccounts.last);
+      expect(history[2].statement.date).toContain("Dawnlight 31");
+      expect(march.monthlyAccounts.next.date).not.toEqual(
+        history[0].statement.date,
+      );
+      expect((await tick("2027-03-31")).monthlyAccounts.archive).toEqual(
+        history,
+      );
       expect(mail).toHaveLength(3);
       for (const [index, row] of mail.entries()) {
         expect(row.character_id).toBe(pc);
@@ -3496,7 +3573,9 @@ export function checkKnowledge(
       expect(jan.monthlyAccounts.last).toEqual(preview.next);
       expect(jan.harvest.lastMonth.paid).toBe(40);
       const b = jan.treasury.balance;
-      expect(b.gp * 200 + b.sp * 10 + b.cp).toBe(2000000 + 420 - 10100 - 8000);
+      expect(b.gp * 200 + b.sp * 10 + b.cp).toBe(
+        2000000 + 420 + 63 - 10100 - 8000,
+      );
       expect((await tick("2027-01-31")).treasury).toEqual(jan.treasury);
     } finally {
       vi.useRealTimers();
@@ -3728,7 +3807,10 @@ export function checkKnowledge(
       expect((await tick("2027-02-28")).treasury).toEqual(after.treasury);
       const march = await tick("2027-03-31");
       expect(march.harvest.lastMonth.paid).toBe(0);
-      expect(march.treasury).toEqual(after.treasury);
+      expect(
+        purseValueInCopper(march.treasury.balance) -
+          purseValueInCopper(after.treasury.balance),
+      ).toEqual(localTextileTotal(march.monthlyAccounts.last));
       expect(march.workforce.residents).toBe(48);
     } finally {
       vi.useRealTimers();
@@ -3841,7 +3923,10 @@ export function checkKnowledge(
       );
       const march = await tick("2027-03-31");
       expect(march.harvest.attraction).toBeUndefined();
-      expect(march.treasury).toEqual(feb.treasury);
+      expect(
+        purseValueInCopper(march.treasury.balance) -
+          purseValueInCopper(feb.treasury.balance),
+      ).toEqual(localTextileTotal(march.monthlyAccounts.last));
     } finally {
       vi.useRealTimers();
     }
@@ -4070,7 +4155,8 @@ export function checkKnowledge(
     const before = await view(),
       q = before.freight.year.backup;
     expect(q.missing).toBeGreaterThan(0);
-    expect(q.costCp).toBe(Math.ceil(q.units / 20));
+    expect(q.reserveUnits).toBe(Math.round(q.units / 10));
+    expect(q.costCp).toBe(Math.ceil((q.units + q.reserveUnits) / 20));
     expect(
       before.freight.year.deliveries.every(
         (d: Row) => d.householdPurchase && !d.foodCp,
@@ -4086,6 +4172,7 @@ export function checkKnowledge(
     const paid = await view();
     expect(paid.freight.year.backup).toBeUndefined();
     expect(paid.supplyPlan.agreements).toHaveLength(0);
+    expect(paid.harvest.reserveRemaining).toBe(q.reserveUnits);
     const shipments = paid.supplyPlan.shipments;
     expect(shipments.reduce((n: number, s: Row) => n + s.amount, 0)).toBe(
       q.units,
@@ -4095,6 +4182,69 @@ export function checkKnowledge(
     ).toBe(q.costCp);
     const b = paid.treasury.balance;
     expect(b.gp * 200 + b.sp * 10 + b.cp).toBe(2000000 - q.costCp);
+  });
+  it("10.8e orders an extra tenth once, spreading it across the next twelve closes", async () => {
+    try {
+      const { view, order, tick, change, dm } = await settlementTest(
+        false,
+        true,
+        6000,
+      );
+      await change({ op: "growth", basisPoints: 0 }, dm);
+      const q = (await view()).freight.year.backup;
+      expect(q.reserveUnits).toBeGreaterThan(0);
+      await order({ action: "coverShortfall", period: "year", quote: q.quote });
+      const paid = await view();
+      expect(paid.harvest.reserveRemaining).toBe(q.reserveUnits);
+      expect(paid.harvest.reserveDue).toBe(Math.ceil(q.reserveUnits / 12));
+      const jan = await tick("2027-01-31");
+      const added = jan.harvest.lastMonth.reserveAdded;
+      expect(added).toBe(paid.harvest.reserveDue);
+      expect(jan.harvest.lastMonth.closing).toBe(
+        6000 - 31 * paid.harvest.residents + added,
+      );
+      expect(jan.monthlyAccounts.archive[0].statement.foodImportsCp).toBe(
+        q.costCp,
+      );
+      expect(jan.monthlyAccounts.next.foodImportsCp).toBeUndefined();
+      expect((await tick("2027-01-31")).harvest.reserveRemaining).toBe(
+        q.reserveUnits - added,
+      );
+      const final = await tick("2027-12-31");
+      expect(final.harvest.reserveRemaining).toBe(0);
+      expect(final.monthlyAccounts.archive).toHaveLength(12);
+      expect(
+        final.monthlyAccounts.archive.filter(
+          (a: Row) => a.statement.foodImportsCp,
+        ),
+      ).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("10.8e carries payments after a month closes to the next open statement", async () => {
+    try {
+      const { view, order, tick, change, dm } = await settlementTest(
+        false,
+        true,
+        6000,
+      );
+      await change({ op: "growth", basisPoints: 0 }, dm);
+      const jan = await tick("2027-01-31");
+      const q = jan.freight.year.backup;
+      await order(
+        { action: "coverShortfall", period: "year", quote: q.quote },
+        await signin(),
+      );
+      const open = (await view(await signin())).monthlyAccounts;
+      expect(open.last).toEqual(jan.monthlyAccounts.last);
+      expect(open.next.foodImportsCp).toBe(q.costCp);
+      const feb = await tick("2027-02-28");
+      expect(feb.monthlyAccounts.last.foodImportsCp).toBe(q.costCp);
+      expect(feb.monthlyAccounts.next.foodImportsCp).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("10.8e honors merchant decisions and settles only by DM ruling", async () => {
     const { db, order, view, dm, player, request } = await setupTrade();
@@ -4128,6 +4278,9 @@ export function checkKnowledge(
     expect((await retry()).status).toBe(200);
     const r = await view();
     expect(r.supplyPlan.shipments[0].status).toBe("returned");
+    expect(r.harvest.reserveRemaining).toBeLessThan(
+      paid.harvest.reserveRemaining,
+    );
     expect(await issues()).not.toContain("Shipment interrupted");
     const b = r.treasury.balance;
     expect(b.gp * 200 + b.sp * 10 + b.cp).toBe(2000000);
@@ -4474,6 +4627,15 @@ export function checkKnowledge(
           expect(lot.textileShareCp).toBe(
             rent ? undefined : Math.floor(net / 10),
           );
+          expect(booked.monthlyAccounts.next.sales).toBeUndefined();
+          expect(result.monthlyAccounts.next.sales).toEqual([
+            {
+              label:
+                (good === "cotton" ? "Raw cotton" : "Raw wool") +
+                (rent ? " · manor sales" : " · 10% of residents’ sales"),
+              cp: rent ? net : Math.floor(net / 10),
+            },
+          ]);
           const balance = result.treasury.balance;
           expect(balance.gp * 200 + balance.sp * 10 + balance.cp).toBe(
             rent ? net : Math.floor(net / 10),

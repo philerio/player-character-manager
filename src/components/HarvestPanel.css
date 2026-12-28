@@ -22,6 +22,60 @@
   --supply-ink: #883515;
   --supply-tint: #fae8cf;
 }
+.harvest-panel .food-sources {
+  border-top: 1px solid #ddcbb1;
+  margin: 12px 0;
+  padding: 12px 0;
+  color: #362318;
+}
+.food-sources > small {
+  display: block;
+  color: #654d3e;
+  margin-top: 3px;
+}
+.food-sources .food-bar {
+  display: flex;
+  overflow: hidden;
+  height: 10px;
+  gap: 0;
+  border-radius: 3px;
+  margin: 12px 0 8px;
+  background: #dacdb7;
+}
+.food-sources dl {
+  margin: 0;
+}
+.food-sources dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  padding: 5px 0;
+}
+.food-sources dt i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 7px;
+  border-radius: 2px;
+}
+.food-sources dd {
+  margin: 0 0 0 auto;
+  font-weight: 700;
+  text-align: right;
+}
+.food-sources dd small {
+  display: inline-block;
+  margin-left: 6px;
+  color: #654d3e;
+  font-weight: 400;
+}
+.food-sources .food-result {
+  font-weight: 700;
+  border-top: 1px solid #d4c2a4;
+  margin-top: 4px;
+}
 .harvest-panel .harvest-heading {
   display: flex;
   gap: 6px 12px;

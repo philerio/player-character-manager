@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Warehouse } from "lucide-react";
-import { isMineral } from "../../shared/commodities";
+import { saleLabel } from "../../shared/holdingAccounts";
+import { coinValueInCopper } from "../../shared/coins";
+import { silver } from "../app/territoryIncome";
+import { commodities, isMineral } from "../../shared/commodities";
 import { type HoldingRecord } from "../../shared/holding";
 import {
   lotCost,
@@ -18,6 +21,7 @@ import {
   projectAmount,
   purposes,
   roundStock,
+  saleQuantity,
   validAmount,
   freightFor,
   type Purpose,
@@ -89,7 +93,7 @@ function StockEditor({
 }) {
   const plan = data.supplyPlan!,
     stock = plan.commodities!;
-  const [act, choose] = useState("policy"),
+  const [act, choose] = useState(isMineral(l.good) ? "policy" : "sell"),
     [policy, keep] = useState(
       l.reserve === "all" ? "all" : l.reserve ? "keep" : "sell",
     );
@@ -202,9 +206,7 @@ function StockEditor({
             write("");
           }}
         >
-          <option value="policy">
-            {ore ? "Sell or reserve ore" : "Automatic sales"}
-          </option>
+          {ore && <option value="policy">Sell or reserve ore</option>}
           {!ore && <option value="sell">Sell to a county</option>}
           {staple(good) && <option value="feed">Feed residents</option>}
           <option value="move">Transfer to a holding</option>
@@ -409,6 +411,121 @@ function StockEditor({
     </form>
   );
 }
+function ManorGood({
+  line: l,
+  data,
+  send,
+  editable,
+}: {
+  line: StoredLine;
+  data: HoldingRecord;
+  send: Send;
+  editable: boolean;
+}) {
+  const name = lotName(l);
+  const unit = lotUnit(l.good);
+  const legacy =
+    l.stockpilePercent == null &&
+    typeof l.reserve === "number" &&
+    l.reserve > 0;
+  const saved =
+    l.stockpilePercent ?? (l.reserve === "all" ? 100 : legacy ? undefined : 0);
+  const [field, change] = useState(saved == null ? "" : String(saved));
+  const percent = Number(field);
+  const valid =
+    field !== "" && Number.isInteger(percent) && percent >= 0 && percent <= 100;
+  const sell = saleQuantity(
+    l.available,
+    l.reserve,
+    valid ? percent : undefined,
+  );
+  const proceeds =
+    data.monthlyAccounts?.next.sales?.find(
+      (s) => s.label === saleLabel(name, true),
+    )?.cp ?? 0;
+  return (
+    <>
+      <div className="manor-stock">
+        <div>
+          <strong>{name}</strong>
+          <small>{commodities[l.good].source}</small>
+        </div>
+        <div>
+          In store
+          <strong>
+            {fmt(roundStock(l.available + l.committed))} {unit}
+          </strong>
+        </div>
+        <div>
+          Sales this month
+          <strong>{silver(proceeds / coinValueInCopper.sp)}</strong>
+        </div>
+        <div className="manor-split">
+          {editable ? (
+            <label>
+              Stockpile{" "}
+              <input
+                aria-label={name + " stockpile percentage"}
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                inputMode="numeric"
+                value={field}
+                onChange={(e) => change(e.target.value)}
+              />
+              %
+            </label>
+          ) : (
+            saved != null && <span>Stockpile {saved}%</span>
+          )}
+          <span aria-live="polite">
+            {valid
+              ? "Sell " + (100 - percent) + "%"
+              : legacy && !field
+                ? "Fixed reserve"
+                : "Enter 0–100%"}
+          </span>
+          {editable && (
+            <button
+              type="button"
+              className="secondary-action"
+              disabled={!valid || saved === percent}
+              aria-label={"Save " + name + " split"}
+              onClick={() =>
+                send({
+                  action: "stockPolicy",
+                  lot: lotRef(l),
+                  keep: { percent },
+                })
+              }
+            >
+              Save
+            </button>
+          )}
+        </div>
+      </div>
+      {legacy && (
+        <small>
+          Keeping {fmt(Number(l.reserve))} {unit} until a percentage is saved.
+        </small>
+      )}
+      {l.committed > 0 && (
+        <small>
+          {fmt(l.committed)} {unit} set aside for orders are excluded from this
+          split.
+        </small>
+      )}
+      {l.available > 0 && (valid || legacy) && (
+        <small>
+          At current stock, keep {fmt(roundStock(l.available - sell))} {unit}{" "}
+          and offer {fmt(sell)} {unit} for sale.
+        </small>
+      )}
+    </>
+  );
+}
+
 export function CommodityStores({
   data,
   refresh,
@@ -419,7 +536,6 @@ export function CommodityStores({
   locked?: boolean;
 }) {
   const { save, busy, error } = useForecastCommand({ data, refresh });
-  const [selected, pick] = useState<string>();
   const plan = data.supplyPlan,
     stock = plan?.commodities;
   if (!plan || !stock) return null;
@@ -459,9 +575,12 @@ export function CommodityStores({
           <Warehouse size={19} />
         </span>
         <div>
-          <h3>Commodity stores</h3>
+          <h3>{data.name} · Manor stores</h3>
           <p>
-            {data.name} · {data.code} · Lord’s goods only
+            The manor receives rent at harvest and transfers from other
+            holdings. These settings apply only to the manor’s goods. The
+            manor’s 10% share of local textile sales appears separately in
+            Monthly accounts.
           </p>
         </div>
       </div>
@@ -480,57 +599,46 @@ export function CommodityStores({
         ))}
         {error && <p role="alert">{error}</p>}
         <p>
-          {data.heldAt != null ? "On hold. " : ""}Available goods include
-          reserves you can use. Committed goods stay out of sales.
+          {data.heldAt != null ? "On hold. " : ""}Choose how much to keep each
+          month. Merchants offer the rest for sale at month end. Unsold goods
+          stay here. Net sales go into the treasury and Monthly accounts on
+          delivery.
         </p>
-        <div className="store-row store-head">
-          <span>Goods</span>
-          <span>In store</span>
-          <span>Committed</span>
-          <span>Available</span>
-        </div>
         {stock.lines.map((l) => {
           const id = [l.good, l.grade, l.mine].join("/");
-          const open = selected === id;
-          const fields = (
-            <>
-              <span>
-                <strong>{lotName(l)}</strong>
-                <small>
-                  {l.location !== data.name && l.location + " · "}
-                  {lotUnit(l.good)}
-                </small>
-                {(open || !!l.reserve || data.review) && (
+          const ore = isMineral(l.good);
+          const canChange = editable && !data.review;
+          return (
+            <div key={id} className="manor-line">
+              {ore ? (
+                <div>
+                  <strong>{lotName(l)}</strong> · {l.location} · In store{" "}
+                  {fmt(roundStock(l.available + l.committed))} lb
                   <small>
                     {l.reserve === "all"
                       ? "Stockpile everything"
                       : l.reserve
-                        ? "Keep " + fmt(l.reserve)
+                        ? "Keep " + fmt(l.reserve) + " lb"
                         : "Sell all available"}
                   </small>
-                )}
-              </span>
-              <span>{fmt(roundStock(l.available + l.committed))}</span>
-              <span>{fmt(l.committed)}</span>
-              <span>{fmt(l.available)}</span>
-            </>
-          );
-          return (
-            <div key={id}>
-              {data.review || !editable ? (
-                <div className="store-row">{fields}</div>
+                </div>
               ) : (
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  className="store-row"
-                  onClick={() => pick(open ? undefined : id)}
-                >
-                  {fields}
-                </button>
+                <ManorGood
+                  line={l}
+                  data={data}
+                  send={send}
+                  editable={canChange}
+                />
               )}
-              {editable && !data.review && open && (
-                <StockEditor line={l} data={data} send={send} save={save} />
+              {canChange && (
+                <details>
+                  <summary>
+                    {ore
+                      ? "Manage " + lotName(l) + " · " + l.location
+                      : "Other actions"}
+                  </summary>
+                  <StockEditor line={l} data={data} send={send} save={save} />
+                </details>
               )}
             </div>
           );

@@ -159,6 +159,35 @@ export function saveStores(
 ) {
   return writeTrade(db, p.pc, actor, storesKey(p.id), stock);
 }
+// Keep the schedule in the same guarded transaction as the payment or
+// ruling. Older orders have no schedule and never receive a retroactive bonus.
+export async function changeReserves(
+  db: D1Database,
+  batch: Batch,
+  guard: Guard,
+  p: Party,
+  change: (rows: NonNullable<HouseholdRecord["reserves"]>) => void,
+) {
+  const key = "jobs.household." + JSON.stringify([p.pc, p.id, p.hex]);
+  const raw = await db
+    .prepare("SELECT value FROM settings WHERE key=?")
+    .bind(key)
+    .first<{ value: string }>();
+  const saved: HouseholdRecord = raw ? JSON.parse(raw.value) : {};
+  change((saved.reserves ??= []));
+  guard(
+    "(SELECT value FROM settings WHERE key=?) IS ?",
+    key,
+    raw?.value ?? null,
+  );
+  batch.push(
+    db
+      .prepare(
+        "INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+      )
+      .bind(key, JSON.stringify(saved)),
+  );
+}
 export const localRecord = (
   db: D1Database,
   p: Pick<Party, "id" | "pc" | "hex">,

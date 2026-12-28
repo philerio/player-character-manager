@@ -26,11 +26,17 @@ export type Offer = Pick<
   | "quantityRoll"
 >;
 export type Kit = { armor: string; weapons: string[]; shield: string };
+export type RecruitmentFunds = {
+  walletHere: boolean;
+  walletCp?: number;
+  treasury?: { territoryId: string; name: string; cp: number };
+};
 export type RecruitmentOrder =
   | { kind: "offer" }
   | { kind: "decline"; offerId: string }
   | {
       kind: "hire";
+      treasuryId?: string;
       offerId: string;
       name: string;
       type: string;
@@ -43,6 +49,7 @@ export type Recruitment = ShopVisit & {
   order: RecruitmentOrder;
 };
 export type Recruited = {
+  funds?: RecruitmentFunds;
   offer?: Offer;
   balance?: number;
   retainer?: SheetRetainer;
@@ -58,7 +65,8 @@ export function troopChoices(offer: string) {
     case "Select any type of horseman":
       return types.filter((t) => t.startsWith("horseman,"));
     case "Select any type of specialist or leader":
-      return ["artillerist", "sapper/miner"];
+      // Leaders can be chosen for negotiation, but have no fixed wage.
+      return ["artillerist", "sapper/miner", "captain", "lieutenant"];
     default:
       return types.includes(offer) ? [offer] : [];
   }

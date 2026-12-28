@@ -58,21 +58,22 @@ County totals are rounded in lots to avoid revealing private populations. For ex
 
 Prices are copper pieces per food unit for grain and pasture food, or per pound for other goods. Fractions are estimates for bulk lots. The existing rent assessment and shop prices stay fixed.
 
-| Good                  | Base cp |
-| --------------------- | ------: |
-| Grain or pasture food |       1 |
-| Raw cotton            |     100 |
-| Raw wool              |      65 |
-| Fruit                 |    12.5 |
-| Timber                |     0.5 |
-| Iron ore              |      10 |
-| Copper ore            |      40 |
-| Silver ore            |     500 |
-| Gold ore              |   5,000 |
-| Platinum ore          |  25,000 |
-| Cold iron             |   1,250 |
-| Adamantite            |   7,500 |
-| Mithral               |  12,500 |
+| Good              | Base cp |
+| ----------------- | ------: |
+| Grain             |       1 |
+| Meat from pasture |       2 |
+| Raw cotton        |     100 |
+| Raw wool          |      65 |
+| Fruit             |    12.5 |
+| Timber            |     0.5 |
+| Iron ore          |      10 |
+| Copper ore        |      40 |
+| Silver ore        |     500 |
+| Gold ore          |   5,000 |
+| Platinum ore      |  25,000 |
+| Cold iron         |   1,250 |
+| Adamantite        |   7,500 |
+| Mithral           |  12,500 |
 
 These are starting values. The DM can adjust mine output and ore prices in a player holding’s record. Royal mints in Damocles and Beryll buy copper, silver, gold and platinum at the grade-adjusted rate whenever a profitable route has space. Ordinary local demand does not limit mint sales. Copper also retains county and guild demand. The long-distance freight premium in [mine settlement](mining.md#sell-and-settle) applies only to ore.
 

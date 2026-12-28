@@ -14,7 +14,10 @@ import { canonicalJSON, validateRecordFields } from "../shared/records.mjs";
 import { ApiError } from "./errors";
 import { loadBook, gamePayment } from "./finance";
 import { gameActions, runGameRules } from "./gameRules";
-import { recruit } from "./recruitment";
+import { recruit, recruitmentFunds } from "./recruitment";
+import { accountPosting } from "./financialAccounts";
+import { fromRecord } from "./walletOpening";
+import { purseValueInCopper } from "../shared/coins";
 import { verifyService } from "./settlement";
 import type { Row, RuleContext } from "./ruleContext";
 
@@ -650,19 +653,36 @@ export async function gameMutation(
   const before = clone(context.sheets);
   const request: Row = { ...clone(input), authPlayer: player };
   const troopKit = recruiting && ["offer", "hire"].includes(input.order?.kind);
+  const roll = action === "territory.recruitment.roll";
+  const complete = action === "territory.recruitment.complete";
+  const payment =
+    troopKit || roll || complete
+      ? await recruitmentFunds(
+          access,
+          recruiting
+            ? { hexId: input.hexId, cellKey: recruiting.settlement.cellKey }
+            : { territoryId: input.territoryId },
+          player.databaseWallet,
+          complete || (input.order?.kind === "hire" && !!recruiting),
+          recruiting ? input.order.treasuryId : input.treasuryId,
+        )
+      : undefined;
+  const treasury = payment?.account;
   const book =
     player.databaseWallet &&
+    !treasury &&
     (troopKit ||
+      (payment && payment.funds.walletHere) ||
       [
         "territory.fields.expand",
         "territory.farmland.start",
-        "territory.recruitment.complete",
         "scouting.promote-serjeants",
         "territory.delete",
       ].includes(action))
-      ? await loadBook(access, !recruiting)
+      ? await loadBook(access, !payment)
       : undefined;
-  if (book) request.walletBalance = book.balance;
+  if (treasury || book)
+    request.walletBalance = treasury?.balance ?? book!.balance;
   const units = validateGameInput(action, request, context);
   const envoy =
     action === "retainer.delete"
@@ -789,9 +809,13 @@ export async function gameMutation(
         recruiting.site,
         char,
         input.order,
-        book?.balance,
+        treasury?.balance ?? book?.balance,
       );
     } else result = runGameRules(context, action, request);
+    if (payment && (roll || (recruiting && input.order.kind === "offer"))) {
+      result.funds = payment.funds;
+      if (book) result.funds.walletCp = purseValueInCopper(book.balance);
+    }
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (error instanceof ReferenceError || error instanceof TypeError)
@@ -800,7 +824,22 @@ export async function gameMutation(
     throw error;
   }
   result = visibleGameResult(normalizeResult(result), player.role === "dm");
-  if (book && result.transaction)
+  if (treasury && result.transaction) {
+    const tx = fromRecord(result.transaction, treasury.maxId + 1);
+    if (purseValueInCopper(tx.coins) !== 0)
+      extra.push(
+        accountPosting(
+          db,
+          treasury,
+          player.playerId,
+          "game:recruit:" + mutation,
+          payloadHash,
+          {
+            transactions: [{ ...tx, gameAction: true, category: "expense" }],
+          },
+        ),
+      );
+  } else if (book && result.transaction)
     extra.push(
       gamePayment(
         db,

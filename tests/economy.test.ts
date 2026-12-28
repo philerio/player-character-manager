@@ -1,6 +1,71 @@
 import { expect, it } from "vitest";
 import { amount, monthlyLines, netAtClose } from "../shared/economy";
-import { closeAccounts, type Statement } from "../shared/holdingAccounts";
+import {
+  closeAccounts,
+  localTextileTotal,
+  type AccountState,
+  type Statement,
+} from "../shared/holdingAccounts";
+
+it("pays only the local textile share, bounded by demand and production after rent", () => {
+  const state: AccountState = { start: 0 };
+  const crop = {
+    grain: 2312640,
+    pastureFood: 578160,
+    cotton: 7708.8,
+    wool: 8870.4,
+  };
+  const assess = (residents: number, share = 10, goods = crop) =>
+    closeAccounts(
+      state,
+      { expenses: [] },
+      1,
+      "Day",
+      [{ key: "1.1", taxable: 13482, tier: "Town", silverWeight: 13482 * 75 }],
+      undefined,
+      7,
+      true,
+      0,
+      goods,
+      [],
+      { residents, share },
+    );
+  const first = assess(13512);
+  expect(first.localTextiles).toMatchObject([
+    {
+      good: "cotton",
+      annualHundredths: 337800,
+      clothing: [
+        { name: "Robe", priceCp: 60 },
+        { name: "Cap", priceCp: 10 },
+      ],
+      monthlySalesCp: 78820,
+      cp: 7882,
+    },
+    {
+      good: "wool",
+      annualHundredths: 798336,
+      clothing: [
+        { name: "Cloak", priceCp: 50 },
+        { name: "Hat", priceCp: 70 },
+      ],
+      monthlySalesCp: 79833.6,
+      cp: 7983,
+    },
+  ]);
+  expect(netAtClose(first)).toBe(first.silverSp * 10 + 15865);
+  expect(monthlyLines({ statement: first }).join(" ")).toContain(
+    "Wool textiles",
+  );
+  let annual = localTextileTotal(first);
+  for (let i = 1; i < 12; i++) annual += localTextileTotal(assess(13512));
+  expect(annual).toBe(Math.floor((13512 * 70 + 7983.36 * 120) / 10));
+  expect(assess(13512, 5).localTextiles?.[1].annualHundredths).toBe(842688);
+  expect(localTextileTotal(assess(0))).toBe(0);
+  expect(
+    localTextileTotal(assess(13512, 10, { ...crop, cotton: 0, wool: 0 })),
+  ).toBe(0);
+});
 
 it("reports the posted net in copper, including old bills paid and the actual settler charge", () => {
   const statement: Statement = {

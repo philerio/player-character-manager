@@ -7,6 +7,7 @@
  */
 import { visibleScout } from "./projections";
 import { createRuleContext } from "./ruleContext";
+import { armory, troopChoices } from "../shared/recruitment";
 import { eventOccurrence } from "../shared/eventTiming";
 export const gameActions = new Set([
   "retainer.create",
@@ -1310,8 +1311,12 @@ export function runGameRules(context, action, request, recruitmentSite = "") {
       if (!offer || String(offer.status) !== "available")
         throw new Error("This recruitment offer is no longer available.");
       let soldierType = String(offer.soldierType);
-      if (soldierType.indexOf("Select any") === 0)
-        soldierType = cleanText_(request.chosenSoldierType, 120);
+      if (soldierType.indexOf("Select any") === 0) {
+        const choices = troopChoices(soldierType);
+        soldierType = cleanText_(request.chosenSoldierType, 120).toLowerCase();
+        if (!choices.includes(soldierType))
+          throw new Error("Choose a soldier type from this recruitment offer.");
+      }
       if (!soldierType) throw new Error("Select the soldier type.");
       const wage =
         PCM_RECRUIT_WAGES[soldierType.toLowerCase()] ||
@@ -1326,7 +1331,19 @@ export function runGameRules(context, action, request, recruitmentSite = "") {
         throw new Error("Purchase the required weapons before recruiting.");
       let costCp = 0;
       const coinCp = { pp: 1000, gp: 200, sp: 10, cp: 1 };
+      const { armor, shields, weapons } = armory(soldierType);
+      const catalog = [...armor, ...shields, ...weapons];
       equipment.forEach(function (i) {
+        if (
+          request.authPlayer.databaseWallet &&
+          !catalog.some(
+            (item) =>
+              item.name === i.name &&
+              item.amount === i.amount &&
+              item.coin === i.coin,
+          )
+        )
+          throw new Error("Check the equipment and its current price.");
         costCp +=
           Math.max(0, number_(i.amount)) *
           number_(offer.quantity) *
@@ -1338,7 +1355,9 @@ export function runGameRules(context, action, request, recruitmentSite = "") {
       );
       if (!equipmentPayment)
         throw new Error(
-          "The character wallet cannot cover the required equipment purchase.",
+          request.treasuryId
+            ? "The holding treasury cannot cover the required equipment purchase."
+            : "The character wallet cannot cover the required equipment purchase.",
         );
       let force = rowsAsObjects_("Retainers").find(function (r) {
         return (

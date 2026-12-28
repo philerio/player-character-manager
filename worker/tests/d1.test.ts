@@ -2092,6 +2092,151 @@ async function recruiterVisit() {
     });
   return { ...base, hall, order };
 }
+it("recruits a missile troop remotely only from its own treasury and charges the equipment once", async () => {
+  const player = await walletSession();
+  await player.post(0, "income", { amount: 100 });
+  const territoryId = "territory";
+  expect(
+    (await player.post(1, "deposit", { territoryId, amount: 40 })).status,
+  ).toBe(200);
+  linkRecruitmentHolding();
+  const base = { ...player.base, territoryId };
+  vi.spyOn(Math, "random").mockReturnValue(0.885);
+  const roll = await call("territory.recruitment.roll", base);
+  expect(roll.data.offer.soldierType).toBe("Select any type of missile troop");
+  expect(roll.data.funds).toMatchObject({
+    walletHere: false,
+    treasury: { territoryId, cp: 8000 },
+  });
+  const hire = (extra: object = {}) =>
+    call("territory.recruitment.complete", {
+      ...base,
+      commandId: crypto.randomUUID(),
+      offerId: roll.data.offer.offerId,
+      chosenSoldierType: "crossbowman",
+      newForceName: "Gate Guard",
+      walletBalance: { pp: 0, gp: 999, sp: 0, cp: 0 },
+      equipment: [
+        { name: "Spear", amount: 1, coin: "gp", quantityPerSoldier: 1 },
+        {
+          name: "Crossbow, heavy",
+          amount: 20,
+          coin: "gp",
+          quantityPerSoldier: 1,
+        },
+      ],
+      ...extra,
+    });
+  expect((await hire()).status).toBe(403);
+  expect((await hire({ treasuryId: "other" })).status).toBe(403);
+  const badEquipment = [
+    { name: "Spear", amount: 1, coin: "gp", quantityPerSoldier: 1 },
+    { name: "Crossbow, heavy", amount: 0, coin: "gp", quantityPerSoldier: 1 },
+  ];
+  expect(
+    (await hire({ treasuryId: territoryId, equipment: badEquipment })).status,
+  ).toBe(400);
+  expect(
+    (
+      await hire({
+        treasuryId: territoryId,
+        chosenSoldierType: "footman, light",
+      })
+    ).status,
+  ).toBe(400);
+  const source = { treasuryId: territoryId, commandId: "recruit-at-home" };
+  const result = await hire(source);
+  expect(result.status, JSON.stringify(result.data)).toBe(200);
+  expect(result.data.retainer.role).toBe("crossbowman");
+  expect((await hire(source)).data).toEqual(result.data);
+  const balance = (await player.read()).data;
+  expect(balance.balance.gp).toBe(60);
+  expect(balance.treasuries.territory.gp).toBe(19);
+});
+it("keeps a short treasury separate from an on-site recruiter's wallet", async () => {
+  const { player } = await recruiterVisit();
+  const territoryId = "territory";
+  const base = { ...player.base, territoryId };
+  await player.post(1, "deposit", { territoryId, amount: 1 });
+  linkRecruitmentHolding();
+  vi.spyOn(Math, "random").mockReturnValue(0.91);
+  const roll = await call("territory.recruitment.roll", base);
+  expect(roll.data.offer.soldierType).toBe("Select any type of footman");
+  expect(roll.data.funds).toMatchObject({
+    walletHere: true,
+    walletCp: 1800,
+    treasury: { territoryId, cp: 200 },
+  });
+  const hire = (source: object) =>
+    call("territory.recruitment.complete", {
+      ...base,
+      commandId: crypto.randomUUID(),
+      offerId: roll.data.offer.offerId,
+      chosenSoldierType: "footman, light",
+      newForceName: "Keep Watch",
+      walletBalance: { pp: 0, gp: 99, sp: 0, cp: 0 },
+      equipment: [
+        { name: "Leather armor", amount: 5, coin: "gp", quantityPerSoldier: 1 },
+        { name: "Spear", amount: 1, coin: "gp", quantityPerSoldier: 1 },
+      ],
+      ...source,
+    });
+  const short = await hire({ treasuryId: territoryId });
+  expect(short.status).toBe(400);
+  expect(JSON.stringify(short.data)).toMatch(/treasury cannot cover/);
+  const result = await hire({});
+  expect(result.status, JSON.stringify(result.data)).toBe(200);
+  const balance = (await player.read()).data;
+  expect(balance.balance.gp).toBe(3);
+  expect(balance.treasuries.territory.gp).toBe(1);
+});
+it("recruitment at the local hall offers both sources and checks location again before the hire", async () => {
+  const { player, order } = await recruiterVisit();
+  vi.spyOn(Math, "random").mockReturnValue(0.3);
+  const before = await order({ kind: "offer" });
+  expect(before.data.funds.treasury).toBeUndefined();
+  const territoryId = "territory";
+  await player.post(1, "deposit", { territoryId, amount: 8 });
+  linkRecruitmentHolding();
+  const roll = await order({ kind: "offer" });
+  expect(roll.data.funds).toMatchObject({
+    walletHere: true,
+    walletCp: 400,
+    treasury: { territoryId, cp: 1600 },
+  });
+  const quantity = roll.data.offer.quantity;
+  const cmd = {
+    kind: "hire",
+    name: "Watch",
+    offerId: roll.data.offer.offerId,
+    type: "footman, light",
+    kit: { armor: "Unarmored", weapons: ["Spear"], shield: "" },
+    cost: quantity * 200,
+  };
+  expect((await order({ ...cmd, treasuryId: "other" })).status).toBe(403);
+  const result = await order({ ...cmd, treasuryId: territoryId });
+  expect(result.status, JSON.stringify(result.data)).toBe(200);
+  const balance = (await player.read()).data;
+  expect(balance.balance.gp).toBe(2);
+  expect(balance.treasuries.territory.gp).toBe(8 - quantity);
+  const base = { ...player.base, territoryId };
+  const local = await call("territory.recruitment.roll", base);
+  expect(local.data.funds.walletHere).toBe(true);
+  sqlite.exec(
+    "INSERT INTO geo_movements(character_id,version,actor_id,command_id,request_hash,operation,hex_id) VALUES ('player-character',2,'dm','left-town',hex(zeroblob(32)),'place','damocles/F5')",
+  );
+  const away = await call("territory.recruitment.complete", {
+    ...base,
+    offerId: local.data.offer.offerId,
+    newForceName: "Second",
+    equipment: [
+      { name: "Spear", amount: 1, coin: "gp", quantityPerSoldier: 1 },
+    ],
+    walletBalance: balance.balance,
+    commandId: "left",
+  });
+  expect(away.status).toBe(403);
+});
 it("10.12e allows a landless visitor with Territories disabled and rejects another PC's offer or yesterday's offer", async () => {
   const { dm, hall, order } = await recruiterVisit();
   const first = await order({ kind: "offer" });
@@ -10926,7 +11071,17 @@ it("migrates field allocation and paid development with stable payment events an
   }
 });
 
+function linkRecruitmentHolding() {
+  sqlite.exec(
+    "INSERT OR IGNORE INTO geo_local_maps(hex_id) VALUES('damocles/I5'); INSERT INTO geo_territories VALUES('territory','damocles/I5')",
+  );
+}
+
 it("recruits a fighting force once and returns one stable local-wallet equipment payment", async () => {
+  linkRecruitmentHolding();
+  sqlite.exec(
+    "INSERT INTO geo_movements(character_id,version,actor_id,command_id,request_hash,operation,hex_id) VALUES ('player-character',1,'dm','recruit-at-home',hex(zeroblob(32)),'place','damocles/I5')",
+  );
   const sessionToken = await signin();
   vi.spyOn(Math, "random").mockReturnValue(0.3);
   const rolled = await call("territory.recruitment.roll", {
@@ -13696,7 +13851,92 @@ it("rolls back a failed credit, then accepts only one competing spend", async ()
   expect((await read()).balance.gp).toBe(4);
   expect((await a.read()).data.balance.gp).toBe(8);
 });
-it("limits direct payments to purses even with grants and keeps the treasury ledger private", async () => {
+it("delivers to a treasury once, charging the rounded fee only on the coins sent", async () => {
+  const { a, treasury, pay } = await paymentSetup();
+  await a.post(1, "income", { coin: "cp", amount: 1 });
+  const order = {
+    sourceRevision: 3,
+    destinationId: treasury.id,
+    destinationName: treasury.access.name + " treasury",
+    coins: { pp: 0, gp: 4, sp: 0, cp: 1 },
+    delivery: { feeCp: 81, destinationRevision: treasury.revision },
+  };
+  expect((await pay({ ...order, delivery: undefined })).status).toBe(409);
+  expect(
+    (await pay({ ...order, delivery: { ...order.delivery, feeCp: 80 } }))
+      .status,
+  ).toBe(409);
+  expect(
+    (
+      await pay({
+        ...order,
+        delivery: { ...order.delivery, destinationRevision: 99 },
+      })
+    ).status,
+  ).toBe(409);
+  expect(
+    (await pay({ ...order, coins: { pp: 0, gp: 0, sp: 0, cp: 1 } })).status,
+  ).toBe(400);
+  sqlite.exec(
+    "CREATE TRIGGER interrupt BEFORE INSERT ON account_events WHEN NEW.command_id LIKE 'delivery-fee:%' BEGIN SELECT RAISE(ABORT,'constraint interruption'); END",
+  );
+  expect((await pay(order)).status).toBe(409);
+  const unchanged = (await a.read()).data;
+  expect(unchanged.balance).toMatchObject({ gp: 12, cp: 1 });
+  expect(unchanged.treasuries.territory).toEqual(treasury.balance);
+  sqlite.exec("DROP TRIGGER interrupt");
+  const paid = await pay(order);
+  expect(paid.status, JSON.stringify(paid.data)).toBe(200);
+  expect(paid.data.balance).toEqual({ pp: 0, gp: 8, sp: 0, cp: 0 });
+  expect(paid.data.transactions[0].note).toContain(
+    "Delivery fee (10%) 8 sp 1 cp",
+  );
+  expect((await pay(order)).data.transferId).toBe(paid.data.transferId);
+  expect((await a.read()).data.treasuries.territory).toEqual({
+    pp: 0,
+    gp: 3,
+    sp: 12,
+    cp: 0,
+  });
+});
+it("checks deposit rights before treasury delivery and rejects a fee on a PC transfer", async () => {
+  const { a, b, treasury, pay, receiver } = await paymentSetup();
+  const { grant } = await sharedTreasury();
+  const delivery = { feeCp: 80, destinationRevision: treasury.revision };
+  expect((await pay({ delivery })).status).toBe(400);
+  await grant("withdraw");
+  const deposit = {
+    ...b,
+    accountId: receiver.accountId,
+    sourceId: receiver.accountId,
+    destinationId: treasury.id,
+    destinationName: treasury.access.name + " treasury",
+    delivery,
+  };
+  expect((await pay(deposit)).status).toBe(403);
+  expect((await a.read()).data.treasuries.territory).toEqual(treasury.balance);
+});
+it("excludes a paused holding even when the owner has reviewed the delivery", async () => {
+  const { a, treasury, pay } = await paymentSetup();
+  sqlite.exec(
+    "INSERT OR IGNORE INTO geo_local_maps(hex_id) VALUES('damocles/M4'); INSERT INTO geo_territories VALUES('territory','damocles/M4');",
+  );
+  const record = (await a.read()).data.accounts.find(
+    (x: any) => x.id === treasury.id,
+  );
+  expect(record.access.onHold).toBe(true);
+  expect(
+    (
+      await pay({
+        destinationId: treasury.id,
+        destinationName: treasury.access.name + " treasury",
+        delivery: { feeCp: 80, destinationRevision: treasury.revision },
+      })
+    ).status,
+  ).toBe(403);
+  expect((await a.read()).data.balance.gp).toBe(12);
+});
+it("blocks direct withdrawals even with grants and keeps the treasury ledger private", async () => {
   const { a, b, initial, receiver, treasury, pay, read } = await paymentSetup();
   await a.post(1, "deposit", { amount: 8, territoryId: "territory" });
   const { grant } = await sharedTreasury();

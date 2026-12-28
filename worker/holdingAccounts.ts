@@ -5,15 +5,24 @@ import {
 } from "../shared/coins";
 import {
   closeAccounts,
+  saleLabel,
   type AccountState,
   type AccountTerms,
   type Station,
+  type Statement,
   type UpkeepOrder,
 } from "../shared/holdingAccounts";
 import type { HoldingRecord } from "../shared/holding";
 import type { Holding } from "../shared/legacyScouting";
 import { campaignMonth, harvestLabel } from "../shared/harvest";
-import { civilDayMs } from "../shared/worldClock";
+import {
+  civilDayMs,
+  startOfWorldDay,
+  type WorldCalendar,
+} from "../shared/worldClock";
+import { commodities } from "../shared/commodities";
+import type { HarvestGood } from "../shared/harvest";
+import { residentTextile, staple } from "../shared/supply";
 import { ApiError } from "./errors";
 import type { Row } from "./ruleContext";
 import { parseCalendar } from "./worldCalendar";
@@ -24,6 +33,9 @@ const enabled = (x: unknown) => x === 1 || String(x).toLowerCase() === "true";
 const same = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 type Address = Pick<Holding, "characterId" | "territoryId" | "hexId">;
 const key = (h: Address) => JSON.stringify(["upkeep", h.territoryId, h.hexId]);
+
+export const archiveKey = (territory: string, hex: string) =>
+  JSON.stringify(["statements", territory, hex]);
 
 // The assignment is the retainer's home station. Temporary duty with a
 // party or a scouting mission neither moves payroll nor duplicates a wage.
@@ -120,6 +132,89 @@ async function costs(db: D1Database, h: Address, includeRoster: boolean) {
   return { terms, live, available, wallet };
 }
 
+// The treasury posts one debit for a whole shortfall order and one credit
+// per sale settlement. A seller's cargo may be filed under the buyer's PC.
+// Join each shipment to one booking. Recruit equipment is paid directly
+// and has no booking. Both are included for reporting only.
+export async function includePostedTransactions(
+  db: D1Database,
+  accountId: string,
+  territoryId: string,
+  calendar: WorldCalendar,
+  month: number,
+  report: Statement,
+  prior?: AccountState["tradeClose"],
+) {
+  const boundary = (m: number) =>
+    new Date(
+      startOfWorldDay(
+        calendar,
+        Date.UTC(Math.floor(m / 12), m % 12, 1) / civilDayMs,
+      ),
+    ).toISOString();
+  const { results } = await db
+    .prepare(
+      `WITH payments AS MATERIALIZED (
+      SELECT CASE WHEN command_id GLOB 'game:shipment:*'
+        THEN 'trade/shipment/'||substr(request_hash,1,instr(request_hash||'/','/')-1) END shipment,
+        json_extract(changes,'$.transactions[0].coins') coins
+      FROM account_events WHERE account_id=? AND created_at<? AND (created_at>=? OR version>=?)
+        AND (command_id GLOB 'game:shipment:*' OR command_id GLOB 'game:recruit:*')
+    ), bookings AS (
+      SELECT force_id,min(id) id FROM geo_land_settings
+      WHERE force_id IN (SELECT shipment FROM payments) GROUP BY force_id
+    )
+    SELECT p.coins,json_extract(s.data,'$.good') good,json_extract(s.data,'$.period') period,
+      json_extract(s.data,'$.buyer.id') buyer,json_extract(s.data,'$.seller.id') seller,
+      json_extract(s.data,'$.rent') rent
+    FROM payments p JOIN bookings b ON b.force_id=p.shipment JOIN geo_land_settings s ON s.id=b.id
+    WHERE json_extract(s.data,'$.transfer') IS NULL
+    UNION ALL
+    SELECT coins,'recruit',NULL,NULL,NULL,NULL FROM payments WHERE shipment IS NULL`,
+    )
+    .bind(
+      accountId,
+      boundary(month + 1),
+      boundary(month),
+      prior?.month === month - 1 ? prior.revision : null,
+    )
+    .all<{
+      coins: string;
+      good: HarvestGood | "recruit";
+      period: "year" | "before" | null;
+      buyer: string | null;
+      seller: string | null;
+      rent: number;
+    }>();
+  const sales = new Map<string, number>();
+  for (const r of results) {
+    const cp = purseValueInCopper(JSON.parse(r.coins));
+    if (r.good === "recruit") {
+      report.recruitEquipmentCp = (report.recruitEquipmentCp ?? 0) - cp;
+    } else if (r.buyer === territoryId && staple(r.good)) {
+      if (cp > 0) report.foodRefundCp = (report.foodRefundCp ?? 0) + cp;
+      else {
+        const field =
+          r.period === "year"
+            ? "foodImportsCp"
+            : r.period === "before"
+              ? "earlyFoodCp"
+              : "foodPurchasesCp";
+        report[field] = (report[field] ?? 0) - cp;
+      }
+    } else if (
+      r.seller === territoryId &&
+      cp > 0 &&
+      (r.rent || residentTextile(r.good))
+    ) {
+      const label = saleLabel(commodities[r.good].name, !!r.rent);
+      sales.set(label, (sales.get(label) ?? 0) + cp);
+    }
+  }
+  if (sales.size)
+    report.sales = Array.from(sales, ([label, cp]) => ({ label, cp }));
+}
+
 export async function accountView(
   db: D1Database,
   record: HoldingRecord,
@@ -181,8 +276,37 @@ export async function accountView(
     record.treasury ? purseValueInCopper(record.treasury.balance) : 0,
     record.harvest?.goods,
     await mines?.close(month, undefined, crewEstimates, dwarvenEstimates),
+    {
+      residents: record.workforce?.residents ?? 0,
+      share: record.harvest?.rent?.share,
+    },
   );
-  return { ...live, available, last, next, crewEstimates, dwarvenEstimates };
+  if (record.treasury)
+    await includePostedTransactions(
+      db,
+      record.treasury.accountId,
+      record.territoryId,
+      calendar,
+      month,
+      next,
+      state.tradeClose,
+    );
+  const rows = await db
+    .prepare(
+      "SELECT data FROM geo_land_settings WHERE character_id=? AND force_id=? ORDER BY id DESC",
+    )
+    .bind(record.characterId, archiveKey(record.territoryId, record.hexId!))
+    .all<{ data: string }>();
+  const archive = rows.results.map((r) => JSON.parse(r.data));
+  return {
+    ...live,
+    available,
+    last,
+    next,
+    archive,
+    crewEstimates,
+    dwarvenEstimates,
+  };
 }
 
 export async function monthlyTerms(db: D1Database, h: Address) {

@@ -136,29 +136,10 @@ async function switchDuringRefresh(ui) {
     app.intercept(undefined);
   }
 }
-async function order(ui) {
+async function checkTerritoryActions(ui) {
   await ui.nav("Territories");
-  await ui.click(".territory-missions");
-  await ui.click(".active-missions-heading button", "Issue Orders");
-  await ui.input(
-    ".custom-orders-panel textarea[required]",
-    "Repair the boundary posts",
-  );
-  await ui.input(
-    ".custom-orders-panel input[placeholder^='Where']",
-    "Test Territory",
-  );
-  await ui.input(".custom-orders-soldiers input", "10");
-  await ui.click(".custom-orders-panel button[type=submit]", "Finalize Orders");
-  await ui.find(".custom-mission-card", "Repair the boundary posts");
-  await ui.find(".custom-mission-card .scouting-status-active", "Underway");
-  assert.equal(
-    await one(
-      "SELECT count(*) n FROM records WHERE kind='custom' AND territory_id='territory' AND character_id='player-character' AND json_extract(data,'$.objective')='Repair the boundary posts'",
-    ),
-    1,
-  );
-  await ui.click('[aria-label="Close active missions"]');
+  await ui.find(".territory-manage");
+  await ui.absent(".territory-missions,.active-missions-heading");
   await ui.nav("World");
 }
 try {
@@ -428,7 +409,7 @@ try {
     await ui.absent(".local-art,.atlas-selection .atlas-open,.sight-current");
     await denied(home, 3);
     const away = app.responses.length;
-    await order(ui);
+    await checkTerritoryActions(ui);
     await ui.find(".local-selection", "Amber mill");
     await ui.click('[aria-label="Back to Damocles"]');
     await ui.find(".where-current", "Hex F5");
@@ -451,7 +432,7 @@ try {
     );
     await storage(ui);
     console.log(
-      "PASS departure, both transit locks, construction before arrival, remote orders without sight",
+      "PASS departure, both transit locks, construction before arrival, territory controls without sight",
     );
   });
   app.intercept(undefined);
@@ -464,7 +445,7 @@ try {
     await one(
       "SELECT count(*) n FROM records WHERE kind='custom' AND territory_id='territory'",
     ),
-    1,
+    0,
   );
   await check(async (ui) => {
     await ui.find(".local-selection", "Amber mill");

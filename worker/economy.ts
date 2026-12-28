@@ -28,9 +28,7 @@ const overview = `WITH managed AS MATERIALIZED (${partiesSql})
  json_extract(s.value,'$.lastMonth.skipped') skipped,
  json_extract(s.value,'$.lastMonth.paid') settlers,
  json_extract(s.value,'$.accounts.last.date') date,
- json_extract(s.value,'$.accounts.last.silverSp') silverSp,
- json_extract(s.value,'$.accounts.last.mineSalesCp') mineSalesCp,
- json_extract(s.value,'$.accounts.last.paidCp') paidCp,
+ json_extract(s.value,'$.accounts.last') statement,
  json_extract(s.value,'$.accounts.last.unpaidCp') debt,
  (SELECT count(*) FROM json_each(s.value,'$.accounts.last.mines') j
   WHERE json_extract(j.value,'$.engineerCp')>0 AND json_extract(j.value,'$.miners')=0) idle
@@ -160,11 +158,7 @@ export async function economyOverview(
       ...(r.date
         ? {
             netCp: netAtClose(
-              {
-                silverSp: r.silverSp,
-                mineSalesCp: r.mineSalesCp,
-                paidCp: r.paidCp,
-              },
+              JSON.parse(r.statement),
               r.date === r.foodDate ? (r.settlers ?? 0) : 0,
             ),
           }

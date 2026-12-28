@@ -9,10 +9,12 @@ import { MineAccounts } from "./MineAccounts";
 const cost = (cp: number) => silver(cp / coinValueInCopper.sp);
 const frequency = { monthly: "month", weekly: "week", annually: "year" };
 export function HoldingAccounts({
+  showStatement = true,
   data,
   refresh,
   locked,
 }: {
+  showStatement?: boolean;
   data: HoldingRecord;
   refresh: () => void;
   locked?: boolean;
@@ -29,7 +31,7 @@ export function HoldingAccounts({
       aria-label="Monthly accounts"
       className="territory-development-card territory-income-card rent-card upkeep"
     >
-      <IncomeStatement data={data} />
+      {showStatement && <IncomeStatement data={data} />}
       {!!last?.unpaidCp && (
         <p className="unpaid" role="status">
           Unpaid upkeep · {cost(last.unpaidCp)} carried forward

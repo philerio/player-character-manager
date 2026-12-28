@@ -1,3 +1,35 @@
+.trade-agreements .trade-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 16px 0 10px;
+}
+.trade-agreements .trade-heading :is(h3, h4) {
+  margin: 0;
+}
+.trade-agreements .trade-heading button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px 12px;
+  color: var(--oxblood, #751126);
+  border: 1px solid #bb997a;
+  border-radius: 5px;
+  background: #fffaf0;
+  font:
+    600 0.9rem/1.2 system-ui,
+    sans-serif;
+}
+.trade-agreements .trade-heading button:hover {
+  background: #f1e6d3;
+}
+.trade-agreements {
+  margin-bottom: 14px;
+}
 .supply-panel,
 .trade-help {
   font-size: 0.94rem;
@@ -112,7 +144,8 @@
 }
 .estate-accounts .food-quote button,
 .county-market .food-quote button,
-.holding-register .county-market .food-quote button {
+.holding-register .county-market .food-quote button,
+.holding-register .harvest-panel .food-quote button {
   margin-top: 4px;
   border: none;
   border-radius: 5px;
@@ -129,7 +162,7 @@
   background: #173d29;
 }
 .food-quote button:disabled {
-  opacity: 0.6;
+  opacity: 0.75;
   cursor: default;
 }
 .food-receipt {

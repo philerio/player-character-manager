@@ -35,6 +35,7 @@ export const grantPermissions = [
 export type GrantPermission = (typeof grantPermissions)[number];
 export type TreasuryPermission = Exclude<GrantPermission, "none"> | "owner";
 export type TreasuryAccess = {
+  onHold?: boolean;
   name: string;
   permission: TreasuryPermission;
   revision?: number;
@@ -53,6 +54,10 @@ export function permitsTransfer(
   );
 }
 
+export function acceptsDelivery(access: TreasuryAccess) {
+  return !access.onHold && permitsTransfer(access.permission, "deposit");
+}
+
 export type PurseMatch = PaymentRecipient & { hint?: string };
 export type PaymentRecipient = { id: string; name: string };
 export type TransferRequest = {
@@ -61,6 +66,7 @@ export type TransferRequest = {
   sourceRevision: number;
   destinationId: string;
   destinationName: string;
+  delivery?: { feeCp: number; destinationRevision: number };
   coins: CoinBalances;
   note: string;
 };

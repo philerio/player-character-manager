@@ -149,6 +149,7 @@ export function createTerritoryService(api: TerritoryApi = client) {
         payChurchTithe: operation.payChurchTithe,
         expectedTithe: operation.expectedTithe,
       });
+      window.dispatchEvent(new Event("pcm-holding-refresh"));
     } else if (operation.kind === "fields") {
       await api.saveTerritoryFieldAllocation({
         characterId,

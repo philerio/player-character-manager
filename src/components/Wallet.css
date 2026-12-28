@@ -434,6 +434,17 @@
   border: 1px solid #bfaa8d;
   border-radius: 6px;
 }
+.pc-payment .delivery-preview {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  background: var(--parchment);
+  border-left: 3px solid #215338;
+  overflow-wrap: anywhere;
+}
+.delivery-preview strong {
+  color: #215338;
+}
 .pc-payment .purse-matches button {
   display: flex;
   align-items: center;

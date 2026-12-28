@@ -1,4 +1,4 @@
-import { harvestWindow } from "../shared/harvest";
+import { harvestWindow, campaignMonth } from "../shared/harvest";
 import {
   lotCost,
   staple,
@@ -28,6 +28,7 @@ import {
   inventory,
   saveStores,
   foodMovement,
+  changeReserves,
   post,
   routeNote,
   localRecord,
@@ -251,13 +252,26 @@ export async function shipmentOrder(
     )
       throw refreshTrade();
     const lots: Shipment[] = [];
+    const reserves: import("../shared/harvest").ReserveDelivery[] = [];
+    let offset = 0;
     for (const d of estimate.deliveries) {
       if (d.agreement) continue;
       lockMarket(network.links.get(d.hub)?.hub.code ?? d.hub);
       const loads = departures.get(d);
       if (!loads?.length) throw refreshTrade();
+      const id = crypto.randomUUID();
+      if (d.reserveUnits) {
+        reserves.push({
+          offset,
+          shipment: id,
+          units: d.reserveUnits,
+          months: 0,
+          start: campaignMonth(window.today + 1),
+        });
+        offset += d.reserveUnits;
+      }
       lots.push({
-        id: crypto.randomUUID(),
+        id,
         period: o.period,
         cycle,
         buyer: stamp(me),
@@ -289,6 +303,10 @@ export async function shipmentOrder(
       lots.map(routeNote).join(", ").slice(0, 500),
       -q.costCp,
     );
+    if (reserves.length)
+      await changeReserves(db, batch, guard, me, (rows) =>
+        rows.push(...reserves),
+      );
     delete mine[o.period];
     return [
       ...batch,

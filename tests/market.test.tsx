@@ -231,7 +231,7 @@ it("values an orchard above a mixed farm but below cotton at the current base pr
     0,
   );
   const orchard = (areaUnits(100) / 10000) * 2000 * marketPrices.fruit;
-  expect(normal).toBe(160540);
+  expect(normal).toBe(182440);
   expect(orchard).toBe(200000);
   expect(orchard).toBeGreaterThan(normal);
   expect(orchard).toBeLessThan(
@@ -822,6 +822,86 @@ it("10.8d keeps a held plan read-only and sends only the specific terms a player
     }),
   );
 });
+it.each([false, true])(
+  "separates active terms, proposals and read-only trade history (DM %s)",
+  (dm) => {
+    const data = sample(300, dm);
+    const terms = {
+      hub: "N5",
+      amount: 450,
+      planned: 0,
+      good: "grain" as const,
+      harvests: null,
+      remaining: null,
+      freightCp: 0,
+      priceCp: 1,
+      included: false,
+      custom: true,
+      buying: true,
+      direct: true,
+      respond: false,
+    };
+    data.supplyPlan = {
+      version: 4,
+      partners: [],
+      own: [],
+      policy: { reserveDays: 0, sellSurplus: true },
+      available: { grain: 0, pastureFood: 0, wool: 0, cotton: 0, fruit: 0 },
+      agreements: [
+        {
+          ...terms,
+          id: "live",
+          partner: "Mill Farm",
+          status: "active",
+          issueFunding: "Payment due",
+        },
+        { ...terms, id: "sent", partner: "Long Hill", status: "pending" },
+        {
+          ...terms,
+          id: "reply",
+          partner: "Old Fort",
+          status: "pending",
+          respond: true,
+        },
+        {
+          ...terms,
+          id: "ended",
+          partner: "East Port",
+          status: "canceled",
+          issueFunding: "Old issue",
+        },
+        { ...terms, id: "lost", partner: "Red River", status: "declined" },
+        {
+          ...terms,
+          id: "over",
+          partner: "Lakeside",
+          status: "expired",
+          remaining: 0,
+        },
+      ],
+    };
+    const { container } = render(
+      <CountyMarket data={data} refresh={vi.fn()} />,
+    );
+    const visible = () =>
+      Array.from(container.querySelectorAll("[data-agreement]"), (row) =>
+        row.getAttribute("data-agreement"),
+      );
+    expect(visible()).toEqual(["live", "reply", "sent"]);
+    expect(screen.getByText("Pending proposals")).toBeTruthy();
+    expect(screen.getByText("Accept")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Trade history" }));
+    expect(visible()).toEqual(["ended", "lost", "over"]);
+    expect(container.querySelector("[data-agreement] button")).toBeNull();
+    expect(
+      container.querySelector("[data-agreement]")!.textContent,
+    ).not.toMatch(/Old issue|Until canceled/);
+    expect(screen.queryByText("Pending proposals")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Back to agreements" }));
+    expect(visible()).toEqual(["live", "reply", "sent"]);
+  },
+);
+
 it("10.8e reviews a treasury commitment separately from an agreement and blocks an unaffordable order", async () => {
   const data = sample(300);
   data.treasury = {

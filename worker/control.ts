@@ -876,6 +876,7 @@ export async function controlAction(access: SessionAccess, input: Row) {
         accounts: previous.accounts,
         lastMonth: previous.lastMonth,
         flows: previous.flows,
+        reserves: previous.reserves,
       }),
     };
     for (const [side, prior] of [

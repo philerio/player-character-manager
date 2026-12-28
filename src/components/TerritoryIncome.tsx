@@ -242,7 +242,7 @@ function Breakdown({ data, rent }: { data: HoldingRecord; rent: Rent }) {
   );
 }
 export function IncomeSummary(
-  props: Props & { financesOnly?: boolean; hideMarket?: boolean },
+  props: Props & { financesOnly?: boolean; inRegister?: boolean },
 ) {
   const d = props.data;
   return (
@@ -273,6 +273,7 @@ export function IncomeSummary(
       )}
       {!props.financesOnly && d?.monthlyAccounts && (
         <HoldingAccounts
+          showStatement={!props.inRegister}
           key={JSON.stringify([
             d.characterId,
             d.territoryId,
@@ -283,7 +284,7 @@ export function IncomeSummary(
           locked={props.locked}
         />
       )}
-      {d?.review && !props.hideMarket && (
+      {d?.review && !props.inRegister && (
         <CountyMarket data={d} refresh={props.refresh} />
       )}
     </>

@@ -162,6 +162,10 @@ The app spends coins on your PC first, then accessible transport funds. Attached
 
 Choose **Transfer to other PC**. Start typing the character’s name and select the correct recipient. Enter the exact coins, add a shared note if useful and choose **Review transfer**. Check the name and denominations before confirming. A direct PC transfer is free.
 
+### Fund a treasury from anywhere
+
+Choose **Wallet → Transfer to treasury**. Select a holding you own or have permission to deposit into. Enter coins from your Available Purse. The courier keeps **10%** of what you send, rounded up to the next copper. For example, send 100 gp and the treasury receives 90 gp. Choose **Review transfer**, check the amount that will arrive, then **Confirm transfer**. The treasury ledger shows the transfer and the delivery fee separately.
+
 ### Record outside payments
 
 Use **Add funds** or **Record expense** for money exchanged outside the app. First check **Recent transactions**. Purchases and completed transfers already have entries.
@@ -182,7 +186,7 @@ At the business’s regional hex, choose **Collect into purse · Free**. From el
 
 ### Review a holding
 
-Open **Territories**, select a holding and look at **Income** and **Expenses** for the sources behind each figure. Use **Monthly accounts** to compare income and upkeep. Check your Inbox for the latest report.
+Open **Territories**, select a holding and open **Holding record**. Expand **Income** or **Expenses** for details. **Statement archive** lists completed months. Check your Inbox for the latest report.
 
 > **Example** · A tavern earns 45 gp in a full month. Collecting on site brings you 45 gp. Transferring all 45 gp costs 4.5 gp and delivers 40.5 gp.
 
@@ -244,6 +248,14 @@ When available, **Send to Discord** shares a saved note with your character’s 
 
 In **Hirelings**, check who is in your service, where they are based and what you pay them. A roster can include individuals, fighting forces and a ship’s crew.
 
+### Recruit at a holding
+
+Open **Territories → Overview → Recruit Fighting Men**. Check today’s offer. For any **Select any** result, open **Soldier type** to choose a missile troop, footman, horseman, specialist or leader in the rolled category. The choices show base wages. Captains and lieutenants require an agreed wage. Close the window to return to the same offer later that day.
+
+Choose an existing force or name a new one. Select gear separately. For example, choose **Crossbowman**, then **Crossbow, heavy** and a melee weapon such as a spear.
+
+**Pay for equipment from** defaults to the holding’s own treasury. At that holding you can also choose **Wallet · Available Purse**. Check the balance after purchase before confirming. The treasury records the one-time cost under **Expenses → Recruit equipment**. Station the force separately to pay monthly wages.
+
 ### Check a force
 
 Open **Fighting forces** and choose a group. Read its name, location, troop count, monthly upkeep and availability. Members already on an assignment may be unavailable for the next trip.
@@ -254,7 +266,9 @@ Set up the groups you want to move before departure. Return to **World → Trave
 
 ### Check other commitments
 
-Review the work assigned to your retainers and crews before planning a mission. If sailors are needed, start at the dockmaster. Check wages when deciding how much money to leave available for the next month.
+To pay a group from a holding’s treasury, open **Hirelings → Fighting forces → Station personnel at a holding**. Choose the holding and the group, then select **Station here**. Expand **Expenses** on the holding’s income statement to see the roster wage. Traveling with the group leaves this payroll assignment in place. Use **Unassign** to end future charges.
+
+Review the work assigned to your retainers and crews before giving them new orders. If sailors are needed, start at the dockmaster. Check wages when deciding how much money to leave available for the next month.
 
 > **Example** · If you hired 17 footmen and a group of 10 is selected, check the other seven in **Hirelings**. Only the selected, available groups travel with you.
 
@@ -272,19 +286,48 @@ Use **Land** to find improvements by subhex or type. Check which workers are ass
 
 ### Cover a food shortage
 
-Open **Food and trade** in your holding. The quote shows the food needed, where it will come from and the cost to your treasury. Nearby farms can supply food even if their hex has no town. More distant markets can cover the rest.
+Open your holding’s **Holding record → Food** or **Food and trade**. The quote shows the food needed, where it will come from and the cost to your treasury. Nearby farms can supply food even if their hex has no town. More distant markets can cover the rest.
 
-Residents buy the food. Your treasury pays **5 sp for transport per 1,000 food units**, rounded up to the next copper for the order. One unit feeds one person for a day. Choose **Make up shortfall** to fund a single order at the displayed price. If only some food is available, **Buy available food** shows how much you can order. Check the dates, since the weeks before harvest and the following harvest year have separate quotes.
+Residents buy the food. Your treasury pays **5 sp for transport per 1,000 food units**, rounded up to the next copper for the order. One unit feeds one person for a day. Choose **Make up shortfall** for a new order. If an offer is already saved, choose **Pay for transport**. When the treasury is short, the Food panel shows how much to send from Wallet including the delivery fee. After transferring, return to the holding to pay for the order. Check the count of residents with food available. The bars show local production and imports for the harvest year. The amount received this month counts actual arrivals. If only some food is available, **Buy available food** shows how much you can order. Check the dates, since the weeks before harvest and the following harvest year have separate quotes.
 
-### Sell cotton and wool
+Each new shortfall order adds 10% for the hex’s food reserve. For a shortage of 12,000 units, you order 13,200 units and pay 66 sp in transport once. Residents receive 100 extra units at each of the next 12 monthly closes. The app spreads any rounding remainder over the year. These reserves feed residents and stay separate from the manor’s goods.
 
-In **Food and trade**, open **New agreement**, choose to sell cotton or wool and select **Farm surplus**. The available quantity excludes goods reserved for rent, local use and existing commitments. Review the price and authorize the sale. For a sale to another holding, the buyer must also fund the shipment.
+### Manage manor stores
+
+Open **More → Rent and stores**. At harvest, your share of grain, meat, raw cotton and raw wool goes into the manor’s stores after any church tithe and existing commitments. Grain is worth 1 cp per food unit and pasture meat is worth 2 cp.
+
+Set **Stockpile** for each commodity and choose **Save**. At 25%, the manor keeps a quarter of the goods free for sale each month and offers the other 75%. Set 0% to offer everything, or 100% to keep everything. Goods set aside for orders stay protected. Unsold goods stay in store. **Sales this month** shows the proceeds credited to the treasury when buyers receive their goods. You can also use **Other actions** to send a gift, supply a project, move goods or feed residents.
+
+### Earn income from local textiles
+
+Open **More → Monthly accounts → Income**. At each month end, the manor automatically receives 10% of local cotton and wool textile sales. No agreement is required. Each line shows the provisioner’s clothing prices, total sales and the manor’s share.
+
+When local farms meet demand, the forecast assumes each resident buys one of each garment per year at provisioner prices.
+
+| Local supply | Finished clothing           | Annual price per resident |
+| ------------ | --------------------------- | ------------------------: |
+| Cotton       | Robe (6 sp) and cap (1 sp)  |                      7 sp |
+| Wool         | Cloak (5 sp) and hat (7 sp) |                     12 sp |
+
+After rent, the holding needs ¼ lb of cotton and 1 lb of wool per resident per year to meet local demand. If farms supply half the wool the residents need, the estimate counts half the cloak and hat sales. Cotton is calculated separately. Only surplus fibre is available for export.
+
+The app spreads sales over twelve months and carries fractions of a copper forward. For example, a village of 600 residents with full local supply buys 950 sp of clothing a month. The manor receives 95 sp.
+
+Your stockpile percentage affects only your own rent goods. The manor keeps the full net proceeds when those goods sell.
+
+### Export surplus cotton and wool
+
+In **Food and trade**, you’ll see active agreements and a separate list of **Pending proposals**. Choose **Trade history** to review canceled, declined or expired agreements. Select a row to read its terms. **Back to agreements** returns to current business. Canceling a deal leaves already funded shipments in **Shipments** until they finish.
+
+In **Food and trade**, select **Manage trade agreements**, open **New agreement**, choose to sell cotton or wool and select **Farm surplus**. The available quantity excludes goods reserved for rent, local use and existing commitments. Review the price and authorize the sale. For a sale to another holding, the buyer must also fund the shipment.
 
 Each delivered load pays the treasury 10% of the residents’ proceeds after any freight they cover. The rest goes to producers. Check **Shipment history** for the split. Potential sales are estimates. Selling your own rent goods pays the full net price instead.
 
 ### Understand your accounts
 
-Open **More** for **Population & workforce** and **Monthly accounts**. Compare community names, residents and taxable residents. Check the income sources and upkeep before spending treasury funds. Field allocations can be adjusted as your plans change.
+Open **More** for **Population & workforce** and **Monthly accounts**. Compare community names, residents and taxable residents. In **Overview**, select **Pay church tithe** to give 10% of rent to the church. Monthly accounts shows coin rent before tithe and records the withheld coin under **Expenses**. The church takes its portion of the goods at harvest.
+
+The statement opens with totals. Select **Income** to see rent by settlement size, coin paid in place of goods and sales. Select **Expenses** to see the costs. Each section opens and closes separately. An annual food transport payment appears in the month paid. The monthly reserve deliveries cost nothing further. At month end the app saves the completed statement and starts a new forecast. You can also see the statement in **Holding record**, just below Food. In either view, choose **Statement archive** to open the latest closed month. Pick an earlier date under **Archived month**, then use **Current statement** to return to the forecast. Field allocations can be adjusted as your plans change.
 
 **Rent in silver and goods** shows how much silver goes to your treasury each month and which goods arrive at All-Harvest. Open **Harvest quantities and prices** to see annual production, the rent share and the value of each crop. The monthly goods figure is an average over 12 months.
 

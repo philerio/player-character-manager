@@ -1,3 +1,4 @@
+import { acceptsDelivery } from "../../shared/accounts";
 import {CategoryField} from "./LedgerTools";
 import {TransactionRow,Transactions} from "./Transactions";
 import {type Transaction} from "../app/wallet";
@@ -6,7 +7,7 @@ import {PurseCoins, WalletCoin} from "./WalletCoin";
 import { Obligations } from "./Obligations";
 import { BusinessAccounts } from "./BusinessAccounts";
 import { deferredViews } from "./deferredViews";
-import {ArrowLeftRight,Plus, ReceiptText,ScrollText,X,Upload,Wallet,ChevronRight} from "lucide-react";
+import {ArrowLeftRight,Landmark,Plus, ReceiptText,ScrollText,X,Upload,Wallet,ChevronRight} from "lucide-react";
 import {FormEvent,useRef,useState} from "react";
 import { type SheetRecurringExpense, type SheetRetainer } from "../google-sheets-api";
 import { type CoinType, formatCalendarDate } from "../app/core";
@@ -77,14 +78,15 @@ export function WalletView({
   onExport: () => void;
   onImport: (file: File) => Promise<void>;
 }) {
- const [transferring,showTransfer]=useState(false);
+ const [transferring,showTransfer]=useState<"pc"|"treasury">();
+ const destinations=treasury?.accounts.filter(a=>acceptsDelivery(a.access)) ?? [];
  const onPerson=treasury?.payments?.purse.onPerson;
  const weight=onPerson?((onPerson.pp+onPerson.gp+onPerson.sp+onPerson.cp)/10).toFixed(1):coinWeight;
  const [ledger,view]=useState<{transaction?:number;account?:string}>();
  const walletFileInput=useRef<HTMLInputElement>(null);
  const coins={pp:platinum,gp:gold,sp:silver,cp:copper};
  const locked=timeLocked||!!backupBusy||walletRecovering;
- if(walletReady&&transferring&&treasury?.payments)return <TransferPanel key={treasury.payments.purse.id} payments={treasury.payments} purseName={purseName||"Character"} busy={locked} error={backupError} close={()=>showTransfer(false)}/>;
+ if(walletReady&&transferring&&treasury?.payments)return <TransferPanel key={treasury.payments.purse.id+transferring} treasuries={transferring==="treasury"?destinations:undefined} payments={treasury.payments} purseName={purseName||"Character"} busy={locked} error={backupError} close={()=>showTransfer(undefined)}/>;
  if(walletReady&&ledger!==undefined)return <Transactions initial={ledger.transaction} initialAccount={ledger.account} name={purseName} transactions={transactions} treasury={treasury} history={treasury?.history} locked={locked} error={backupError} close={()=>view(undefined)}/>;
  return <div className="wallet-page">
  <header className="wallet-title"><h1>Wallet</h1><p>{purseName}</p></header>
@@ -101,7 +103,8 @@ export function WalletView({
  <div className="wallet-actions">
  <button disabled={locked} onClick={()=>onAction("funds")}><Plus size={17}/>Add funds</button>
  <button disabled={locked} onClick={()=>onAction("expense")}><ReceiptText size={17}/>Record expense</button>
- {treasury?.payments&&<button className="wallet-solid" disabled={locked} onClick={()=>showTransfer(true)}><ArrowLeftRight size={17}/>Transfer to other PC</button>}
+ {treasury?.payments&&<button className="wallet-solid" disabled={locked} onClick={()=>showTransfer("pc")}><ArrowLeftRight size={17}/>Transfer to other PC</button>}
+ {treasury?.payments&&destinations.length>0&&<button className="wallet-solid" disabled={locked} onClick={()=>showTransfer("treasury")}><Landmark size={17}/>Transfer to treasury</button>}
  </div></section>
  <section className="wallet-recent">
  <div><h2>Recent transactions</h2><button className="wallet-link-text" onClick={()=>treasury?view({}):onSeeFullLedger()}>View all <ChevronRight size={16}/></button></div>
@@ -125,7 +128,7 @@ export function WalletView({
       {treasury && walletReady && <Treasury openLedger={account=>view({account})} controls={treasury} delegates={delegates} busy={!!backupBusy} />}
       {treasury?.exportLegacy && <p role="status">A previous device wallet is available for comparison. <button onClick={treasury.exportLegacy}>Export device copy</button></p>}
 <details className="wallet-records"><summary>Recurring expenses &amp; wallet tools</summary>
-{treasury?.payments&&<p>Visit a moneychanger for coin storage, deposits and treasury transfers.</p>}
+{treasury?.payments&&<p>Visit a moneychanger for coin storage, local transfers and withdrawals.</p>}
             <div className="ledger-heading-actions">
               <button
                 className="manage-recurring-button"

@@ -138,9 +138,9 @@ describe("territory income estimates", () => {
       cotton: 292,
       wool: 336,
     });
-    expect(result.netSilver).toBeCloseTo(3422.16667);
-    expect(result.netGoods).toBeCloseTo(1337.83333);
-    expect(result.rent!.shortfallSp).toBeCloseTo(566.16667);
+    expect(result.netSilver).toBeCloseTo(3239.66667);
+    expect(result.netGoods).toBeCloseTo(1520.33333);
+    expect(result.rent!.shortfallSp).toBeCloseTo(383.66667);
     expect(t.netSilver).toBeCloseTo(result.netSilver! * 0.9);
     expect(t.netGoods).toBeCloseTo(result.netGoods! * 0.9);
     expect(t.church).toBeCloseTo(476);
@@ -160,11 +160,11 @@ describe("territory income estimates", () => {
     const rent = assessRent(crop.goods, 13482, 7, 10, [
       { key: "4.4", taxable: 13482, tier: "Mixed", silverWeight: 1066840 },
     ])!;
-    expect(annualGoodsValueSp(crop.goods)).toBeCloseTo(423825.6);
-    expect(annualGoodsValueSp(rent.delivery)).toBeCloseTo(42382.56);
-    expect(rent.goodsSp).toBeCloseTo(3531.88);
-    expect(rent.shortfallSp).toBeCloseTo(16163.32);
-    expect(rent.silverSp).toBeCloseTo(90842.12);
+    expect(annualGoodsValueSp(crop.goods)).toBeCloseTo(481641.6);
+    expect(annualGoodsValueSp(rent.delivery)).toBeCloseTo(48164.16);
+    expect(rent.goodsSp).toBeCloseTo(4013.68);
+    expect(rent.shortfallSp).toBeCloseTo(15681.52);
+    expect(rent.silverSp).toBeCloseTo(90360.32);
     expect(rent.goodsSp + rent.silverSp).toBeCloseTo(94374);
   });
   it("preserves missing data and never collects from exempt residents or an ineligible owner", () => {

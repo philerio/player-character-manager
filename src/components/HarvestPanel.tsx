@@ -1,3 +1,4 @@
+import { localTextileTotal } from "../../shared/holdingAccounts";
 import { useRef, useState } from "react";
 import { commodities } from "../../shared/commodities";
 import { marketPrices } from "../../shared/market";
@@ -178,7 +179,8 @@ export function settlerPreview(
   const upcoming = data.monthlyAccounts?.next;
   const afterDues = upcoming
     ? upcoming.silverSp * coinValueInCopper.sp +
-      (upcoming.mineSalesCp ?? 0) -
+      (upcoming.mineSalesCp ?? 0) +
+      localTextileTotal(upcoming) -
       upcoming.paidCp
     : 0;
   const available = data.treasury
@@ -563,13 +565,96 @@ export function HoldingSetup({ data, refresh, cell, select }: Props) {
   );
 }
 
+function FoodSources({ data }: { data: HoldingRecord }) {
+  const f = data.harvest;
+  const supply = f?.supply;
+  if (!f || !supply || !supply.year.need) return null;
+  const { year, before } = data.freight ?? {};
+  const need = supply.year.need;
+  const reserved = supply.before.closing;
+  const imports = year?.fundedUnits ?? 0;
+  const outgoing = year?.committedExports ?? 0;
+  const remaining = year?.uncovered ?? supply.year.missing;
+  const surplus = Math.max(0, f.food + reserved + imports - outgoing - need);
+  const sources = [
+    { name: "Local harvest after rent", n: f.food, color: "#326542" },
+    { name: "Imports ordered", n: imports, color: "#375f89" },
+    ...(reserved
+      ? [{ name: "Reserves carried in", n: reserved, color: "#96702d" }]
+      : []),
+  ];
+  const total = f.food + imports + reserved;
+  return (
+    <section className="food-sources" aria-label="Harvest year food supply">
+      <small>
+        {year?.start ?? f.harvestDate} – {year?.end ?? f.followingDate}
+      </small>
+      <div className="food-bar" aria-hidden="true">
+        {sources.map(({ name, n, color }) => (
+          <span
+            key={name}
+            style={{
+              background: color,
+              width: (100 * n) / Math.max(total, need) + "%",
+            }}
+          />
+        ))}
+      </div>
+      <dl>
+        {sources.map(({ name, n, color }) => (
+          <div key={name}>
+            <dt>
+              <i style={{ background: color }} aria-hidden="true" />
+              {name}
+            </dt>
+            <dd>
+              {amount(n)}{" "}
+              <small>{((100 * n) / Math.max(need, total)).toFixed(1)}%</small>
+            </dd>
+          </div>
+        ))}
+        {!!outgoing && (
+          <div>
+            <dt>Committed exports</dt>
+            <dd>−{amount(outgoing)}</dd>
+          </div>
+        )}
+        {(remaining > 0 || surplus > 0) && (
+          <div className="food-result">
+            <dt>{remaining ? "Shortfall" : "Expected surplus"}</dt>
+            <dd>{amount(remaining || surplus)}</dd>
+          </div>
+        )}
+      </dl>
+      {before && !!before.gap && (
+        <small>
+          Before harvest · {amount(before.fundedUnits ?? 0)} imports funded ·{" "}
+          {amount(before.uncovered ?? supply.before.missing)} still needed
+        </small>
+      )}
+      {!!f.deliveredThisMonth && (
+        <small>
+          Imports received this month · {amount(f.deliveredThisMonth)} units
+        </small>
+      )}
+      {!!f.reserveRemaining && (
+        <small>
+          Food reserve · {amount(f.reserveDue ?? 0)} units due at month end ·{" "}
+          {amount(f.reserveRemaining)} still to arrive
+        </small>
+      )}
+    </section>
+  );
+}
+
 export function HarvestPanel({
   data,
   refresh,
   cell,
   select,
   hideSetup,
-}: Props & { hideSetup?: boolean }) {
+  children,
+}: Props & { hideSetup?: boolean; children?: React.ReactNode }) {
   const f = data.harvest;
   const [saved, setSaved] = useState("");
   if (!data.controlled) return null;
@@ -603,6 +688,21 @@ export function HarvestPanel({
   const short =
     data.supplyPlan && data.freight ? !!shortage : !!supply?.shortfall;
   const funded = !!data.freight && periods.every((p) => p.uncovered === 0);
+  const population = f.residents ?? 0;
+  const covered = Math.max(
+    0,
+    population -
+      Math.max(
+        Math.ceil(
+          (data.freight?.year.uncovered ?? supply?.year.missing ?? 0) /
+            Math.max(1, dates),
+        ),
+        Math.ceil(
+          (data.freight?.before?.uncovered ?? supply?.before.missing ?? 0) /
+            Math.max(1, f.next - f.today),
+        ),
+      ),
+  );
   const status = !supply
     ? "Census needed"
     : !f.residents
@@ -611,7 +711,7 @@ export function HarvestPanel({
         ? "Imports needed"
         : supply.shortfall && data.supplyPlan
           ? funded
-            ? "Deliveries funded"
+            ? null
             : "Awaiting payment"
           : f.supported < f.residents
             ? "Covered by reserves"
@@ -624,7 +724,7 @@ export function HarvestPanel({
       {setup}
       <div className="harvest-heading">
         <h3>Food</h3>
-        <strong>{status}</strong>
+        {status && <strong>{status}</strong>}
       </div>
       {f.lastMonth && (
         <div className="food-month">
@@ -655,6 +755,12 @@ export function HarvestPanel({
               <> · {amount(f.lastMonth.missing)} meals missed</>
             )}
           </p>
+          {!!f.lastMonth.reserveAdded && (
+            <p>
+              Added to the hex food reserve · {amount(f.lastMonth.reserveAdded)}{" "}
+              units
+            </p>
+          )}
           {!!f.lastMonth.paid && (
             <p>
               Attract settlers · {amount(f.lastMonth.paid)} gp paid · +
@@ -668,19 +774,15 @@ export function HarvestPanel({
       )}
       {supply && f.residents != null ? (
         <>
-          <p>
-            Local farms can feed <b>{amount(f.supported)}</b>{" "}
-            {f.supported < f.residents ? (
-              <>
-                of <b>{amount(f.residents)}</b> residents
-              </>
-            ) : (
-              <>
-                people · <b>{amount(f.residents)}</b> residents
-              </>
-            )}
-            .
+          <p className="food-coverage">
+            <b>
+              {amount(covered)} of {amount(population)}{" "}
+              {population === 1 ? "resident" : "residents"}
+            </b>{" "}
+            {covered === 1 ? "has" : "have"} food available.
           </p>
+          {children}
+          <FoodSources data={data} />
           {f.growthRoom != null && !!f.residents && !data.heldAt && (
             <p>
               {f.growthRoom ? (
@@ -705,11 +807,11 @@ export function HarvestPanel({
               <b>{shortage?.firstShort ?? f.shortageDate}</b>.
             </p>
           ) : supply.shortfall && data.supplyPlan ? (
-            <p>
-              {funded
-                ? "Booked deliveries cover the shortfall."
-                : "The plan covers the gap once outstanding deliveries are funded."}
-            </p>
+            !funded && (
+              <p>
+                The plan covers the gap once outstanding deliveries are funded.
+              </p>
+            )
           ) : f.residents > 0 && f.supported < f.residents ? (
             <p>Reserves cover the gap until {f.followingDate}.</p>
           ) : null}
@@ -728,7 +830,9 @@ export function HarvestPanel({
         <p>Before trade · 1 food unit per person per day</p>
         {!!supply?.shortfall && (
           <p>
-            <strong>{amount(supply.shortfall)} units short</strong>
+            <strong>
+              Without imports · {amount(supply.shortfall)} units short
+            </strong>
             {supply.before.missing
               ? " (" + amount(supply.before.missing) + " before harvest)"
               : ""}
@@ -809,11 +913,11 @@ export function HarvestPanel({
             <dd>{amount(supply?.year.need)}</dd>
           </div>
           <div>
-            <dt>Imports needed after harvest</dt>
+            <dt>Gap before imports</dt>
             <dd>{amount(supply?.year.missing)}</dd>
           </div>
           <div>
-            <dt>Left before {f.followingDate}</dt>
+            <dt>Left without imports at {f.followingDate}</dt>
             <dd>{amount(supply?.year.closing)}</dd>
           </div>
         </dl>

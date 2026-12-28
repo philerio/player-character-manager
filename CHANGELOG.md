@@ -17,7 +17,25 @@ Versions follow **major.database.update**, matching the version shown in the app
 package version in `package-lock.json` must match it. Documentation-only changes
 can be recorded under **Unreleased** without changing the displayed app version.
 
-## Unreleased
+## v2.0.2 — 2026-12-27
+
+Prepared for review on **version-2.0**. The live app is unchanged.
+
+- **Recruit Fighting Men** and settlement recruiters use a Soldier type dropdown for every choice roll. Missile troops, footmen, horsemen and specialists or leaders have separate lists. Weapon choices and wages follow the selected type. Captains and lieutenants still require an agreed wage. Return to an open offer on the same day without rerolling.
+- Pay once for equipment from the holding’s own treasury, or choose the wallet while present. Treasury purchases appear under **Expenses → Recruit equipment**. Station personnel in Hirelings for monthly payroll. The Worker checks location, ownership, type, kit and balance before charging.
+
+- **Trade history** now holds canceled, declined and expired deals in Food and trade and the county market. Current agreements and pending proposals appear separately. Funded shipments keep their existing delivery terms. This is a UI change with no database migration.
+
+- **Monthly accounts** opens each statement with Income and Expenses collapsed. Expand either total to see its breakdown. The manor now receives 10% of local cotton and wool textile sales automatically at month end. Production after rent and local demand limit sales. Each line shows the provisioner’s prices for finished clothing, gross sales and the manor’s share. Raw goods and exports keep their separate delivery payments. The holding record shows the current statement and a **Statement archive** button for players and DMs. Editing a stockpile percentage keeps the store columns in place on desktop and mobile. The UI and Worker use existing records without a migration.
+
+- **Food** shows how many residents have food available, with local harvest, imports and reserves listed separately. New shortfall orders add 10% for the hex food reserve over twelve monthly closes. Transport is paid once on the combined quantity. Existing purchases keep their terms. Meat from pasture is worth 2 cp per unit.
+- **Rent and stores** shows the manor’s stock, stockpile percentage, sale percentage and current sales for each farm commodity. Completed sales appear in income. Residents’ food and commercial goods remain separate.
+- **Monthly accounts** separates settlement rent, coin substitutions, mine income, manor sales and residents’ textile shares. Expenses include the church tithe and the annual transport charge in the month paid. Players and DMs can open archived statements. **Overview** now has the church tithe control. Removed the territory Missions panel and its custom orders form.
+
+- **Wallet** now offers **Transfer to treasury** for active holdings where the character can deposit. The courier takes 10% of the amount sent, rounded up to a copper. Players see the fee and net credit before confirming. PC transfers remain free.
+- **Holding record → Food** now lets players pay for a saved offer or order a shortfall directly. An underfunded order shows both the treasury gap and the amount to send from Wallet to cover it. Updated the player guide.
+- Release the UI and Worker together. The existing ledgers and saved offers remain valid. No migration or data import is needed.
+- Checked the build, app and Worker types, treasury and wallet payments, location checks, monthly accounts, trade and recruitment. Disposable browser campaigns covered all four choice rolls, statement expenses, trade history, settlement hiring and backup recovery.
 
 ## v2.0.1 — 2026-12-27
 

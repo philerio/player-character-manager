@@ -26,7 +26,7 @@ const ore = (mineral: Mineral): Good => ({
 export const commodities: Record<Commodity, Good> = {
   grain: { name: "Grain", unit: "person-day", source: "Cereal fields" },
   cotton: { name: "Raw cotton", unit: "lb", source: "Cotton fields" },
-  pastureFood: { name: "Pasture food", unit: "person-day", source: "Pasture" },
+  pastureFood: { name: "Meat", unit: "person-day", source: "Pasture" },
   wool: { name: "Raw wool", unit: "lb", source: "Pasture" },
   fruit: { name: "Fruit", unit: "lb", source: "Orchard" },
   timber: { name: "Timber", unit: "lb", source: "Logging camp" },

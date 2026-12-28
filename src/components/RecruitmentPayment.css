@@ -1,0 +1,32 @@
+.recruit-payment,
+.recruit-payment label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.recruit-payment {
+  margin-block: 14px;
+  color: #39291d;
+}
+.recruit-payment label {
+  font-weight: 600;
+}
+.recruit-payment select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font:
+    400 1rem system-ui,
+    sans-serif;
+  padding: 7px;
+  color: inherit;
+  border: 1px solid #b49572;
+  background: #fffbf2;
+  border-radius: 5px;
+}
+.recruit-payment select:disabled {
+  opacity: 1;
+}
+.recruit-payment [role="status"] {
+  color: #821b28;
+}

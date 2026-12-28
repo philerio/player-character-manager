@@ -6,6 +6,14 @@ import { ChevronLeft } from "lucide-react";
 import { TransferReview } from "./TransferReview";
 import type { TransferRequest } from "../../shared/accounts";
 import type { CoinBalances } from "../../shared/coins";
+import {
+  deliveryPercent,
+  emptyCoins,
+  formatCoins,
+  treasuryDelivery,
+} from "../../shared/moneychanger";
+import { rateLabel } from "../../shared/hospitality";
+import type { TreasuryControls } from "../app/useDatabaseWallet";
 import type { Payments } from "../app/useDatabaseWallet";
 
 import { units, WalletCoin } from "./WalletCoin";
@@ -19,7 +27,7 @@ function amounts(coins: CoinBalances) {
 }
 type Props = {
   payments: Payments;
-
+  treasuries?: TreasuryControls["accounts"];
   purseName: string;
 
   busy: boolean;
@@ -28,7 +36,7 @@ type Props = {
 };
 export function TransferPanel({
   payments,
-
+  treasuries,
   purseName,
   busy,
   error,
@@ -36,7 +44,15 @@ export function TransferPanel({
 }: Props) {
   const source = payments.purse,
     sourceId = source.id;
-  const [target, setTarget] = useState<PurseMatch>();
+  const [recipient, setTarget] = useState<PurseMatch>();
+  const [treasuryId, setTreasuryId] = useState(
+    treasuries?.length === 1 ? treasuries[0].id : "",
+  );
+  const treasury = treasuries?.find((a) => a.id === treasuryId);
+  const target = treasury
+    ? { id: treasury.id, name: treasury.access.name + " treasury" }
+    : recipient;
+  const [entered, setEntered] = useState(emptyCoins);
   const [checking, check] = useState(false);
   const [review, setReview] = useState<TransferRequest>();
   const [problem, setProblem] = useState("");
@@ -73,7 +89,17 @@ export function TransferPanel({
       const destination = target;
       if (destination.id === sourceId)
         throw Error("Choose a different recipient.");
+      const delivery = treasury && treasuryDelivery(coins);
+      if (treasury && !delivery)
+        throw Error("Send enough to deliver at least 1 cp after the fee.");
       setReview({
+        ...(treasury &&
+          delivery && {
+            delivery: {
+              feeCp: delivery.fee,
+              destinationRevision: treasury.revision,
+            },
+          }),
         sourceId,
         sourceRevision: source.revision,
         destinationId: destination.id,
@@ -91,8 +117,7 @@ export function TransferPanel({
     }
   }
   async function send() {
-    if (!review || busy || !source || source.revision !== review.sourceRevision)
-      return;
+    if (!review || busy || stale) return;
 
     const id = await payments.send(review);
     if (id) setReceipt(id);
@@ -102,7 +127,16 @@ export function TransferPanel({
     }
   }
 
-  const stale = review && source.revision !== review.sourceRevision;
+  const stale =
+    review &&
+    (source.revision !== review.sourceRevision ||
+      (review.delivery &&
+        (review.delivery.destinationRevision !== treasury?.revision ||
+          review.destinationName !== target?.name)));
+  const delivery = treasuries && treasuryDelivery(review?.coins ?? entered);
+  const credited = treasury && { ...treasury.balance };
+  if (delivery && credited)
+    for (const c of units) credited[c] += delivery.received[c];
   const after = { ...source.balance };
   if (review) for (const c of units) after[c] -= review.coins[c];
   return (
@@ -111,14 +145,25 @@ export function TransferPanel({
         <ChevronLeft size={17} /> Wallet
       </button>
       <header className="wallet-title">
-        <h1>Transfer to other PC</h1>
+        <h1>{treasuries ? "Transfer to treasury" : "Transfer to other PC"}</h1>
       </header>
       {receipt && review ? (
         <div className="wallet-detail">
           <h2>Transfer complete</h2>
           <p role="status">
-            Sent {amounts(review.coins)} to {review.destinationName}. Reference{" "}
-            {receipt.slice(0, 8)}.
+            {delivery ? (
+              <>
+                Delivered {formatCoins(delivery.received)} to{" "}
+                {review.destinationName}. Your purse paid{" "}
+                {formatCoins(review.coins)}, including a{" "}
+                {rateLabel(delivery.fee)} delivery fee.{" "}
+              </>
+            ) : (
+              <>
+                Sent {amounts(review.coins)} to {review.destinationName}.{" "}
+              </>
+            )}
+            Reference {receipt.slice(0, 8)}.
           </p>
           <p aria-label="Current balance">
             Available Purse · {amounts(source.balance)}
@@ -133,14 +178,36 @@ export function TransferPanel({
         >
           <form onSubmit={prepare}>
             <fieldset disabled={checking || busy || !!review}>
-              <PurseSearch
-                characterId={source.entityId}
-                selected={target}
-                select={(match) => {
-                  setTarget(match);
-                  setProblem("");
-                }}
-              />
+              {treasuries ? (
+                <label>
+                  Destination treasury
+                  <select
+                    required
+                    value={treasuryId}
+                    onChange={(e) => {
+                      setTreasuryId(e.target.value);
+                      setProblem("");
+                    }}
+                  >
+                    <option value="">Choose a treasury</option>
+                    {treasuries.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.access.name}
+                        {a.access.permission !== "owner" ? " (shared)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : (
+                <PurseSearch
+                  characterId={source.entityId}
+                  selected={target}
+                  select={(match) => {
+                    setTarget(match);
+                    setProblem("");
+                  }}
+                />
+              )}
               <div>
                 <strong>Coins to send</strong>
                 <div className="wallet-coins">
@@ -152,6 +219,17 @@ export function TransferPanel({
                       </span>
                       <input
                         name={c}
+                        onChange={
+                          treasuries
+                            ? (e) => {
+                                setEntered({
+                                  ...entered,
+                                  [c]: Number(e.target.value),
+                                });
+                                setProblem("");
+                              }
+                            : undefined
+                        }
                         min="0"
                         max={source.balance[c]}
                         type="number"
@@ -164,6 +242,26 @@ export function TransferPanel({
                 </div>
               </div>
               <small>Available · {amounts(source.balance)}</small>
+              {treasuries && (
+                <div className="delivery-preview" aria-live="polite">
+                  <span>
+                    Delivery fee ({deliveryPercent}%)
+                    {delivery && " · " + rateLabel(delivery.fee)}
+                  </span>
+                  {delivery ? (
+                    <strong>
+                      {treasury?.access.name || "Treasury"} receives{" "}
+                      {formatCoins(delivery.received)}
+                    </strong>
+                  ) : (
+                    <small>
+                      {units.some((c) => entered[c] > 0)
+                        ? "Send enough to deliver at least 1 cp."
+                        : "The fee comes out of the coins you send."}
+                    </small>
+                  )}
+                </div>
+              )}
               <label>
                 Shared note (optional)
                 <input name="note" maxLength={500} />
@@ -173,7 +271,10 @@ export function TransferPanel({
                 <CategoryField fallback="Transfer" />
               </details>
               {!review && (
-                <button className="wallet-solid" disabled={!target}>
+                <button
+                  className="wallet-solid"
+                  disabled={!target || (!!treasuries && !delivery)}
+                >
                   {checking ? "Checking…" : "Review transfer"}
                 </button>
               )}
@@ -190,11 +291,16 @@ export function TransferPanel({
               before={source.balance}
               after={after}
               amount={review.coins}
+              bank={
+                delivery && credited
+                  ? { ...delivery, balance: credited }
+                  : undefined
+              }
               note={review.note}
             >
               {stale && (
                 <p role="alert">
-                  Your balance changed. Review the transfer again.
+                  The account changed. Review the transfer again.
                 </p>
               )}
               <button
@@ -215,9 +321,26 @@ export function TransferPanel({
           ) : (
             <aside className="wallet-payment-info">
               <h2>{purseName}’s purse</h2>
-              <p>
-                Send exact coins to another character anywhere, free of charge.
-              </p>
+              {treasuries ? (
+                <>
+                  <p>
+                    Send coins from your Available Purse to a treasury from
+                    anywhere. The {deliveryPercent}% fee rounds up to the
+                    nearest copper.
+                  </p>
+                  {treasury && (
+                    <p>
+                      {treasury.access.name} now ·{" "}
+                      {formatCoins(treasury.balance)}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <p>
+                  Send exact coins to another character anywhere, free of
+                  charge.
+                </p>
+              )}
             </aside>
           )}
           {(problem || error) && <p role="alert">{problem || error}</p>}

@@ -1,3 +1,4 @@
+import { offerTitle, SoldierType } from "./SoldierType";
 import { useRef, useState } from "react";
 import type { ShopVisit } from "../../shared/provisioner";
 import {
@@ -10,12 +11,19 @@ import {
   type RecruitmentOrder,
   type Recruited,
 } from "../../shared/recruitment";
-import { soldierWageBreakdown } from "../../shared/soldierPay";
+import {
+  soldierWageBreakdown,
+  SOLDIER_MONTHLY_WAGES_GP,
+} from "../../shared/soldierPay";
 import { rateLabel } from "../../shared/hospitality";
 import type { EquipmentItem } from "../../shared/equipment";
 import { postSheetAction } from "../google-sheets-api";
 import { captureSession, checkCharacter } from "../app/services/campaign";
 import { errorMessage } from "../app/errors";
+import {
+  RecruitmentPayment,
+  useRecruitmentPayment,
+} from "./RecruitmentPayment";
 import "./Recruiter.css";
 
 type Submit = (order: RecruitmentOrder) => void;
@@ -59,10 +67,12 @@ export function Recruiter({
         window.dispatchEvent(
           new CustomEvent("pcm-hirelings-changed", { detail: characterId }),
         );
-        if (order.kind === "hire")
+        if (order.kind === "hire") {
+          window.dispatchEvent(new Event("pcm-holding-refresh"));
           window.dispatchEvent(
             new CustomEvent("pcm-wallet-changed", { detail: characterId }),
           );
+        }
       }
       setResult(response);
       retry.current = undefined;
@@ -133,6 +143,7 @@ export function Recruiter({
           <Troops
             key={offer.offerId}
             offer={offer}
+            funds={result.funds}
             balance={result.balance!}
             submit={submit}
             ask={ask}
@@ -199,11 +210,13 @@ function Specialist({ submit, ask }: { submit: Submit; ask: () => void }) {
 function Troops({
   offer,
   balance,
+  funds,
   submit,
   ask,
 }: {
   offer: Offer;
   balance: number;
+  funds?: Recruited["funds"];
   submit: Submit;
   ask: (prompt: string) => void;
 }) {
@@ -212,29 +225,19 @@ function Troops({
   const [decline, confirm] = useState(false);
   return (
     <>
-      <h3>
-        {offer.quantity} × {offer.soldierType}
-      </h3>
+      <h3>{offerTitle(offer)}</h3>
       <small>
         {offer.rollDate} · d100 {offer.percentileRoll} · d10{" "}
         {offer.quantityRoll}
       </small>
-      {choices.length > 1 && (
-        <label>
-          Troop type
-          <select value={type} onChange={(e) => choose(e.target.value)}>
-            {choices.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-        </label>
-      )}
-      {type ? (
+      <SoldierType choices={choices} value={type} onChange={choose} />
+      {SOLDIER_MONTHLY_WAGES_GP[type] ? (
         <Equip
           key={type}
           type={type}
           offer={offer}
           balance={balance}
+          funds={funds}
           submit={submit}
           declining={decline}
         />
@@ -244,14 +247,15 @@ function Troops({
           record the hire in Hirelings.
         </p>
       )}
-      {(!type || offer.soldierType.endsWith("or leader")) && (
+      {(!SOLDIER_MONTHLY_WAGES_GP[type] ||
+        offer.soldierType.endsWith("or leader")) && (
         <button
           onClick={() =>
             ask(
               "I’d like to discuss wages and terms for today’s offer of " +
                 offer.quantity +
                 " × " +
-                offer.soldierType +
+                (type || offer.soldierType) +
                 ". ",
             )
           }
@@ -289,12 +293,14 @@ function Equip({
   type,
   offer,
   balance,
+  funds,
   submit,
   declining,
 }: {
   type: string;
   offer: Offer;
   balance: number;
+  funds?: Recruited["funds"];
   submit: Submit;
   declining: boolean;
 }) {
@@ -309,7 +315,11 @@ function Equip({
         {item.name} · {item.amount} {item.coin}
       </option>
     ));
-  const funds = balance - cost;
+  const payment = useRecruitmentPayment(
+    funds ?? { walletHere: true },
+    balance,
+    cost,
+  );
   return (
     <>
       <label>
@@ -380,27 +390,17 @@ function Equip({
         Gear for {offer.quantity}
         <strong>{rateLabel(cost)}</strong>
       </div>
-      <div className="service-row">
-        Available Purse
-        <strong>
-          {balance ? rateLabel(balance) : "Empty"}
-          {funds >= 0 &&
-            cost > 0 &&
-            " → " + (funds ? rateLabel(funds) : "Empty")}
-        </strong>
-      </div>
+      <RecruitmentPayment payment={payment} />
       <p className="recruit-cost">
-        {error ||
-          (funds < 0
-            ? "You need " + rateLabel(-funds) + " more in your purse."
-            : "Only equipment is charged now.")}
+        {error || "Only equipment is charged now."}
       </p>
       <button
         className="service-buy"
-        disabled={declining || !!error || funds < 0 || !name.trim()}
+        disabled={declining || !!error || !!payment.error || !name.trim()}
         onClick={() =>
           submit({
             kind: "hire",
+            treasuryId: payment.treasuryId,
             name: name.trim(),
             offerId: offer.offerId,
             type,

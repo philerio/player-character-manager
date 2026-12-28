@@ -9,8 +9,10 @@ import { CapacityPanel } from "./CapacityPanel";
 import { CensusPanel, PopulationSummary } from "./CensusPanel";
 import { catalog, statusLabel, usesSpace } from "../../shared/land";
 import { useHoldingRecord } from "./useHoldingRecord";
+import { IncomeStatement } from "./IncomeStatement";
 import { IncomeSummary } from "./TerritoryIncome";
 import { HarvestPanel, HoldingSetup } from "./HarvestPanel";
+import { FoodShortfall } from "./SupplyPanel";
 import { CountyMarket } from "./CountyMarket";
 import { monthlyLines } from "../../shared/economy";
 import "./HoldingRegister.css";
@@ -81,9 +83,9 @@ function LastClose({ data }: { data: HoldingRecord }) {
         <div key={line}>{line}</div>
       ))}
       <p>
-        Net covers dues, mine sales, upkeep and paid settlement growth. See the
-        ledger for transfers and shipments. One food unit feeds one person for a
-        day.
+        Net includes rent after tithe, sales, food imports, upkeep and paid
+        settlement growth. See the ledger for transfers. One food unit feeds one
+        person for a day.
       </p>
     </details>
   );
@@ -291,8 +293,21 @@ function Register({
                 cell={cell}
                 select={select}
                 hideSetup={!!review}
-              />
+              >
+                {!review && (
+                  <FoodShortfall
+                    key={data.territoryId}
+                    data={data}
+                    refresh={refresh}
+                  />
+                )}
+              </HarvestPanel>
             </RecordSection>
+          )}
+          {data.monthlyAccounts && (
+            <section className="rent-card upkeep register-statement">
+              <IncomeStatement key={data.territoryId} data={data} />
+            </section>
           )}
           <RecordSection
             title={review && "Population and workforce"}
@@ -355,7 +370,7 @@ function Register({
         <RecordSection title="Rent, stores and accounts">
           <LastClose data={data} />
           <IncomeSummary
-            hideMarket
+            inRegister
             data={data}
             refresh={refresh}
             workforce={data.workforce}

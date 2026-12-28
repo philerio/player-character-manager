@@ -67,7 +67,7 @@ function hex(code: string, column: number, halfRow: number) {
 }
 
 describe("10.8d supply planning", () => {
-  it("uses adjacent farms first and bills five silver per thousand only on food that can arrive", () => {
+  it("uses adjacent farms first and bills transport once including the extra tenth", () => {
     const local = source("A2", 211, route(1, 12));
     const county = source("N5", 789, route(1, 3));
     const commitments = {
@@ -87,17 +87,21 @@ describe("10.8d supply planning", () => {
         () => start,
       );
     const plan = quote();
-    expect(plan.backup).toMatchObject({ units: 1000, costCp: 50 });
+    expect(plan.backup).toMatchObject({
+      units: 1000,
+      reserveUnits: 100,
+      costCp: 55,
+    });
     expect(plan.deliveries.map((d) => [d.hub, d.amount])).toEqual([
       ["A2", 211],
       ["N5", 789],
     ]);
     expect(plan.foodCp).toBe(0);
-    expect(plan.freightCp).toBe(50);
+    expect(plan.freightCp).toBe(55);
     county.book.closed = true;
     expect(quote()).toMatchObject({
       missing: 789,
-      backup: { units: 211, costCp: 11 },
+      backup: { units: 211, reserveUnits: 21, costCp: 12 },
     });
   });
   it("meets a month-end reserve goal while reporting the first uncovered day of late trade", () => {
@@ -365,7 +369,7 @@ describe("10.8c orchard comparisons", () => {
   });
 });
 describe("10.8b import forecasts", () => {
-  it("can cover Ignis from one neighboring market with two shared pack trains at the original rates", () => {
+  it("can cover Ignis from one neighboring market with two shared pack trains with meat at 2 cp", () => {
     const home = source(
       "N5",
       292000,
@@ -390,7 +394,7 @@ describe("10.8b import forecasts", () => {
     expect(result).toMatchObject({
       gap: 347430,
       missing: 0,
-      foodCp: 347430,
+      foodCp: 402860,
       freightCp: 205886,
     });
     expect(result.deliveries.map((d) => [d.daily, d.amount])).toEqual([

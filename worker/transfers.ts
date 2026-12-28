@@ -5,9 +5,16 @@ import {
   coinValueInCopper,
   purseValueInCopper,
 } from "../shared/coins";
+import {
+  treasuryDelivery,
+  denominations,
+  formatCoins,
+} from "../shared/moneychanger";
+import { rateLabel } from "../shared/hospitality";
 import { ApiError } from "./errors";
 import {
   accountPosting,
+  addCoins,
   characterAccounts,
   checkBalance,
   loadAccount,
@@ -189,14 +196,29 @@ export async function transfer(
           permitsTransfer(a.access?.permission, "deposit"),
       );
   if (!destination) throw unavailable();
-  if (
-    !settlement &&
-    (source.kind !== "character" || destination.kind !== "character")
-  )
-    throw new ApiError(
-      403,
-      "Direct payments use available purses. Visit a local moneychanger for treasury transfers.",
-    );
+  if (!settlement && source.id !== sender.id)
+    throw new ApiError(403, "Send from your Available Purse.");
+  const delivering = !settlement && destination.kind === "territory";
+  const delivery = delivering ? treasuryDelivery(coins) : null;
+  if (delivering) {
+    if (destination.access?.onHold)
+      throw new ApiError(403, "This holding is on hold.");
+    if (!delivery)
+      throw new ApiError(
+        400,
+        "Send enough to deliver at least 1 cp after the fee.",
+      );
+    if (
+      input.delivery?.feeCp !== delivery.fee ||
+      input.delivery?.destinationRevision !== destination.revision
+    )
+      throw new ApiError(
+        409,
+        "Review the treasury balance and delivery fee again.",
+      );
+  } else if (input.delivery !== undefined) {
+    throw new ApiError(400, "Choose a treasury for delivery.");
+  }
   const to = describe(destination, payee ?? sender);
   if (source.revision !== sourceRevision || to !== destinationName)
     throw new ApiError(409, "The account changed. Review the transfer again.");
@@ -222,7 +244,18 @@ export async function transfer(
     kind: "expense",
     timestamp: new Date().toISOString(),
     label: "To " + to,
-    note: note.trim(),
+    note: [
+      note.trim(),
+      delivery &&
+        "Delivery fee (" +
+          delivery.percent +
+          "%) " +
+          rateLabel(delivery.fee) +
+          " · Treasury receives " +
+          formatCoins(delivery.received),
+    ]
+      .filter(Boolean)
+      .join("\n"),
     coins: { pp: -coins.pp, gp: -coins.gp, sp: -coins.sp, cp: -coins.cp },
   };
   if (
@@ -244,6 +277,43 @@ export async function transfer(
       label: "From " + describe(source, sender),
     },
   );
+  // As at the moneychanger, debit the fee from the new coins only. Keep the
+  // gross transfer balanced and book a separate expense in the same batch.
+  const postings = [posting];
+  if (delivery) {
+    const feeCoins = { ...delivery.received };
+    for (const c of denominations) feeCoins[c] -= coins[c];
+    if (!Number.isSafeInteger(destination.maxId + 2))
+      throw new ApiError(409, "Ledger ID unavailable.");
+    postings.push(
+      accountPosting(
+        db,
+        {
+          ...destination,
+          revision: destination.revision + 1,
+          balance: addCoins(destination.balance, coins),
+        },
+        player.id,
+        "delivery-fee:" + commandId,
+        hash,
+        {
+          transactions: [
+            {
+              id: destination.maxId + 2,
+              transactionId: crypto.randomUUID(),
+              timestamp: debit.timestamp,
+              kind: "expense",
+              category: "expense",
+              gameAction: true,
+              label: "Treasury delivery fee (" + delivery.percent + "%)",
+              note: "From " + sender.name + " · " + formatCoins(coins),
+              coins: feeCoins,
+            },
+          ],
+        },
+      ),
+    );
+  }
   // Validate both endpoints at commit. The two revision keys also protect
   // against concurrent spending and conflicting recipient entry IDs.
   const guard = crypto.randomUUID();
@@ -258,7 +328,8 @@ export async function transfer(
    AND EXISTS(SELECT 1 FROM treasury_access x WHERE x.character_id=w.character_id AND x.account_id=? AND x.permission IN ('owner','withdraw','both') AND json_extract(x.data,'$.name')=?)))
  AND (EXISTS(SELECT 1 FROM payment_purses r WHERE r.account_id=? AND r.name=? AND r.player_id=?)
    OR ((p.role='dm' OR json_extract(p.data,'$.territoriesEnabled')=1)
-   AND EXISTS(SELECT 1 FROM treasury_access y WHERE y.character_id=w.character_id AND y.account_id=? AND y.permission IN ('owner','deposit','both') AND json_extract(y.data,'$.name')=?)))
+   AND EXISTS(SELECT 1 FROM treasury_access y WHERE y.character_id=w.character_id AND y.account_id=? AND y.permission IN ('owner','deposit','both') AND json_extract(y.data,'$.name')=?
+     AND NOT EXISTS(SELECT 1 FROM geo_paused_holdings h WHERE h.territory_id=y.territory_id))))
  ))`,
     )
     .bind(
@@ -284,7 +355,7 @@ export async function transfer(
     await access.domainBatch([
       ...(opening ? [opening.statement] : []),
       check,
-      posting,
+      ...postings,
       // An installment has its own receipt. Never double-count its transfer
       // or notify someone for moving money between their own accounts.
       ...(settlement
@@ -301,7 +372,7 @@ export async function transfer(
               )
               .bind(
                 transferId,
-                JSON.stringify(coins),
+                JSON.stringify(delivery?.received ?? coins),
                 describe(source, sender),
                 destinationId,
                 owner,

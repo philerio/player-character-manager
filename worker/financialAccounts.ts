@@ -123,6 +123,7 @@ async function readAccounts(
     await db
       .prepare(
         `SELECT ${identity},${internal ? "NULL" : treasuryDetails} AS accessJson,
+ CASE WHEN a.kind='territory' THEN EXISTS(SELECT 1 FROM geo_paused_holdings p WHERE p.territory_id=a.entity_id) END onHold,
  CASE WHEN a.kind='character' AND a.slot='primary' THEN ${transportBalances("a.entity_id", String(Date.now()))} END stores,
  coalesce(t.revision,0) revision,coalesce(t.entries,0) entries,coalesce(t.max_id,0) maxId,
  coalesce(t.schedules,'[]') schedules,coalesce(t.pp,0) pp,coalesce(t.gp,0) gp,coalesce(t.sp,0) sp,coalesce(t.cp,0) cp
@@ -132,14 +133,25 @@ async function readAccounts(
       .bind(...params)
       .all<
         Omit<Account, "balance"> &
-          CoinBalances & { accessJson: string | null; stores: string | null }
+          CoinBalances & {
+            accessJson: string | null;
+            stores: string | null;
+            onHold: number | null;
+          }
       >()
   ).results;
-  return rows.map(({ pp, gp, sp, cp, accessJson, stores, ...info }) =>
+  return rows.map(({ pp, gp, sp, cp, accessJson, stores, onHold, ...info }) =>
     includeTransport(
       {
         ...info,
-        ...(accessJson ? { access: JSON.parse(accessJson) } : {}),
+        ...(accessJson
+          ? {
+              access: {
+                ...JSON.parse(accessJson),
+                ...(onHold ? { onHold: true } : {}),
+              },
+            }
+          : {}),
         balance: { pp, gp, sp, cp },
       },
       stores,

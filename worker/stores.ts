@@ -106,6 +106,7 @@ export async function storeView(
       location: p.name,
       available: stock.goods[good],
       reserve: stock.reserves?.[good] ?? 0,
+      stockpilePercent: stock.stockpilePercent?.[good],
       committed: 0,
     }));
   for (const r of reports) {
@@ -353,20 +354,32 @@ export async function storeOrder(
     )
       throw refreshTrade();
     if (o.action === "stockPolicy") {
-      if (o.keep !== "all" && !validAmount(good, o.keep))
-        invalid("Choose a valid reserve.");
-      if (isMineral(good)) {
-        if (lot.mine !== depot(p)) invalid("Set mine reserves on the mine.");
-        const ore = { mineral: good, grade: lot.grade! };
-        const policies = stock.depotReserves ?? [];
-        if (!policies.some((r) => sameOre(r, ore))) throw refreshTrade();
-        stock.depotReserves = policies.map((r) =>
-          sameOre(r, ore) ? { ...ore, lb: o.keep } : r,
-        );
-      } else {
-        if (!harvestGoods.includes(good) || good === "fruit")
+      if (typeof o.keep === "object" && o.keep !== null) {
+        if (isMineral(good) || !harvestGoods.includes(good) || good === "fruit")
           throw refreshTrade();
-        (stock.reserves ??= {})[good] = o.keep;
+        const { percent } = o.keep;
+        if (!Number.isInteger(percent) || percent < 0 || percent > 100)
+          invalid("Enter a stockpile percentage from 0 to 100.");
+        (stock.stockpilePercent ??= {})[good] = percent;
+        if (stock.reserves) delete stock.reserves[good];
+      } else {
+        if (o.keep !== "all" && !validAmount(good, o.keep))
+          invalid("Choose a valid reserve.");
+        if (isMineral(good)) {
+          if (lot.mine !== depot(p)) invalid("Set mine reserves on the mine.");
+          const ore = { mineral: good, grade: lot.grade! };
+          const policies = stock.depotReserves ?? [];
+          const lb = o.keep;
+          if (!policies.some((r) => sameOre(r, ore))) throw refreshTrade();
+          stock.depotReserves = policies.map((r) =>
+            sameOre(r, ore) ? { ...ore, lb } : r,
+          );
+        } else {
+          if (!harvestGoods.includes(good) || good === "fruit")
+            throw refreshTrade();
+          (stock.reserves ??= {})[good] = o.keep;
+          if (stock.stockpilePercent) delete stock.stockpilePercent[good];
+        }
       }
     } else {
       if (!validAmount(good, o.amount) || !o.amount)

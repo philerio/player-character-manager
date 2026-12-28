@@ -199,9 +199,7 @@ try {
     await ui.click(".property-actions button", "Manage territory");
     await ui.find(".territory-management-modal", "Alder Wood");
     await ui.click(".territory-management-modal .modal-close");
-    await ui.click(".property-actions button", "Active missions");
-    await ui.find(".active-missions-heading");
-    await ui.click('[aria-label="Close active missions"]');
+    await ui.absent(".active-missions-heading,.territory-missions");
     await ui.click(".holding-open", "Holding record");
     await ui.input(".register-find input", "3.4");
     await ui.find('.holding-register [data-parcel="3.4"]');
@@ -228,11 +226,9 @@ try {
     await ui.nav("Territories");
     await ui.click(".territory-property", "Open property");
     await ui.find('.property-choice[data-selected="3.4"]');
-    await ui.click(".property-actions button", "Active missions");
-    await ui.find(".active-missions-heading");
-    await ui.click('[aria-label="Close active missions"]');
+    await ui.absent(".active-missions-heading,.territory-missions");
     await ui.click(".property-back", "Territories");
-    await ui.find(".territory-missions");
+    await ui.absent(".territory-missions");
     await ui.click(".territory-property");
     await ui.find(".property-info", "Alder Wood");
     await ui.input(".property-head select", "second");

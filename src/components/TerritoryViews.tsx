@@ -1,13 +1,16 @@
+import { offerTitle, SoldierType } from "./SoldierType";
 import { type TapRevealPoint, TAP_REVEAL_HEXES, TAP_REVEAL_HEX_WIDTH, TAP_REVEAL_HEX_HEIGHT, TAP_REVEAL_CENTER_HEX, tapRevealHexPolygon, nearestTapRevealHex } from "../app/territoryMapGrid";
 import { campaignDate, campaignNow } from "../app/campaignClock";
 import { useDeadline } from "../app/deadlines";
 import { territoryHexKey } from "../app/territoryRules";
 export { territoryHexKey } from "../app/territoryRules";
 import type { TerritoryActions } from "../app/territoryActions";
-import { CalendarClock, Castle, Coins, Landmark, Leaf, LockKeyhole, Pencil, Pickaxe, Plus, ScrollText, Shield, Sprout, Sword, Timer, Trash2, UsersRound, X } from "lucide-react";
+import { CalendarClock, Castle, Coins, Landmark, Leaf, LockKeyhole, Pencil, Pickaxe, Plus, Shield, Sprout, Sword, Trash2, UsersRound, X } from "lucide-react";
 import { asFields, fieldUnit } from "../../shared/capacity";
 import { silver, projectIncome } from "../app/territoryIncome";
 import { useHoldingRecord } from "./useHoldingRecord";
+import { troopChoices, type RecruitmentFunds } from "../../shared/recruitment";
+import { RecruitmentPayment, useRecruitmentPayment } from "./RecruitmentPayment";
 import { IncomeSummary } from "./TerritoryIncome";
 import { HarvestPanel } from "./HarvestPanel";
 import { FormEvent, useEffect, useLayoutEffect, useMemo, useState } from "react";
@@ -28,7 +31,6 @@ export function TerritoriesView({
   actions,
   territories,
   fightingForces,
-  officerRetainers,
   scoutingMissions,
   customMissions,
   territoryHexes,
@@ -39,11 +41,7 @@ export function TerritoriesView({
   onEdit,
   onRevealHex,
   onStartScouting,
-  onCreateCustomMission,
-  onCompleteScoutingForTesting,
-  onPromoteScoutingSerjeants,
   onViewScoutingResults,
-  onDismissScoutingResult,
   onSaveHex,
   characterId,
   balances,
@@ -59,12 +57,11 @@ export function TerritoriesView({
   dataFresh?: boolean;
   propertyLinks?: Map<string, { code: string; hexId: string; open: () => void }>;
   checkingLinks?: boolean;
-  propertyTask?: { id: string; hexId: string; kind: "manage" | "missions" | "recruit"; close: () => void };
+  propertyTask?: { id: string; hexId: string; kind: "manage" | "recruit"; close: () => void };
   retainersReady?: boolean;
   actions: TerritoryActions;
   territories: SheetTerritory[];
   fightingForces: SheetRetainer[];
-  officerRetainers: SheetRetainer[];
   scoutingMissions: SheetScoutingMission[];
   customMissions: SheetCustomMission[];
   territoryHexes: SheetTerritoryHex[];
@@ -87,20 +84,7 @@ export function TerritoriesView({
     allocations: Array<{ retainerId: string; soldierType: string; men: number }>;
     officerRetainerId?: string;
   }) => Promise<void>;
-  onCreateCustomMission: (input: {
-    territoryId: string;
-    objective: string;
-    missionLocation: string;
-    startDate: string;
-    durationDays: number;
-    allocations: Array<{ retainerId: string; soldierType: string; men: number }>;
-    officerRetainerId?: string;
-    additionalNotes?: string;
-  }) => Promise<void>;
-  onCompleteScoutingForTesting: (missionId: string) => Promise<void>;
-  onPromoteScoutingSerjeants: (missionId: string) => Promise<void>;
   onViewScoutingResults: (missionId: string) => Promise<SheetScoutingMission>;
-  onDismissScoutingResult: (missionId: string) => Promise<void>;
   onSaveHex: (input: {
     territoryId: string;
     hexNumber: string;
@@ -122,19 +106,17 @@ export function TerritoriesView({
 }) {
   const [viewingMap, setViewingMap] = useState<SheetTerritory | null>(null);
   const [unlockMapOnOpen, setUnlockMapOnOpen] = useState(false);
-  const [viewingMissions, setViewingMissions] = useState<SheetTerritory | null>(null);
   const [managingId, setManagingId] = useState<string>();
   const managingTerritory = territories.find((t) => t.territoryId === managingId && t.characterId === characterId);
   const [recruitingTerritory, setRecruitingTerritory] = useState<SheetTerritory | null>(null);
   const here = useCurrentHex(!isDm && !propertyTask && propertyLinks?.size ? characterId : "");
   const [legacy, openLegacy] = useState("");
   const [savingTitheId, setSavingTitheId] = useState("");
-  // Clear the previous character's dialogs before paint. A deferred reset
-  // can dismiss a new Active Missions click just after the page opens.
+  // Clear the previous character's dialogs before paint.
   useLayoutEffect(() => {
     const target = propertyTask && territories.find((t) => t.territoryId === propertyTask.id && t.characterId === characterId);
     setViewingMap(null);
-    setViewingMissions(propertyTask?.kind === "missions" && target || null);
+
     setManagingId(propertyTask?.kind === "manage" ? target?.territoryId : undefined);
     setRecruitingTerritory((propertyTask?.kind === "recruit" && target) || null);
     openLegacy("");
@@ -186,7 +168,7 @@ export function TerritoriesView({
         {syncError && <p className="form-error territory-sync-error">{syncError}</p>}
       </div>
       </>}
-      {!retainersReady && <p className="data-refresh-note" role="status">Loading fighting forces… Mission and recruitment options will be available when they are ready.</p>}
+      {!retainersReady && <p className="data-refresh-note" role="status">Loading fighting forces… Recruitment options will be available when they are ready.</p>}
       <div className={isDm ? "territory-list" : "estate-cards"}>
         {territories.map((territory) => {
           const link = propertyLinks?.get(territory.territoryId);
@@ -256,9 +238,6 @@ export function TerritoriesView({
                     <button type="button" className={territory.payChurchTithe ? "active" : ""} disabled={savingTitheId === territory.territoryId} onClick={() => void changeChurchTithe(territory, true)}>Yes</button>
                   </div>
                 </div>
-                <button disabled={!retainersReady} className="primary-action territory-missions" onClick={() => setViewingMissions(territory)}>
-                  <Timer size={16} /> <span>Active Missions</span>
-                </button>
                 <button disabled={!retainersReady} className="primary-action territory-manage" onClick={() => setManagingId(territory.territoryId)}>
                   <Landmark size={16} /> <span>Manage Territory</span>
                 </button>
@@ -301,22 +280,6 @@ export function TerritoriesView({
           onStartScouting={onStartScouting}
           onViewResults={onViewScoutingResults}
           onClose={() => setViewingMap(null)}
-        />
-      )}
-      {viewingMissions && (
-        <ScoutingMissionsPanel
-          territory={viewingMissions}
-          missions={scoutingMissions.filter((mission) => mission.territoryId === viewingMissions.territoryId && mission.status !== "cancelled")}
-          customMissions={customMissions}
-          fightingForces={fightingForces}
-          officerRetainers={officerRetainers}
-          isDm={isDm}
-          onCompleteForTesting={onCompleteScoutingForTesting}
-          onPromoteSerjeants={onPromoteScoutingSerjeants}
-          onViewResults={onViewScoutingResults}
-          onDismissResult={onDismissScoutingResult}
-          onCreateCustomMission={onCreateCustomMission}
-          onClose={propertyTask?.close ?? (() => setViewingMissions(null))}
         />
       )}
       {managingTerritory && (
@@ -404,7 +367,6 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
   const assets = territory.assets || [];
   const [offer, setOffer] = useState<TerritoryRecruitmentOffer | null>(null);
   const deadline = useDeadline();
-  const [recruitmentRollConsumed, setRecruitmentRollConsumed] = useState(false);
   const [rolling, setRolling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [decisionAction, setDecisionAction] = useState<"recruit" | "deny" | null>(null);
@@ -412,6 +374,7 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
   const [newForceName, setNewForceName] = useState("");
   useEffect(() => { if (forceId && !fightingForces.some(force => force.retainerId === forceId)) setForceId(""); }, [fightingForces, forceId]);
   const [chosenSoldierType, setChosenSoldierType] = useState("");
+  const [recruitFunds, setRecruitFunds] = useState<RecruitmentFunds>();
   const [recruitArmor, setRecruitArmor] = useState("Unarmored");
   const [recruitWeapons, setRecruitWeapons] = useState<string[]>([]);
   const [recruitWeaponSelection, setRecruitWeaponSelection] = useState("");
@@ -422,8 +385,8 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
   const [expandingHexId, setExpandingHexId] = useState("");
   const [developingPlainsHexId, setDevelopingPlainsHexId] = useState("");
   const [developmentSettlementHexId, setDevelopmentSettlementHexId] = useState("");
-  const effectiveRecruitSoldierType =
-    offer?.soldierType.startsWith("Select any") ? chosenSoldierType : offer?.soldierType || "";
+  const types = offer ? troopChoices(offer.soldierType) : [];
+  const effectiveRecruitSoldierType = types.includes(chosenSoldierType) ? chosenSoldierType : types[0] ?? offer?.soldierType ?? "";
   const recruitRules = recruitEquipmentRules(effectiveRecruitSoldierType);
   const recruitWeaponOptionsList = recruitWeaponOptions(recruitRules);
   const selectedEquipmentNames = [
@@ -436,6 +399,7 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
     (sum, item) => sum + item.amount * coinValueInCopper[item.coin] * Number(offer?.quantity || 0),
     0,
   );
+  const payment = useRecruitmentPayment(recruitFunds, purseValueInCopper(balances), equipmentCopper);
   const recruitGearError = recruitGearValidation(recruitRules, recruitArmor, recruitWeapons, recruitShield);
   const selectedRecruitForce = fightingForces.find((force) => force.retainerId === forceId);
   const effectiveRecruitWageGp =
@@ -457,8 +421,9 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
     setRolling(true); setError("");
     try {
       const result = await actions.rollTerritoryRecruitment({ characterId, territoryId: territory.territoryId });
+      setRecruitFunds(result.funds);
+      setChosenSoldierType("");
       setOffer(result.offer);
-      setRecruitmentRollConsumed(Boolean(result.consumed));
       if (result.consumed) setError("This territory's recruitment roll has already been used today. The DM can reset it.");
     }
     catch (caught) { setError(caught instanceof Error ? caught.message : "Could not roll recruitment."); }
@@ -477,14 +442,14 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
     }
     if (recruitGearError) { setError(recruitGearError); return; }
     if (!selectedEquipment.length && recruitRules.requireMelee) { setError("Select the required weapons for these soldiers."); return; }
-    if (purseValueInCopper(balances) < equipmentCopper) { setError("The character wallet cannot cover the required equipment purchase."); return; }
+    if (payment.error) { setError(payment.error); return; }
     setDecisionAction("recruit"); setSaving(true); setError("");
     try {
       const recruitmentResult = await actions.completeTerritoryRecruitment({
         characterId, territoryId: territory.territoryId, offerId: offer.offerId,
-        walletBalance: balances,
+        walletBalance: balances, treasuryId: payment.treasuryId,
         forceId: forceId || undefined, newForceName: forceId ? undefined : newForceName.trim(),
-        chosenSoldierType: chosenSoldierType || undefined,
+        chosenSoldierType: types.length > 1 ? effectiveRecruitSoldierType : undefined,
         equipment: selectedEquipment.map((item) => ({
           name: item.name,
           quantityPerSoldier: 1,
@@ -492,7 +457,9 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
           coin: item.coin,
         })),
       });
-      await onRecruitmentComplete(recruitmentResult.transaction, recruitmentResult.schedule);
+      window.dispatchEvent(new Event("pcm-holding-refresh"));
+      window.dispatchEvent(new CustomEvent("pcm-wallet-changed", { detail: characterId }));
+      await onRecruitmentComplete(payment.treasuryId ? undefined : recruitmentResult.transaction, recruitmentResult.schedule);
       onClose();
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not recruit these soldiers."); }
     finally { setSaving(false); setDecisionAction(null); }
@@ -513,7 +480,6 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
     try {
       await actions.resetTerritoryRecruitment({ characterId, territoryId: territory.territoryId });
       setOffer(null);
-      setRecruitmentRollConsumed(false);
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Could not reset today's recruitment roll."); }
     finally { setSaving(false); }
   }
@@ -631,7 +597,8 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
     finally { setSavingHexId(""); }
   }
 
-  const canCloseRecruitment = !isRecruitment || !offer || recruitmentRollConsumed;
+  // A saved daily offer can be reopened after moving funds or discussing a wage.
+  const canCloseRecruitment = !isRecruitment || (!rolling && !saving);
 
   return <div className="modal-backdrop territory-management-backdrop" onMouseDown={(event) => canCloseRecruitment && event.target === event.currentTarget && onClose()}>
     <section className="modal ornamental-card territory-management-modal" role="dialog" aria-modal="true" aria-label={isRecruitment ? `Recruit fighting men for ${territory.name}` : `Manage ${territory.name}`}>
@@ -699,9 +666,10 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
       </div>}
       {isRecruitment && <div className="territory-management-section recruitment-section">
         <div className="recruitment-heading"><h3>Available Fighting Men</h3>{isDm && <button className="secondary-action recruitment-reset" disabled={saving} onClick={() => void resetRoll()}>Reset Today’s Roll</button>}</div>
-        {!offer ? <><p>One availability roll is allowed per real-world calendar day.</p><button className="primary-action" disabled={rolling} onClick={() => void roll()}>{rolling ? "Rolling…" : "Roll for Available Soldiers"}</button></> : offer.status !== "available" ? <div className="recruitment-result"><strong>Today’s Recruitment Roll Has Been Used</strong></div> : <>
-          <div className="recruitment-result"><span>Today’s result · d100 {String(offer.percentileRoll).padStart(2,"0")} · d10 {offer.quantityRoll}</span><strong>{offer.quantity} {offer.soldierType}</strong><small>{effectiveRecruitWageGp ? `${effectiveRecruitWageGp} gp each per month · ${offer.quantity * effectiveRecruitWageGp} gp total monthly wages` : "Special wage — the DM must set the rate before recruitment."}</small></div>
-          {offer.soldierType.startsWith("Select any") && <label>Soldier type<input value={chosenSoldierType} onChange={(e)=>setChosenSoldierType(e.target.value)} placeholder="Enter the selected troop type" /></label>}
+        {!offer ? <><p>One roll per day. Reopen today’s offer here until you recruit or decline.</p><button className="primary-action" disabled={rolling} onClick={() => void roll()}>{rolling ? "Rolling…" : "Roll for Available Soldiers"}</button></> : offer.status !== "available" ? <div className="recruitment-result"><strong>Today’s Recruitment Roll Has Been Used</strong></div> : <>
+          <div className="recruitment-result"><span>Today’s result · d100 {String(offer.percentileRoll).padStart(2,"0")} · d10 {offer.quantityRoll}</span><strong>{offerTitle(offer)}</strong><small>{effectiveRecruitWageGp ? `${effectiveRecruitWageGp} gp each per month · base wage before serjeants` : "Special wage — the DM must set the rate before recruitment."}</small></div>
+          <SoldierType choices={types} value={effectiveRecruitSoldierType} onChange={setChosenSoldierType} />
+          {effectiveRecruitWageGp > 0 && <>
           <label className="recruitment-force-field">Add to fighting force<select value={forceId} onChange={(e)=>setForceId(e.target.value)}><option value="">Create a new fighting force</option>{fightingForces.map((force)=><option value={force.retainerId} key={force.retainerId}>{force.name}</option>)}</select></label>
           {!forceId && <label>New fighting force name<input value={newForceName} onChange={(e)=>setNewForceName(e.target.value)} placeholder="Choose fighting force name" /></label>}
           <h4>Recruit Equipment</h4>
@@ -728,7 +696,7 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
               </span>
               <select
                 value={recruitWeaponSelection}
-                disabled={recruitWeapons.length >= 2}
+                disabled={recruitWeapons.length >= 3}
                 onChange={(event) => {
                   const name = event.target.value;
                   setRecruitWeaponSelection("");
@@ -738,7 +706,7 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
                   );
                 }}
               >
-                <option value="">{recruitWeapons.length >= 2 ? "Three-weapon limit reached" : "Add weapon…"}</option>
+                <option value="">{recruitWeapons.length >= 3 ? "Three-weapon limit reached" : "Add weapon…"}</option>
                 {recruitWeaponOptionsList
                   .filter((item) => !recruitWeapons.includes(item.name))
                   .map((item) => <option value={item.name} key={item.name}>{item.name} · {item.amount} {item.coin} each</option>)}
@@ -770,8 +738,10 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
           </div>
           {recruitGearError && <p className="form-error" role="alert">{recruitGearError}</p>}
           <div className="equipment-total"><span>One-time equipment total</span><strong>{(equipmentCopper / coinValueInCopper.gp).toLocaleString(undefined, { maximumFractionDigits: 2 })} gp</strong></div>
+          <RecruitmentPayment payment={payment} />
+          </>}
           <div className="recruitment-decision-actions">
-            <button className="primary-action" disabled={saving || !effectiveRecruitWageGp || Boolean(recruitGearError)} onClick={() => void recruit()}>{decisionAction === "recruit" ? "Recruiting…" : `Recruit ${offer.quantity} Soldiers`}</button>
+            <button className="primary-action" disabled={saving || !effectiveRecruitWageGp || Boolean(recruitGearError || payment.error)} onClick={() => void recruit()}>{decisionAction === "recruit" ? "Recruiting…" : `Recruit ${offer.quantity} ${offer.quantity === 1 ? "Soldier" : "Soldiers"}`}</button>
             <button className="secondary-action deny-recruits" disabled={saving} onClick={() => void deny()}>{decisionAction === "deny" ? "Sending them away…" : "Deny"}</button>
           </div>
         </>}
@@ -780,223 +750,6 @@ function TerritoryManagementPanel({ actions, mode, territory, character, charact
       <span className="territory-management-corner" aria-hidden="true" />
     </section>
   </div>;
-}
-
-function ScoutingMissionsPanel({ territory, missions, customMissions, fightingForces, officerRetainers, isDm, onCompleteForTesting, onPromoteSerjeants, onViewResults, onDismissResult, onCreateCustomMission, onClose }: {
-  territory: SheetTerritory;
-  missions: SheetScoutingMission[];
-  customMissions: SheetCustomMission[];
-  fightingForces: SheetRetainer[];
-  officerRetainers: SheetRetainer[];
-  isDm: boolean;
-  onCompleteForTesting: (missionId: string) => Promise<void>;
-  onPromoteSerjeants: (missionId: string) => Promise<void>;
-  onViewResults: (missionId: string) => Promise<SheetScoutingMission>;
-  onDismissResult: (missionId: string) => Promise<void>;
-  onCreateCustomMission: (input: { territoryId: string; objective: string; missionLocation: string; startDate: string; durationDays: number; allocations: Array<{ retainerId: string; soldierType: string; men: number }>; officerRetainerId?: string; additionalNotes?: string }) => Promise<void>;
-  onClose: () => void;
-}) {
-  const [now, setNow] = useState(campaignNow());
-  const [completingMissionId, setCompletingMissionId] = useState("");
-  const [completionError, setCompletionError] = useState("");
-  const [payingMissionId, setPayingMissionId] = useState("");
-  const [viewingMissionId, setViewingMissionId] = useState("");
-  const [viewingMissionResult, setViewingMissionResult] = useState<SheetScoutingMission | null>(null);
-  const [dismissingMissionId, setDismissingMissionId] = useState("");
-  const [issuingOrders, setIssuingOrders] = useState(false);
-  const [savingOrders, setSavingOrders] = useState(false);
-  const [objective, setObjective] = useState("");
-  const [missionLocation, setMissionLocation] = useState("");
-  const [startDate, setStartDate] = useState(() => campaignDate());
-  const deadline = useDeadline();
-  const [durationDays, setDurationDays] = useState(1);
-  const [additionalNotes, setAdditionalNotes] = useState("");
-  const [orderAllocations, setOrderAllocations] = useState<Record<string, number>>({});
-  const [officerRetainerId, setOfficerRetainerId] = useState("");
-  const territoryCustomMissions = customMissions.filter((mission) => mission.territoryId === territory.territoryId && ["scheduled", "active"].includes(mission.status));
-  const reserved = useMemo(() => {
-    const totals: Record<string, number> = {};
-    [...missions.filter((mission) => mission.status === "active"), ...customMissions].forEach((mission) => (mission.allocations || []).forEach((item) => {
-      const key = `${item.retainerId}::${item.soldierType}`;
-      totals[key] = (totals[key] || 0) + Number(item.men || 0);
-    }));
-    return totals;
-  }, [missions, customMissions]);
-  const availableTroops = fightingForces.flatMap((force) => (force.roster || []).map((troop) => {
-    const key = `${force.retainerId}::${troop.soldierType}`;
-    const leaderlessMen = Math.max(0, Number(troop.missingSerjeants || 0)) * 9;
-    return { key, force, troop, available: Math.max(0, Number(troop.men || 0) - leaderlessMen - (reserved[key] || 0)) };
-  }).filter((item) => item.available > 0));
-  const orderedMen = Object.values(orderAllocations).reduce((sum, value) => sum + Number(value || 0), 0);
-  const reservedOfficerIds = useMemo(() => new Set(customMissions.filter((mission) => ["scheduled", "active"].includes(mission.status)).map((mission) => mission.officerRetainerId).filter(Boolean)), [customMissions]);
-  const availableOfficers = officerRetainers.filter((retainer) => /^(lieutenant|captain)$/i.test(retainer.role.trim()) && !reservedOfficerIds.has(retainer.retainerId));
-
-  useEffect(() => {
-    if (!isDm) return;
-    const timer = window.setInterval(() => setNow(campaignNow()), 30000);
-    return () => window.clearInterval(timer);
-  }, [isDm]);
-
-  useEffect(() => {
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", closeOnEscape);
-    return () => window.removeEventListener("keydown", closeOnEscape);
-  }, [onClose]);
-
-  async function acknowledgeViewedMissionResult() {
-    if (!viewingMissionResult || viewingMissionId) return;
-    const missionId = viewingMissionResult.missionId;
-    setCompletionError("");
-    setViewingMissionId(missionId);
-    try {
-      await onViewResults(missionId);
-      setViewingMissionResult(null);
-    } catch (error) {
-      setCompletionError(error instanceof Error ? error.message : "Could not acknowledge the mission results.");
-    } finally {
-      setViewingMissionId("");
-    }
-  }
-
-  return (
-    <div className="modal-backdrop scouting-missions-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="modal ornamental-card scouting-missions-modal" role="dialog" aria-modal="true" aria-label={`Active missions for ${territory.name}`}>
-        <button className="modal-close" aria-label="Close active missions" onClick={onClose}><X size={22} /></button>
-        <p className="eyebrow">{territory.name}</p>
-        <div className="active-missions-heading"><h2>Active Missions</h2><button className="primary-action" onClick={() => setIssuingOrders(true)}><ScrollText size={17} /> Issue Orders</button></div>
-        {!missions.some((mission) => !mission.dismissedAt) && !territoryCustomMissions.length ? (
-          <div className="scouting-missions-empty">
-            <Timer size={28} />
-            <p>No missions are currently underway.</p>
-          </div>
-        ) : (
-          <div className="scouting-missions-list">
-            {territoryCustomMissions.map((mission) => (
-              <article className="scouting-mission-card custom-mission-card" key={mission.missionId}>
-                <div className="scouting-mission-heading"><div><span>Orders</span><strong>{mission.objective}</strong></div><span className={`scouting-underway scouting-status-${mission.status}`}>{mission.missionId.startsWith("local-") ? "Awaiting confirmation" : mission.status === "scheduled" ? "Scheduled" : "Underway"}</span></div>
-                <dl className="custom-mission-facts"><div><dt>Location</dt><dd>{mission.missionLocation}</dd></div><div><dt>Start</dt><dd>{mission.startsAt ? deadline(Date.parse(mission.startsAt)) : mission.startDate}</dd></div>{mission.completesAt && <div><dt>Completes</dt><dd>{deadline(Date.parse(mission.completesAt))}</dd></div>}<div><dt>Duration</dt><dd>{mission.durationDays} day{mission.durationDays === 1 ? "" : "s"}</dd></div><div><dt>Soldiers</dt><dd>{mission.men}</dd></div></dl>
-                <div className="scouting-mission-party">{(mission.allocations || []).map((allocation, index) => <p key={`${allocation.retainerId}-${allocation.soldierType}-${index}`}><strong>{allocation.men} {allocation.soldierType}</strong> · {allocation.forceName}</p>)}</div>
-                {mission.officerName && <p className="custom-mission-officer"><strong>Attached officer:</strong> {mission.officerName} ({mission.officerRole})</p>}
-                {mission.additionalNotes && <p className="custom-mission-notes">{mission.additionalNotes}</p>}
-              </article>
-            ))}
-            {missions.filter((mission) => !mission.dismissedAt).map((mission) => (
-              <article className="scouting-mission-card" key={mission.missionId}>
-                <div className="scouting-mission-heading">
-                  <div><span>Target sub-hex</span><strong>{mission.hexNumber}</strong></div>
-                  <span className={`scouting-underway scouting-status-${mission.status}`}>{mission.missionId.startsWith("local-") ? "Awaiting confirmation" : mission.status === "review" ? "Awaiting DM review" : mission.status === "failed" ? "Failed" : mission.status === "completed" ? "Completed" : "Underway"}</span>
-                </div>
-                <div className="scouting-mission-party">
-                  <span>Scouting party</span>
-                  {(mission.allocations || []).map((allocation, index) => (
-                    <p key={`${allocation.retainerId}-${allocation.soldierType}-${index}`}>
-                      <strong>{allocation.men} {allocation.soldierType}</strong> · {allocation.forceName}
-                    </p>
-                  ))}
-                  <small>{mission.men} soldiers total</small>
-                </div>
-                {mission.status === "review" && <p>The scouts have returned. Any discoveries will arrive in your Inbox after DM review.</p>}
-                {["completed", "failed"].includes(mission.status) && (!mission.resultsViewedAt ? <button className="scouting-results-card scouting-results-button" disabled={Boolean(viewingMissionId)} onClick={() => { setCompletionError(""); setViewingMissionResult(mission); }}><span>View Results</span><strong>Scouting report ready</strong></button> : <div className="scouting-results-card"><span>Mission Results</span><strong>{mission.missionOutcome || (mission.status === "completed" ? "Mission completed." : "The mission failed.")}</strong>{mission.encounterKnownToPlayer && mission.encounteredInhabitants && <small>Encountered: {mission.encounteredInhabitants}</small>}{Number(mission.scoutsKilled || 0) > 0 && <small>{mission.scoutsKilled} scouts were killed; {mission.survivors || 0} returned.</small>}{Number(mission.strandedMen || 0) > 0 && <><small><b>{mission.strandedMen} surviving soldiers are still committed to this mission</b> because their serjeant was killed.</small><button className="secondary-action scouting-promotion-payment" disabled={Boolean(payingMissionId)} onClick={async () => { setCompletionError(""); setPayingMissionId(mission.missionId); try { await onPromoteSerjeants(mission.missionId); } catch (error) { setCompletionError(error instanceof Error ? error.message : "Could not pay the serjeant promotion fee."); } finally { setPayingMissionId(""); } }}>{payingMissionId === mission.missionId ? "Paying…" : `Pay ${mission.promotionFeeGp || 0} gp to promote ${Number(mission.serjeantsKilled || 0) === 1 ? "a new serjeant" : "new serjeants"}`}</button></>}{mission.status === "completed" && <button className="secondary-action scouting-dismiss-result" disabled={Boolean(dismissingMissionId)} onClick={async () => { setCompletionError(""); setDismissingMissionId(mission.missionId); try { await onDismissResult(mission.missionId); } catch (error) { setCompletionError(error instanceof Error ? error.message : "Could not dismiss the mission."); } finally { setDismissingMissionId(""); } }}>{dismissingMissionId === mission.missionId ? "Dismissing…" : "Dismiss"}</button>}</div>)}
-                {mission.missionId.startsWith("local-") ? (
-                  <p>The scouting clock starts when the campaign confirms this order.</p>
-                ) : isDm && mission.status === "active" ? (
-                  <><dl className="scouting-dm-timing">
-                    {mission.trip && <><div><dt>Distance each way</dt><dd>{mission.trip.miles} mi from {mission.trip.origin}</dd></div><div><dt>Search begins</dt><dd>{deadline(mission.trip.arrival)}</dd></div><div><dt>Search ends</dt><dd>{deadline(mission.trip.searched)}</dd></div></>}
-                    <div><dt>Search duration</dt><dd>{mission.durationDays} day{mission.durationDays === 1 ? "" : "s"}</dd></div>
-                    <div><dt>Exact time remaining</dt><dd>{exactTimeRemaining(mission.completesAt, now)}</dd></div>
-                    <div><dt>Started</dt><dd>{mission.startedAt ? deadline(Date.parse(mission.startedAt)) : "Unavailable"}</dd></div>
-                    <div><dt>Completes</dt><dd>{mission.completesAt ? deadline(Date.parse(mission.completesAt)) : "Unavailable"}</dd></div>
-                  </dl>
-                  <button
-                    className="secondary-action scouting-complete-test"
-                    disabled={Boolean(completingMissionId)}
-                    onClick={async () => {
-                      setCompletionError("");
-                      setCompletingMissionId(mission.missionId);
-                      try {
-                        await onCompleteForTesting(mission.missionId);
-                      } catch (error) {
-                        setCompletionError(error instanceof Error ? error.message : "Could not complete the scouting mission.");
-                      } finally {
-                        setCompletingMissionId("");
-                      }
-                    }}
-                  >
-                    {completingMissionId === mission.missionId ? "Completing…" : "Complete Mission"}
-                  </button></>
-                ) : mission.status === "active" ? (
-                  <div className="scouting-player-timing">
-                    <span>{mission.scoutPhase || "Mission duration"}</span>
-                    <strong>{mission.milesOut !== undefined ? mission.milesOut + " mi each way · 1–3 search days" : "1–3 search days"}</strong>
-                    <small>The campaign resolves confirmed missions even when the app is closed.</small>
-                  </div>
-                ) : null}
-              </article>
-            ))}
-          </div>
-        )}
-        {completionError && <p className="form-error" role="alert">{completionError}</p>}
-        {issuingOrders && (
-          <div className="modal-backdrop hex-choice-backdrop custom-orders-backdrop">
-            <form className="scouting-mission-panel custom-orders-panel" onSubmit={async (event) => {
-              event.preventDefault();
-              setCompletionError("");
-              setSavingOrders(true);
-              try {
-                await onCreateCustomMission({
-                  territoryId: territory.territoryId,
-                  objective,
-                  missionLocation,
-                  startDate,
-                  durationDays,
-                  allocations: availableTroops.filter(({ key }) => Number(orderAllocations[key] || 0) > 0).map(({ key, force, troop }) => ({ retainerId: force.retainerId, soldierType: troop.soldierType, men: Number(orderAllocations[key]) })),
-                  officerRetainerId: officerRetainerId || undefined,
-                  additionalNotes,
-                });
-                setIssuingOrders(false);
-                setObjective("");
-                setMissionLocation("");
-                setDurationDays(1);
-                setAdditionalNotes("");
-                setOrderAllocations({});
-                setOfficerRetainerId("");
-              } catch (error) {
-                setCompletionError(error instanceof Error ? error.message : "Could not issue these orders.");
-              } finally {
-                setSavingOrders(false);
-              }
-            }}>
-              <button type="button" className="modal-close" aria-label="Close orders" onClick={() => setIssuingOrders(false)}><X size={22} /></button>
-              <p className="eyebrow">Custom mission</p><h2>Issue Orders</h2>
-              <label>Objective<textarea required value={objective} onChange={(event) => setObjective(event.target.value)} placeholder="What must the soldiers accomplish?" /></label>
-              <label>Mission location<input required value={missionLocation} onChange={(event) => setMissionLocation(event.target.value)} placeholder="Where will the mission take place?" /></label>
-              <div className="custom-orders-grid"><label>Date to start (Eastern)<input type="date" required min={campaignDate()} value={startDate} onChange={(event) => setStartDate(event.target.value)} /></label><label>Number of days<input type="number" min="1" max="365" required value={durationDays} onChange={(event) => setDurationDays(Math.max(1, Number(event.target.value) || 1))} /></label></div>
-              <fieldset className="custom-orders-soldiers"><legend>Soldier squads</legend>{availableTroops.length ? availableTroops.map(({ key, force, troop, available }) => { const deployable = Math.floor(available / 10) * 10; return deployable > 0 ? <label key={key}><span><strong>{troop.soldierType}</strong><small>{force.name} · {deployable} available in complete squads</small></span><input type="number" min="0" max={deployable} step="10" value={orderAllocations[key] || ""} placeholder="0" onChange={(event) => { const requested = Math.floor((Number(event.target.value) || 0) / 10) * 10; setOrderAllocations((current) => ({ ...current, [key]: Math.max(0, Math.min(deployable, requested)) })); }} /></label> : null; }) : <p>No complete, uncommitted 10-man squads are available.</p>}<small>{orderedMen} soldiers assigned · {orderedMen / 10} squad{orderedMen === 10 ? "" : "s"}</small></fieldset>
-              <label>Attach an officer<select value={officerRetainerId} onChange={(event) => setOfficerRetainerId(event.target.value)}><option value="">No lieutenant or captain</option>{availableOfficers.map((officer) => <option key={officer.retainerId} value={officer.retainerId}>{officer.name} — {officer.role}</option>)}</select></label>
-              <label>Additional notes<textarea value={additionalNotes} onChange={(event) => setAdditionalNotes(event.target.value)} placeholder="Optional instructions or details" /></label>
-              {completionError && <p className="form-error" role="alert">{completionError}</p>}
-              <button className="primary-action" type="submit" disabled={savingOrders || orderedMen < 1}>{savingOrders ? "Finalizing…" : "Finalize Orders"}</button>
-            </form>
-          </div>
-        )}
-        {viewingMissionResult && (
-          <div className="modal-backdrop hex-choice-backdrop scouting-result-backdrop">
-            <div className="scouting-mission-panel scouting-map-result-panel" role="dialog" aria-modal="true" aria-label="Scouting mission results">
-              <p className="eyebrow">Scouting report</p>
-              <h2>Hex {viewingMissionResult.hexNumber || "—"}</h2>
-              <strong>{viewingMissionResult.missionOutcome || (viewingMissionResult.status === "completed" ? "The scouting mission succeeded." : "The scouting mission failed.")}</strong>
-              {viewingMissionResult.encounterKnownToPlayer && viewingMissionResult.encounteredInhabitants && <p>Encountered: {viewingMissionResult.encounteredInhabitants}</p>}
-              {Number(viewingMissionResult.scoutsKilled || 0) > 0 && <p>{viewingMissionResult.scoutsKilled} scouts were killed; {viewingMissionResult.survivors || 0} returned.</p>}
-              <p className="scouting-result-next-step">{viewingMissionResult.status === "completed" ? "Continue to clear the fog of war and reveal the hex." : "Continue to return the hex to the fogged map so it can be scouted again."}</p>
-              <button className="primary-action" disabled={Boolean(viewingMissionId)} onClick={() => void acknowledgeViewedMissionResult()}>{viewingMissionId ? "Continuing…" : "Continue"}</button>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
 }
 
 function normalizeTapReveals(value: unknown): TapRevealPoint[] {

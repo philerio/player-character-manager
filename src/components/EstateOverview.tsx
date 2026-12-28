@@ -9,7 +9,6 @@ import {
   Mail,
   Map as MapIcon,
   Pencil,
-  ScrollText,
   Sword,
   Users,
   Wheat,
@@ -28,6 +27,7 @@ import { useTerritoryCommands } from "../app/useTerritoryCommands";
 import { PropertyArt } from "./PropertyArt";
 import { treasury } from "./HoldingCard";
 import { FoodShortfall } from "./SupplyPanel";
+import { TradeAgreements, pastAgreement } from "./TradeAgreements";
 import { HarvestPanel } from "./HarvestPanel";
 import { PopulationSummary } from "./CensusPanel";
 import { HoldingAccounts } from "./HoldingAccounts";
@@ -48,7 +48,7 @@ type OverviewProps = {
   record?: HoldingRecord;
   refresh: () => void;
   go: (page: Page) => void;
-  start: (task: "manage" | "recruit" | "missions") => void;
+  start: (task: "manage" | "recruit") => void;
 };
 const ongoing = (status: string) =>
   !["done", "cancelled", "denied"].includes(status);
@@ -189,7 +189,13 @@ export function EstateOverview(props: OverviewProps) {
           )}
           {row(<Coins />, "Rent and stores", () => go("Rent and stores"))}
           {row(<BookOpen />, "Monthly accounts", () => go("Monthly accounts"))}
-          {row(<ScrollText />, "Missions", () => start("missions"))}
+          {record && (
+            <Tithe
+              data={record}
+              controller={controller}
+              locked={!!data.land.timeLock || record.heldAt != null}
+            />
+          )}
           {(oldMap?.mapFileId ||
             oldMap?.mapUrl ||
             controller.territoryHexes.some(
@@ -362,7 +368,11 @@ type AccountProps = {
   refresh: () => void;
   controller: PropertyController;
 };
-function Tithe({ data, controller }: AccountProps) {
+function Tithe({
+  data,
+  controller,
+  locked,
+}: Pick<AccountProps, "data" | "controller"> & { locked: boolean }) {
   const commands = useTerritoryCommands(controller);
   const t = controller.territories.find(
     (t) =>
@@ -374,7 +384,11 @@ function Tithe({ data, controller }: AccountProps) {
       <input
         type="checkbox"
         checked={!!t.payChurchTithe}
-        disabled={controller.territorySyncing || controller.territoryDraftDirty}
+        disabled={
+          locked ||
+          controller.territorySyncing ||
+          controller.territoryDraftDirty
+        }
         onChange={(e) =>
           commands.onTitheChanged({
             ...t,
@@ -383,7 +397,7 @@ function Tithe({ data, controller }: AccountProps) {
           })
         }
       />
-      Pay church tithe
+      Pay church tithe · 10% of coin and goods rent
     </label>
   );
 }
@@ -439,38 +453,53 @@ export function EstateAccounts(props: AccountProps) {
         <>
           <h2>Food and trade</h2>
           <FoodShortfall key={data.territoryId} data={data} refresh={refresh} />
-          <h3>Trade agreements</h3>
-          {data.supplyPlan?.agreements.length ? (
-            <div className="estate-table trade-table">
-              <div>
-                <span>Partner</span>
-                <span>Terms</span>
-                <span>Status</span>
+          <TradeAgreements
+            key={"trade-" + data.territoryId}
+            heading="h3"
+            agreements={data.supplyPlan?.agreements ?? []}
+          >
+            {(items) => (
+              <div className="estate-table trade-table">
+                <div>
+                  <span>Partner</span>
+                  <span>Terms</span>
+                  <span>Status</span>
+                </div>
+                {items.map((a) => (
+                  <button key={a.id} onClick={() => trade(a.id)}>
+                    <b>{a.partner}</b>
+                    <span>
+                      {commodities[a.good].name} ·{" "}
+                      {a.buying ? "Import" : "Export"}
+                      <small>
+                        {a.amount.toLocaleString()}{" "}
+                        {commodities[a.good].unit === "lb"
+                          ? "lb"
+                          : "food units"}{" "}
+                        · {a.priceCp} cp each
+                      </small>
+                      {!pastAgreement(a) && (
+                        <small>
+                          {a.remaining == null
+                            ? "Until canceled"
+                            : a.remaining +
+                              (a.remaining === 1 ? " harvest" : " harvests")}
+                        </small>
+                      )}
+                    </span>
+                    <span>
+                      {pastAgreement(a)
+                        ? a.status
+                        : a.respond
+                          ? "Reply needed"
+                          : a.issueFunding || a.issue || a.status}
+                    </span>
+                    <ChevronRight size={17} />
+                  </button>
+                ))}
               </div>
-              {data.supplyPlan.agreements.map((a) => (
-                <button key={a.id} onClick={() => trade(a.id)}>
-                  <b>{a.partner}</b>
-                  <span>
-                    {commodities[a.good].name} ·{" "}
-                    {a.buying ? "Import" : "Export"}
-                    <small>
-                      {a.remaining == null
-                        ? "Until canceled"
-                        : a.remaining + " harvests"}
-                    </small>
-                  </span>
-                  <span>
-                    {a.respond
-                      ? "Reply needed"
-                      : a.issueFunding || a.issue || a.status}
-                  </span>
-                  <ChevronRight size={17} />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p>No trade agreements.</p>
-          )}
+            )}
+          </TradeAgreements>
           <button className="estate-link" onClick={() => trade()}>
             <Mail size={17} />
             Manage trade agreements
@@ -490,7 +519,6 @@ export function EstateAccounts(props: AccountProps) {
             tithe={data.payChurchTithe}
             fields={data.capacity?.fields}
           />
-          {!locked && data.heldAt == null && <Tithe {...props} />}
         </>
       )}
       {page === "Monthly accounts" && (

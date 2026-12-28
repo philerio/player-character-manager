@@ -67,6 +67,28 @@ try {
     order: { op: "setup", pending: false },
     commandId: crypto.randomUUID(),
   });
+  // Exercise each choice roll with the same saved daily offer in this disposable campaign.
+  const { offer } = await app.call("territory.recruitment.roll", {
+    sessionToken: player,
+    territoryId,
+    characterId,
+    commandId: "missile-roll",
+  });
+  const setOffer = (percentileRoll, soldierType) =>
+    app.db
+      .prepare("UPDATE records SET data=? WHERE kind='recruitment' AND id=?")
+      .bind(
+        JSON.stringify({
+          ...offer,
+          soldierType,
+          percentileRoll,
+          quantityRoll: 5,
+          quantity: 1,
+          wageGpPerSoldier: "",
+        }),
+        offer.offerId,
+      )
+      .run();
   await checkWorld(
     app,
     "player",
@@ -77,13 +99,17 @@ try {
       await ui.absent(".territory-card-actions");
       await ui.click(".estate-card", "Alder Wood");
       await ui.find(".estate-totals", "400 gp");
+      await ui.find(".estate-tithe", "Pay church tithe");
+      assert.doesNotMatch(
+        await ui.evaluate(
+          () => document.querySelector(".estate-overview").innerText,
+        ),
+        /Missions/,
+      );
       await ui.click(".estate-link", "Rename");
       await ui.input('[aria-label="Holding name"]', "Summer Wood");
       await ui.click(".estate-rename button", "Save name");
       await ui.find(".estate-name", "Summer Wood");
-      await ui.click(".estate-action", "Recruit Fighting Men");
-      await ui.find(".territory-management-modal", "Available Fighting Men");
-      await ui.click(".territory-management-modal .modal-close");
       await ui.click(".estate-nav button", "Map");
       await ui.find(".land-options", "Clear woodland");
       await ui.absent(
@@ -195,9 +221,16 @@ try {
       await ui.input(".estate-nav select", "Monthly accounts");
       await ui.find(".estate-accounts", "Add monthly bill");
       await ui.find(".income-statement", "Net income");
-      await ui.absent(".statement-line");
-      await ui.click(".statement-total button", "Income");
-      await ui.find(".statement-line", "Silver dues");
+      if (
+        await ui.evaluate(
+          () =>
+            document
+              .querySelector(".statement-total button")
+              .getAttribute("aria-expanded") === "false",
+        )
+      )
+        await ui.click(".statement-total button", "Income");
+      await ui.find(".statement-line", "rent");
       await ui.click(".statement-total button", "Expenses");
       await ui.find(".statement-line", "No expenses this period.");
       for (const w of [320, 390, 1440]) {
@@ -212,15 +245,153 @@ try {
       }
       await ui.absent(".estate-accounts button[aria-label^=Unassign]");
       await ui.input(".estate-nav select", "Food and trade");
-      await ui.click(".estate-accounts .estate-link", "Open Diplomacy");
+      await ui.click(
+        ".estate-accounts .estate-link",
+        "Manage trade agreements",
+      );
       await ui.find(".holding-desk", "Summer Wood");
       await ui.find(".holding-desk", "New agreement");
-      await ui.resize(320);
+      await ui.click(".supply-panel button", "New agreement");
+      await ui.input('.supply-panel input[type="number"]', "100");
+      await ui.click(".supply-panel button", "Establish agreement");
+      await ui.click("[data-agreement] button", "Cancel agreement");
+      await ui.click("[data-agreement] button", "Confirm cancellation");
+      await ui.find(
+        ".holding-desk .trade-agreements",
+        "No active trade agreements.",
+      );
+      await ui.absent("[data-agreement]");
+      await ui.click(".holding-desk .trade-heading button", "Trade history");
+      await ui.find("[data-agreement] .trade-status", "canceled");
+      await ui.absent("[data-agreement] button");
+      await ui.click(
+        ".holding-desk .trade-heading button",
+        "Back to agreements",
+      );
+      await ui.absent("[data-agreement]");
+      await ui.click('[aria-label="Close inbox"]');
+      await ui.find(".trade-agreements", "No active trade agreements.");
+      await ui.absent(".trade-table button");
+      await ui.click(".trade-heading button", "Trade history");
+      await ui.find(".trade-table button", "canceled");
+      for (const w of [1366, 320]) {
+        await ui.resize(w);
+        await ui.evaluate(() =>
+          document
+            .querySelector(".trade-agreements")
+            .scrollIntoView({ block: "center" }),
+        );
+        await ui.capture("Trade-history-" + w, ".trade-agreements");
+      }
+      await ui.click(".trade-table button", "canceled");
+      await ui.find(".holding-desk [data-agreement] .trade-status", "canceled");
+      await ui.click(
+        ".holding-desk .trade-heading button",
+        "Back to agreements",
+      );
+      await ui.absent("[data-agreement]");
+      await ui.click('[aria-label="Close inbox"]');
+      await ui.resize(1366);
+      await ui.click(".estate-nav button", "Overview");
+      const chooseType = ".recruitment-force-field select";
+      const checkChoices = async (roll, category, expected) => {
+        await setOffer(roll, "Select any type of " + category);
+        await ui.click(".estate-action", "Recruit Fighting Men");
+        await ui.find(".territory-management-modal", "Available Fighting Men");
+        await ui.click(
+          ".recruitment-section button",
+          "Roll for Available Soldiers",
+        );
+        await ui.find(".recruitment-result", "d100 " + roll);
+        await ui.find(chooseType);
+        assert.deepEqual(
+          await ui.evaluate(
+            (sel) =>
+              Array.from(document.querySelector(sel).options, (o) => o.value),
+            chooseType,
+          ),
+          expected,
+        );
+      };
+      const dismiss = async () => {
+        await ui.click(".territory-management-modal .modal-close");
+        await ui.find("body:not(:has(.territory-management-modal))");
+      };
+      await checkChoices(91, "footman", [
+        "footman, heavy",
+        "footman, light",
+        "footman, pikeman",
+      ]);
+      await ui.input(chooseType, "footman, pikeman");
+      await ui.find(".recruitment-result", "3 gp each");
+      await dismiss();
+      await checkChoices(97, "horseman", [
+        "horseman, archer",
+        "horseman, crossbowman",
+        "horseman, heavy",
+        "horseman, light",
+        "horseman, medium",
+      ]);
+      await ui.input(chooseType, "horseman, medium");
+      await ui.find(".recruitment-result", "4 gp each");
+      await dismiss();
+      await checkChoices(100, "specialist or leader", [
+        "artillerist",
+        "sapper/miner",
+        "captain",
+        "lieutenant",
+      ]);
+      await ui.input(chooseType, "captain");
+      await ui.find(".recruitment-result", "Special wage");
+      await ui.absent(".recruit-payment");
+      await ui.input(chooseType, "sapper/miner");
+      await ui.find(".recruitment-result", "4 gp each");
+      await dismiss();
+      await checkChoices(89, "missile troop", [
+        "archer (longbow)",
+        "archer (shortbow)",
+        "crossbowman",
+        "horseman, archer",
+        "horseman, crossbowman",
+        "slinger",
+      ]);
+      await ui.input(chooseType, "crossbowman");
+      await ui.find(".recruitment-result", "2 gp each");
+      await ui.input(
+        '.recruitment-section input[placeholder="Choose fighting force name"]',
+        "Crossbow Guard",
+      );
+      const gear = ".recruitment-equipment-list label:nth-child(2) select";
+      await ui.input(gear, "Crossbow, heavy");
+      await ui.input(gear, "Spear");
+      await ui.find(".recruit-payment", "Summer Wood treasury");
+      await ui.find(".recruit-payment", "After purchase 379 gp");
+      await ui.absent('.recruit-payment option[value="wallet"]');
+      for (const w of [390, 1366]) {
+        await ui.resize(w);
+        await ui.capture("Recruitment-" + w, ".recruitment-section");
+        await ui.evaluate(() =>
+          document
+            .querySelector(".recruit-payment")
+            .scrollIntoView({ block: "center" }),
+        );
+        await ui.capture("Payment-" + w, ".recruit-payment");
+      }
+      await ui.click(
+        ".recruitment-decision-actions button",
+        "Recruit 1 Soldier",
+      );
+      await ui.find(".estate-totals", "379 gp");
+      await ui.find("body:not(:has(.territory-management-modal))");
+      await ui.input(".estate-nav select", "Monthly accounts");
+      await ui.click(".statement-total button", "Expenses");
+      await ui.find(".statement-line", "Recruit equipment");
+      await ui.find(".statement-line", "420 sp");
     },
     "territories-ui",
   );
   console.log(
-    "Territories · renamed holding, mobile selection, review, submission, filters, accounts and trade passed",
+    "Territories · renamed holding, mobile selection, review, submission, filters, accounts, trade and treasury recruitment passed",
   );
 } finally {
   await app.close();

@@ -69,9 +69,30 @@ export type RentRow = ReturnType<typeof rentRow>;
 // Illustrative farm-gate values, in copper per person-day or pound.
 // A market quote for fruit does not change the four assessed crops.
 // A common pasture yields 9,125 food units and 140 lb of wool.
-// At 65 cp/lb that is 18,225 cp per year, close to cereal's 18,250 cp.
-export const trialPrices = { grain: 1, pastureFood: 1, cotton: 100, wool: 65 };
+// Meat at 2 cp/unit matches a cereal field's 18,250 cp before wool.
+export const trialPrices = { grain: 1, pastureFood: 2, cotton: 100, wool: 65 };
 type Produce = Record<keyof typeof trialPrices, number>;
+
+// Use the same annual allowance for the weavers and the export book.
+// Count hundredths of a pound before separating local use from surplus.
+export function textileBalance(
+  good: "wool" | "cotton",
+  residents: number,
+  produced: number,
+  owed: number,
+) {
+  const supply = Math.max(
+    0,
+    Math.round(produced * 100) - Math.round(owed * 100),
+  );
+  const perResident = good === "wool" ? 100 : 25;
+  const demand = residents * perResident;
+  return {
+    localHundredths: Math.min(supply, demand),
+    perResident,
+    surplus: (supply - demand) / 100,
+  };
+}
 export type RentOrder = {
   op: "rent";
   today: number;

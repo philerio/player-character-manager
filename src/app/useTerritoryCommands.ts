@@ -2,10 +2,7 @@ import { territoryHexKey } from "./territoryRules";
 
 import {
   loadSheetData,
-  completeScoutingMissionForTesting,
-  promoteScoutingSerjeants,
   type SheetScoutingMission,
-  type SheetCustomMission,
   type SheetTerritoryHex,
 } from "../google-sheets-api";
 import { localMissionStamp, loadTerritoryDraft } from "./territoryStorage";
@@ -320,137 +317,6 @@ export function useTerritoryCommands(controller: CommandContext) {
     );
   };
 
-  const onCreateCustomMission: TerritoryProps["onCreateCustomMission"] = async (
-    input,
-  ) => {
-    const {
-      selectedCharacter,
-      retainers,
-      queueTerritoryOperation,
-      customMissions,
-    } = controller;
-
-    if (!selectedCharacter) throw new Error("Select a character first.");
-    const localMissionId = `local-${crypto.randomUUID()}`;
-    const now = localMissionStamp();
-    const forceNames = new Map(
-      retainers
-        .filter((item) => item.type === "force")
-        .map((item) => [item.retainerId, item.name]),
-    );
-    const localMission: SheetCustomMission = {
-      missionId: localMissionId,
-      characterId: selectedCharacter.characterId,
-      territoryId: input.territoryId,
-      objective: input.objective,
-      missionLocation: input.missionLocation,
-      startDate: input.startDate,
-      durationDays: input.durationDays,
-      allocations: input.allocations.map((allocation) => ({
-        ...allocation,
-        forceName: forceNames.get(allocation.retainerId) || "Fighting force",
-      })),
-      men: input.allocations.reduce(
-        (sum, allocation) => sum + Number(allocation.men || 0),
-        0,
-      ),
-      status: "scheduled",
-      officerRetainerId: input.officerRetainerId,
-      additionalNotes: input.additionalNotes,
-      createdAt: now,
-    } as SheetCustomMission;
-    queueTerritoryOperation(
-      {
-        id: crypto.randomUUID(),
-        kind: "custom-start",
-        localMissionId,
-        territoryId: input.territoryId,
-        objective: input.objective,
-        missionLocation: input.missionLocation,
-        startDate: input.startDate,
-        durationDays: input.durationDays,
-        allocations: input.allocations,
-        officerRetainerId: input.officerRetainerId,
-        additionalNotes: input.additionalNotes,
-      },
-      { customMissions: [localMission, ...customMissions] },
-    );
-  };
-
-  const onCompleteScoutingForTesting: TerritoryProps["onCompleteScoutingForTesting"] =
-    async (missionId) => {
-      const {
-        selectedCharacter,
-        setScoutingMissions,
-        scoutingMissions,
-        setTerritories,
-        territories,
-        setTerritoryHexes,
-        territoryHexes,
-      } = controller;
-
-      if (!selectedCharacter) return;
-      const result = await completeScoutingMissionForTesting({
-        characterId: selectedCharacter.characterId,
-        missionId,
-      });
-      // Reveal immediately from the authoritative completion response.
-      // The following bootstrap refresh supplies population/hex changes.
-      setScoutingMissions((items) =>
-        items.map((mission) =>
-          mission.missionId === result.mission.missionId
-            ? {
-                ...mission,
-                ...result.mission,
-                allocations:
-                  result.mission.allocations || mission.allocations || [],
-              }
-            : mission,
-        ),
-      );
-      const data = await loadSheetData(selectedCharacter.characterId);
-      setScoutingMissions(data.scoutingMissions || []);
-      setTerritories(data.territories || []);
-      setTerritoryHexes(data.territoryHexes || []);
-    };
-
-  const onPromoteScoutingSerjeants: TerritoryProps["onPromoteScoutingSerjeants"] =
-    async (missionId) => {
-      const {
-        selectedCharacter,
-        platinum,
-        gold,
-        silver,
-        copper,
-        applySystemWalletTransactionLocally,
-        setScoutingMissions,
-        scoutingMissions,
-        selectedCharacterIdRef,
-        setRetainers,
-        retainers,
-        setRetainerDraftDirty,
-      } = controller;
-
-      if (!selectedCharacter) return;
-      const promotionResult = await promoteScoutingSerjeants({
-        characterId: selectedCharacter.characterId,
-        missionId,
-        walletBalance: { pp: platinum, gp: gold, sp: silver, cp: copper },
-      });
-      applySystemWalletTransactionLocally(promotionResult.transaction);
-      const data = await loadSheetData(selectedCharacter.characterId);
-      setScoutingMissions(data.scoutingMissions || []);
-      {
-        const localDraft = loadRetainerDraft(selectedCharacterIdRef.current);
-        if (localDraft) {
-          setRetainers(localDraft.retainers);
-          setRetainerDraftDirty(true);
-        } else {
-          setRetainers(data.retainers || []);
-        }
-      }
-    };
-
   const onViewScoutingResults: TerritoryProps["onViewScoutingResults"] = async (
     missionId,
   ) => {
@@ -477,23 +343,6 @@ export function useTerritoryCommands(controller: CommandContext) {
     );
     return optimisticMission;
   };
-
-  const onDismissScoutingResult: TerritoryProps["onDismissScoutingResult"] =
-    async (missionId) => {
-      const { selectedCharacter, scoutingMissions, queueTerritoryOperation } =
-        controller;
-
-      if (!selectedCharacter) return;
-      const nextMissions = scoutingMissions.map((mission) =>
-        mission.missionId === missionId
-          ? { ...mission, dismissedAt: new Date().toISOString() }
-          : mission,
-      );
-      queueTerritoryOperation(
-        { id: crypto.randomUUID(), kind: "scouting-dismiss", missionId },
-        { scoutingMissions: nextMissions },
-      );
-    };
 
   const onSaveHex: TerritoryProps["onSaveHex"] = async (input) => {
     const { selectedCharacter, territoryHexes, queueTerritoryOperation } =
@@ -566,11 +415,7 @@ export function useTerritoryCommands(controller: CommandContext) {
     onEdit,
     onRevealHex,
     onStartScouting,
-    onCreateCustomMission,
-    onCompleteScoutingForTesting,
-    onPromoteScoutingSerjeants,
     onViewScoutingResults,
-    onDismissScoutingResult,
     onSaveHex,
   };
 }

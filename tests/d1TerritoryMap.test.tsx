@@ -28,7 +28,6 @@ function renderTerritory(
       actions={territoryActions}
       territories={[territory]}
       fightingForces={[]}
-      officerRetainers={[]}
       scoutingMissions={[]}
       customMissions={[]}
       territoryHexes={[]}
@@ -45,11 +44,7 @@ function renderTerritory(
       onEdit={vi.fn()}
       onRevealHex={vi.fn()}
       onStartScouting={vi.fn()}
-      onCreateCustomMission={vi.fn()}
-      onCompleteScoutingForTesting={vi.fn()}
-      onPromoteScoutingSerjeants={vi.fn()}
       onViewScoutingResults={vi.fn()}
-      onDismissScoutingResult={vi.fn()}
       onSaveHex={vi.fn()}
       onRecruitmentComplete={vi.fn()}
       onFieldAllocationSaved={vi.fn()}
@@ -128,9 +123,11 @@ it("reads the selected holding once for income, rejecting mismatched land and ex
     ".territory-income-grid",
   )!.textContent;
   // 620 taxable hamlet residents at 40% and 60 thorp residents at 30%.
-  expect(amounts).toContain((1862).toLocaleString() + " sp");
-  expect(screen.getByText(/1,775 sp short/)).toBeTruthy();
-  expect(amounts).toContain((1123).toLocaleString() + " sp");
+  expect(amounts).toContain((3239.667).toLocaleString() + " sp");
+  expect(
+    screen.getByText(/1,520.333 sp in goods and 1,377.667 sp in coin/),
+  ).toBeTruthy();
+  expect(amounts).toContain((1520.333).toLocaleString() + " sp");
   expect(amounts).not.toContain("gp");
   expect(screen.queryByText(/deposited on the last day/)).toBeNull();
 });

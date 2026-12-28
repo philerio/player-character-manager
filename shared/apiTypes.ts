@@ -1134,6 +1134,7 @@ export type Operations = {
     Territory,
     {
       offer: TerritoryRecruitmentOffer;
+      funds?: import("./recruitment").RecruitmentFunds;
       consumed?: boolean;
     }
   >;
@@ -1144,6 +1145,7 @@ export type Operations = {
   "territory.recruitment.complete": Operation<
     Territory & {
       offerId: string;
+      treasuryId?: string;
       forceId?: string;
       newForceName?: string;
       chosenSoldierType?: string;

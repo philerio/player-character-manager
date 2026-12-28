@@ -9,6 +9,9 @@ import {
   foodThrough,
   type FoodFlow,
   type FoodReport,
+  type ReserveDelivery,
+  creditedReserve,
+  reserveInstallment,
   campaignMonth,
   type AttractionOrder,
   type FoodCheckpoint,
@@ -43,6 +46,7 @@ export type HouseholdRecord = {
   owner?: FoodCheckpoint;
   dm?: FoodCheckpoint;
   flows?: FoodFlow[];
+  reserves?: ReserveDelivery[];
   lastMonth?: FoodReport;
   accounts?: import("../shared/holdingAccounts").AccountState;
   rentSnapshot?: {
@@ -84,6 +88,8 @@ function rebase(
     plan.count = { ...plan.count, day: now.today - elapsed, harvest: now.next };
   }
   const wait = now.today - then.today;
+  for (const r of stored.reserves ?? [])
+    r.start += campaignMonth(now.today) - campaignMonth(then.today);
   for (const flow of stored.flows ?? []) flow.day += wait;
   for (const previous of [stored.owner, stored.dm]) {
     if (!previous) continue;
@@ -241,12 +247,33 @@ export function holdingForecast(
     );
   }
   const label = (day: number) => harvestLabel(calendar, day);
+  const deliveries = stored.reserves?.filter((r) => !r.paused) ?? [];
+  const upcoming = campaignMonth(
+    f.today + (stored.lastMonth?.date === label(f.today) ? 1 : 0),
+  );
   return {
     ...f,
+    reserveDue: deliveries.reduce(
+      (n, r) => n + reserveInstallment(r, upcoming),
+      0,
+    ),
+    reserveRemaining: deliveries.reduce(
+      (n, r) => n + r.units - creditedReserve(r),
+      0,
+    ),
     exported: previous?.harvest === window.next ? previous.exported : undefined,
     cropYear,
     annualBasisPoints,
     lastMonth: stored.lastMonth,
+    deliveredThisMonth: (stored.flows ?? []).reduce(
+      (n, r) =>
+        r.amount > 0 &&
+        r.day <= f.today &&
+        campaignMonth(r.day) === campaignMonth(f.today)
+          ? n + r.amount
+          : n,
+      0,
+    ),
     growthRoom: projectedRoom(),
     attraction:
       attraction && elapsed >= 0 && elapsed < attraction.months

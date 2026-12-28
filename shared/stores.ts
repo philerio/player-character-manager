@@ -29,6 +29,7 @@ export type StoredLine = LotRef & {
   available: number;
   committed: number;
   reserve: number | "all";
+  stockpilePercent?: number;
   projectLb?: number;
 };
 export type StoreView = {
@@ -46,7 +47,11 @@ export type StoreRoute = {
   via: string;
 };
 export type StoreAction =
-  | { action: "stockPolicy"; lot: LotRef; keep: number | "all" }
+  | {
+      action: "stockPolicy";
+      lot: LotRef;
+      keep: number | "all" | { percent: number };
+    }
   | { action: "resolveStock"; id: string; used: number; note: string }
   | ({ lot: LotRef; amount: number } & (
       | {
@@ -99,6 +104,21 @@ export function validAmount(good: StoreGood, n: number) {
     n <= 100000000 &&
     Number.isSafeInteger(n * (isMineral(good) ? 5 : 1))
   );
+}
+// Only unallocated goods are in the trade inventory. Sell whole units,
+// leaving fractional remainders with the manor.
+export function saleQuantity(
+  available: number,
+  reserve: number | "all",
+  percent?: number,
+) {
+  const amount =
+    percent != null
+      ? (available * (100 - percent)) / 100
+      : reserve === "all"
+        ? 0
+        : available - reserve;
+  return Math.max(0, Math.floor(amount + 1e-8));
 }
 export const roundStock = (n: number) => Math.round(n * 100) / 100;
 export function sameLot(a: LotRef, b: LotRef) {
