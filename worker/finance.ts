@@ -39,6 +39,7 @@ import {
   purseValueInCopper,
   recurringOccurrenceDate,
 } from "../shared/coins";
+import { campaignDay } from "../shared/worldClock";
 
 const coins = Object.keys(coinValueInCopper) as CoinType[];
 import {
@@ -579,7 +580,7 @@ export function gamePayment(
   });
 }
 function due(book: Book) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = campaignDay();
   const transactions: Row[] = [];
   let balance = book.balance;
   let blocked = false;

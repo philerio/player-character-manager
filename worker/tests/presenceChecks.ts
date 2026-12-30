@@ -340,6 +340,39 @@ export function checkPresence(
     expect((await route(player, g4)).status).toBe(409);
   });
   it("09.5 restricts named travel and local paths to the walking PC's actual observations", async () => {
+    // Sight-memory rows stamp saved_ms from SQLite's real clock, while walks use
+    // Date.now(). Start at the next 08:00 Eastern so the six-mile walk finishes
+    // before 17:00 and the later visit is newer than the table reports.
+    const started = Date.now();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let morning = started;
+    for (let dayOffset = 0; dayOffset < 3; dayOffset++) {
+      const probe = new Date(started + dayOffset * 86400000);
+      const ymd = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/New_York",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(probe);
+      for (const utcHour of [12, 13]) {
+        const candidate = Date.parse(
+          `${ymd}T${String(utcHour).padStart(2, "0")}:00:00Z`,
+        );
+        const hour = Number(
+          new Intl.DateTimeFormat("en-US", {
+            timeZone: "America/New_York",
+            hour: "numeric",
+            hourCycle: "h23",
+          }).format(new Date(candidate)),
+        );
+        if (hour === 8 && candidate > started) {
+          morning = candidate;
+          dayOffset = 3;
+          break;
+        }
+      }
+    }
+    vi.setSystemTime(morning);
     const { dm, player, ready, sqlite } = await setup();
     await ready();
     await (await walletSession()).read();
@@ -447,6 +480,7 @@ export function checkPresence(
       });
     expect((await divert("5.4")).data.path).toEqual(["4.4", "5.4"]);
     expect((await divert("4.5")).status).toBe(400);
+    vi.setSystemTime(inTransit.walk.arrival);
     expect(await advanceWalks(context().db, inTransit.walk.arrival)).toBe(0);
     expect((await read(player)).data.current).toEqual(destination);
     // Walking through 5.4 updates stale ground without exposing its hidden site.

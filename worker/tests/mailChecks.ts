@@ -126,7 +126,12 @@ export function checkMail(
         version: 1,
       });
       expect(entries[0]).not.toHaveProperty("body");
-      expect(await counts(b)).toEqual({ version: 1, unread: 1 });
+      expect(await counts(b)).toEqual({
+        version: 1,
+        unread: 1,
+        letters: 1,
+        reports: 0,
+      });
       expect(
         await master.first(changeDelivery(master, id, 1, "read", true)),
       ).toBeNull();
@@ -237,16 +242,36 @@ export function checkMail(
       expect(
         await a.first(changeDelivery(a, id, 1, "archived", true)),
       ).toBeNull();
-      expect(await counts(a)).toEqual({ version: 2, unread: 0 });
-      expect(await counts(b)).toEqual({ version: 1, unread: 1 });
+      expect(await counts(a)).toEqual({
+        version: 2,
+        unread: 0,
+        letters: 0,
+        reports: 0,
+      });
+      expect(await counts(b)).toEqual({
+        version: 1,
+        unread: 1,
+        letters: 0,
+        reports: 1,
+      });
       const another = await access("player");
-      expect(await counts(another)).toEqual({ version: 2, unread: 0 });
+      expect(await counts(another)).toEqual({
+        version: 2,
+        unread: 0,
+        letters: 0,
+        reports: 0,
+      });
       await another.run(changeDelivery(another, id, 2, "archived", true));
       expect(await page(a)).toEqual([]);
       expect(await page(a, true)).toHaveLength(1);
       await a.run(changeDelivery(a, id, 3, "archived", false));
       await a.run(changeDelivery(a, id, 4, "read", false));
-      expect(await counts(another)).toEqual({ version: 5, unread: 1 });
+      expect(await counts(another)).toEqual({
+        version: 5,
+        unread: 1,
+        letters: 0,
+        reports: 1,
+      });
       await expect(
         storeLetter(b, {
           threadId: "road",
@@ -265,7 +290,12 @@ export function checkMail(
         b = await access("other");
       const release = Date.now() + 60000;
       const id = await storeLetter(a, { ...letter(), releaseMs: release });
-      expect(await counts(b)).toEqual({ version: 0, unread: 0 });
+      expect(await counts(b)).toEqual({
+        version: 0,
+        unread: 0,
+        letters: 0,
+        reports: 0,
+      });
       expect(await threadPage(b, "road").first()).toBeNull();
       expect(await page(b)).toEqual([]);
       expect(await b.first(changeDelivery(b, id, 0, "read", true))).toBeNull();
@@ -288,7 +318,12 @@ export function checkMail(
       expect(await page(b)).toEqual([]);
       await releaseDueMail(fixture().db);
       expect(() => dispatch.run(due, next)).toThrow();
-      expect(await counts(b)).toEqual({ version: 1, unread: 1 });
+      expect(await counts(b)).toEqual({
+        version: 1,
+        unread: 1,
+        letters: 1,
+        reports: 0,
+      });
       expect((await page(b))[0].message_id).toBe(next);
       await expect(
         storeLetter(b, {
@@ -346,12 +381,22 @@ export function checkMail(
       expect(
         sqlite.prepare("SELECT 1 FROM mail_threads WHERE id='retry'").get(),
       ).toBeUndefined();
-      expect(await counts(a)).toEqual({ version: 1, unread: 1 });
+      expect(await counts(a)).toEqual({
+        version: 1,
+        unread: 1,
+        letters: 0,
+        reports: 1,
+      });
       const row = (await page(a))[0];
       await a.run(
         changeDelivery(a, Number(row.message_id), 1, "archived", true),
       );
-      expect(await counts(a)).toEqual({ version: 2, unread: 0 });
+      expect(await counts(a)).toEqual({
+        version: 2,
+        unread: 0,
+        letters: 0,
+        reports: 0,
+      });
       expect((await page(a, true))[0].read_ms).toBeNull();
       expect(before()).toEqual(original);
       await expect(
@@ -527,7 +572,12 @@ export function checkMail(
         };
       }
       expect(rows).toEqual(Array.from({ length: 51 }, (_, i) => 51 - i));
-      expect(await counts(b)).toEqual({ version: 51, unread: 51 });
+      expect(await counts(b)).toEqual({
+        version: 51,
+        unread: 51,
+        letters: 51,
+        reports: 0,
+      });
     });
   });
 }

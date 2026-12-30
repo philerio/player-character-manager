@@ -1547,6 +1547,20 @@ function failureMetadata(error: unknown) {
       : undefined;
   return { failure, ...(resource ? { resource } : {}) };
 }
+function queryHasSessionToken(url: URL) {
+  for (const key of url.searchParams.keys())
+    if (key.toLowerCase() === "sessiontoken") return true;
+  return false;
+}
+function bearerSessionToken(request: Request) {
+  const header = request.headers.get("Authorization") ?? "";
+  const match = /^Bearer ([^\s]+)$/i.exec(header.trim());
+  return match?.[1];
+}
+function applyBearerSession(request: Request, input: Data) {
+  const token = bearerSessionToken(request);
+  if (token) input.sessionToken = token;
+}
 export default {
   async scheduled(
     _event: ScheduledController,
@@ -1578,7 +1592,7 @@ export default {
       headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
       headers.set(
         "Access-Control-Allow-Headers",
-        `Content-Type, ${versionHeader}`,
+        `Content-Type, Authorization, ${versionHeader}`,
       );
       headers.set(
         "Access-Control-Expose-Headers",
@@ -1589,6 +1603,11 @@ export default {
       if (origin && !allowed.includes(origin))
         throw new ApiError(403, "Origin is not allowed.");
       const url = new URL(request.url);
+      if (queryHasSessionToken(url))
+        throw new ApiError(
+          400,
+          "Session tokens must not be sent in the URL. Use the Authorization header.",
+        );
       const isBot = url.pathname.startsWith("/campaign-bot/");
       if (isBot) {
         action = "campaign-bot";
@@ -1659,6 +1678,7 @@ export default {
         if (!input || typeof input !== "object" || Array.isArray(input))
           throw new ApiError(400, "Invalid JSON request.");
       }
+      if (!isBot) applyBearerSession(request, input);
       if (isBot) {
         return await campaignBot(
           env.DB,

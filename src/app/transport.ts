@@ -45,13 +45,18 @@ export function requestCampaign(
   const characterId = String(
     body.characterId || parsed.searchParams.get("characterId") || "",
   );
+  const requestHeaders = new Headers(options?.headers);
+  const bearer = requestHeaders.get("Authorization") ?? "";
   const scope = diagnosticsScope(
-    String(body.sessionToken || parsed.searchParams.get("sessionToken") || ""),
+    String(
+      body.sessionToken ||
+        (/^Bearer ([^\s]+)$/i.exec(bearer.trim())?.[1] ?? ""),
+    ),
   );
   const keyUrl = new URL(url);
   keyUrl.searchParams.delete("_");
-  const version = new Headers(options?.headers).get(versionHeader);
-  const key = (version ?? "legacy") + " " + keyUrl.toString();
+  const version = requestHeaders.get(versionHeader);
+  const key = (version ?? "legacy") + " " + bearer + " " + keyUrl.toString();
   const changesState =
     post &&
     (!isApiAction(action) ||

@@ -7272,6 +7272,7 @@ export function checkKnowledge(
     expect((await local(1)).data).toEqual({
       ok: true,
       role: "player",
+      mapped: false,
       hexId,
       characterId: pc,
       visit: 1,

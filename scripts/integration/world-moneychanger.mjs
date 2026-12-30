@@ -51,7 +51,8 @@ try {
     app,
     "player",
     async (ui) => {
-      await ui.locate("I5");await ui.click(".settlement-open", "Visit Damocles");
+      await ui.locate("I5");
+      await ui.click(".settlement-open", "Visit Damocles");
       await ui.click(".service-door", "Moneychanger");
       await ui.click(".visitor-service button", "Exchange currency");
       await ui.find(".counter-balances", "1,000 sp");

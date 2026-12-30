@@ -19,7 +19,7 @@ The local D1 client sends `X-Campaign-API: 1`. The Worker returns the supported 
 
 The unversioned route retains existing payloads and domain checks. GET without an action still checks health. The public club schedule uses GET and its signed-in counterpart uses POST. The separate image and OPTIONS routes are unchanged. The demo and Sheets adapters do not send D1 headers. The client accepts older replies without the new headers and rejects a conflicting version or action on a successful reply.
 
-The [client adapter](../../src/google-sheets-api.ts) adds the action and session, then routes through the [transport](../../src/app/transport.ts). GET uses query parameters. POST uses a JSON body. Avoid copying URLs, bodies, session tokens or setup secrets into logs. A session identifies the actor. The selected character, purse, treasury, mission or record identifies the target. The server resolves access for the actor independently of client-supplied names, IDs or role flags.
+The [client adapter](../../src/google-sheets-api.ts) adds the action and session, then routes through the [transport](../../src/app/transport.ts). GET uses query parameters for the action and other non-secret fields. The session token travels in the `Authorization: Bearer` header. POST uses a JSON body and also sends that header. The Worker rejects any request that puts a session token in the query string. Avoid copying URLs, bodies, session tokens or setup secrets into logs. A session identifies the actor. The selected character, purse, treasury, mission or record identifies the target. The server resolves access for the actor independently of client-supplied names, IDs or role flags.
 
 ## What can move money
 

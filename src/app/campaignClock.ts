@@ -1,4 +1,8 @@
-import { campaignZone } from "../../shared/worldClock";
+import {
+  campaignDay,
+  campaignZone,
+  nextCivilDay,
+} from "../../shared/worldClock";
 // Display only. The Worker checks deadlines independently on each job.
 let anchor: { epoch: number; elapsed: number } | undefined;
 let zone: string = campaignZone;
@@ -26,12 +30,9 @@ export function campaignNow() {
 }
 
 export function campaignDate() {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: zone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(campaignNow());
-  const part = (name: string) => parts.find((p) => p.type === name)!.value;
-  return [part("year"), part("month"), part("day")].join("-");
+  return campaignDay(campaignNow(), zone);
+}
+
+export function nextCampaignDate() {
+  return nextCivilDay(campaignDate());
 }

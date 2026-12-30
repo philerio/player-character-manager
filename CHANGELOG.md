@@ -17,6 +17,31 @@ Versions follow **major.database.update**, matching the version shown in the app
 package version in `package-lock.json` must match it. Documentation-only changes
 can be recorded under **Unreleased** without changing the displayed app version.
 
+## v2.0.3 — 2026-12-30
+
+Prepared for **version-2.0**. The live app is unchanged.
+
+- Recurring wallet charges, scheduled payments, overdue labels and the earliest
+  selectable payment date now follow the campaign’s Eastern calendar. Payments
+  due tomorrow stay scheduled through the evening, including clock changes.
+- Signed-in reads send the session in the Authorization header. The Worker
+  rejects session tokens in URLs and accepts the header from allowed origins.
+- Treasury access lists and land control snapshots preserve nested arrays when
+  SQLite returns JSON as text. The historical migration test now includes the
+  missing paused holdings view. Inbox and map tests reflect current behavior.
+- Updated Vite, Wrangler, Miniflare, Worker types and their locked dependencies.
+- The travel visibility test starts at 8 a.m. Eastern so the route finishes
+  during travel hours regardless of when the test runs.
+- Removed two unused scouting calls and formatted the integration helpers.
+
+Release the UI and Worker together. Older clients sending sessions in URLs
+must reload. No database migration, import or campaign reset is required.
+
+Local validation passed with 556 frontend tests, 744 Worker tests and 30
+backup tests. Both type checks, formatting, the build and the startup size
+check passed. Player and DM reads succeeded on a disposable local Worker
+and URL tokens were rejected. npm audit reported zero vulnerabilities.
+
 ## v2.0.2 — 2026-12-27
 
 Prepared for review on **version-2.0**. The live app is unchanged.

@@ -441,18 +441,19 @@ async function getCampaignAction<A extends ActionsFor<"GET">>(
   const url = new URL(SCRIPT_URL);
   url.searchParams.set("action", action);
   if (ACCESS_KEY) url.searchParams.set("accessKey", ACCESS_KEY);
-  if (action !== "auth.options")
-    url.searchParams.set("sessionToken", getSessionToken());
   for (const [key, value] of Object.entries(input))
-    if (value !== undefined) url.searchParams.set(key, String(value));
+    if (value !== undefined && key !== "sessionToken")
+      url.searchParams.set(key, String(value));
   // A read after a mutation must not join an older in-flight status request.
   if (fresh) url.searchParams.set("afterMutation", crypto.randomUUID());
   url.searchParams.set("_", String(Date.now()));
+  const token = action !== "auth.options" ? getSessionToken() : "";
   return campaignResult(
     await requestSheet(url.toString(), {
       method: "GET",
       cache: "no-store",
       redirect: "follow",
+      ...(token ? { headers: { Authorization: "Bearer " + token } } : {}),
     }),
     "Could not load the campaign.",
   );
@@ -532,7 +533,10 @@ export async function postSheetAction<
   const response = await requestSheet(SCRIPT_URL, {
     method: "POST",
     redirect: "follow",
-    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    headers: {
+      "Content-Type": "text/plain;charset=utf-8",
+      ...(token ? { Authorization: "Bearer " + token } : {}),
+    },
     body: JSON.stringify({
       ...payload,
       action,
@@ -807,18 +811,6 @@ export async function createCustomMission(
   input: ApiInput<"mission.custom.create">,
 ) {
   return postSheetAction("mission.custom.create", input);
-}
-
-export async function completeScoutingMissionForTesting(
-  input: ApiInput<"scouting.complete-test">,
-) {
-  return postSheetAction("scouting.complete-test", input);
-}
-
-export async function promoteScoutingSerjeants(
-  input: ApiInput<"scouting.promote-serjeants">,
-) {
-  return postSheetAction("scouting.promote-serjeants", input);
 }
 
 export async function viewScoutingMissionResults(

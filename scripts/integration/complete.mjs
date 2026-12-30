@@ -239,7 +239,8 @@ export async function completePreview(app, dm) {
   await dm.find(".roster-entry:nth-of-type(48)");
   assert(
     await dm.evaluate(
-      () => document.querySelectorAll(".dm-entry .roster-preview").length === 48,
+      () =>
+        document.querySelectorAll(".dm-entry .roster-preview").length === 48,
     ),
   );
   await dm.searchRoster("Test other");

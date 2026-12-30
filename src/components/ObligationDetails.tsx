@@ -3,11 +3,11 @@ import type { ObligationDecision } from "../../shared/apiTypes";
 import { useState, useEffect, type FormEvent } from "react";
 import {
   denominations,
-  utcToday,
   type Obligation,
   type ObligationHistory,
   type ObligationEvent,
 } from "../../shared/obligations";
+import { campaignDate, nextCampaignDate } from "../app/campaignClock";
 import { permitsTransfer } from "../../shared/accounts";
 import type { CoinBalances } from "../../shared/coins";
 import type {
@@ -263,7 +263,7 @@ export function ObligationItem({
   ];
   const source = sources.find((a) => a.id === sourceId);
   const active = o.status === "open" || o.status === "pending";
-  const overdue = active && o.dueDate && o.dueDate < utcToday();
+  const overdue = active && o.dueDate && o.dueDate < campaignDate();
   const amount = money(o.remaining);
   const context =
     amount +
@@ -372,7 +372,7 @@ export function ObligationItem({
             {o.dueDate}
           </span>
         )}
-        {o.scheduledFor && " · Scheduled " + o.scheduledFor + " UTC"}
+        {o.scheduledFor && " · Scheduled " + o.scheduledFor}
       </small>
       {pending ? (
         <div
@@ -514,13 +514,11 @@ export function ObligationItem({
           {form === "schedule" ? (
             <>
               <label>
-                Payment date (UTC)
+                Payment date
                 <input
                   type="date"
                   name="date"
-                  min={new Date(Date.now() + 86400000)
-                    .toISOString()
-                    .slice(0, 10)}
+                  min={nextCampaignDate()}
                   required
                 />
               </label>

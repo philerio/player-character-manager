@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
-import {
-  type ObligationList,
-  denominations,
-  utcToday,
-} from "../../shared/obligations";
+import { type ObligationList, denominations } from "../../shared/obligations";
+import { campaignDate } from "../app/campaignClock";
 import type { CoinBalances } from "../../shared/coins";
 import { postSheetAction } from "../google-sheets-api";
 import { captureSession } from "../app/services/campaign";
@@ -86,7 +83,7 @@ export function FinancialRequests({
           )}
           {list.items.map((o) => {
             const pending = o.status === "pending";
-            const overdue = !closed && o.dueDate && o.dueDate < utcToday();
+            const overdue = !closed && o.dueDate && o.dueDate < campaignDate();
             const direction = o.removed
               ? "Payment leaves play"
               : o.owed
@@ -119,7 +116,7 @@ export function FinancialRequests({
                       {o.dueDate}
                     </span>
                   )}
-                  {o.scheduledFor && " · Scheduled " + o.scheduledFor + " UTC"}
+                  {o.scheduledFor && " · Scheduled " + o.scheduledFor}
                 </p>
                 <History
                   id={o.id}

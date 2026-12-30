@@ -69,6 +69,32 @@ function civilMoment(timeZone: string, ms: number): WorldMoment {
 }
 
 export const civilDayMs = 86400000;
+
+// Civil YYYY-MM-DD in the campaign zone. UTC dates roll forward in the
+// Eastern evening, so finance and due dates must not use toISOString().
+export function campaignDay(
+  at: number | Date = Date.now(),
+  timeZone: string = campaignZone,
+): string {
+  const ms = at instanceof Date ? at.getTime() : at;
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .formatToParts(ms)
+      .map((part) => [part.type, part.value]),
+  );
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
+export function nextCivilDay(day: string): string {
+  return new Date(Date.parse(day + "T00:00:00Z") + civilDayMs)
+    .toISOString()
+    .slice(0, 10);
+}
 type DateCalendar = Pick<
   WorldCalendar,
   "zone" | "epochYear" | "startYear" | "months" | "era"

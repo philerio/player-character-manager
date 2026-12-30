@@ -107,7 +107,8 @@ it("uses the actual singular mutation response path", () => {
   });
 });
 it("captures response diagnostics in transport and clears them after a valid retry", async () => {
-  const url = `https://campaign.test/?action=retainer-status&characterId=${data.selectedCharacterId}&sessionToken=${token}`;
+  const url = `https://campaign.test/?action=retainer-status&characterId=${data.selectedCharacterId}`;
+  const auth = { headers: { Authorization: "Bearer " + token } };
   const send = vi
     .fn()
     .mockResolvedValueOnce(
@@ -124,25 +125,25 @@ it("captures response diagnostics in transport and clears them after a valid ret
         retainers: data.retainers,
       }),
     );
-  await expect(requestCampaign(url, undefined, send)).rejects.toMatchObject({
+  await expect(requestCampaign(url, auth, send)).rejects.toMatchObject({
     code: "validation",
   });
   expect(getDataIssues(scope, data.selectedCharacterId)).toHaveLength(1);
   expect(getDataIssues(scope, data.selectedCharacterId)[0].action).toBe(
     "retainer-status",
   );
-  await requestCampaign(url, undefined, send);
+  await requestCampaign(url, auth, send);
   expect(getDataIssues(scope, data.selectedCharacterId)).toEqual([]);
 });
 it("isolates characters and sessions and excludes credentials, emails and raw values from reports", async () => {
   const secret = "SESSION_SECRET_VALUE";
   const secretScope = diagnosticsScope(secret);
   expect(secretScope).not.toContain(secret);
-  const url = `https://campaign.test/?action=retainer-status&characterId=${data.selectedCharacterId}&sessionToken=${token}&accessKey=ACCESS_SECRET_VALUE`;
+  const url = `https://campaign.test/?action=retainer-status&characterId=${data.selectedCharacterId}&accessKey=ACCESS_SECRET_VALUE`;
   await expect(
     requestCampaign(
       url,
-      undefined,
+      { headers: { Authorization: "Bearer " + token } },
       vi.fn().mockResolvedValue(
         Response.json({
           ok: true,

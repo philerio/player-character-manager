@@ -132,8 +132,8 @@ const snapshot = `SELECT json_array(t.character_id,t.active,
  (SELECT max(id) FROM geo_sight_facts WHERE hex_id=l.hex_id),
  (SELECT max(id) FROM geo_land_log WHERE hex_id=l.hex_id),
  (SELECT max(id) FROM geo_census_log WHERE hex_id=l.hex_id),
- (SELECT json_group_array(json_array(g.territory_id,g.cell_key,g.since_ms,g.character_id,
-  (SELECT revision FROM campaign_clocks WHERE character_id=g.character_id))) FROM geo_domain_cells g WHERE g.hex_id=l.hex_id),
+ json((SELECT json_group_array(json_array(g.territory_id,g.cell_key,g.since_ms,g.character_id,
+  (SELECT revision FROM campaign_clocks WHERE character_id=g.character_id))) FROM geo_domain_cells g WHERE g.hex_id=l.hex_id)),
  (SELECT revision FROM account_totals WHERE account_id=(SELECT id FROM finance_accounts WHERE entity_id=t.id AND kind='territory' AND slot='primary')),
  (SELECT value FROM settings WHERE key='jobs.household.'||json_array(t.character_id,t.id,l.hex_id))
  ) AS version FROM territories t JOIN geo_territories l ON l.territory_id=t.id WHERE t.id=?`;

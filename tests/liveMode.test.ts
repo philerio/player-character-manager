@@ -19,7 +19,10 @@ it("uses the existing transport and unprefixed session storage in live mode", as
   await api.loadSheetData("demo-character");
   const url = new URL(String(network.mock.calls[0][0]));
   expect(url.origin).toBe("https://live.example.invalid");
-  expect(url.searchParams.get("sessionToken")).toBe("live-session");
+  expect(url.searchParams.has("sessionToken")).toBe(false);
+  expect(
+    new Headers(network.mock.calls[0][1]?.headers).get("Authorization"),
+  ).toBe("Bearer live-session");
   expect(url.searchParams.get("characterId")).toBe("demo-character");
   api.clearSession();
   expect(window.localStorage.getItem("pcm-session-token")).toBeNull();

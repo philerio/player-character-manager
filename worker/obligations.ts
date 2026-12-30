@@ -5,7 +5,7 @@ import { permitsTransfer } from "../shared/accounts";
 import { expenseId, expenseName } from "../shared/progression";
 import {
   denominations,
-  utcToday,
+  campaignToday,
   validDay,
   type Obligation,
   type ObligationEvent,
@@ -286,14 +286,14 @@ export async function changeObligation(
       else if (kind === "unschedule" && state.scheduled_for) schedule = null;
       else if (kind === "schedule" && !state.scheduled_for) {
         if (player.id !== me.owner) throw denied();
-        if (!validDay(input.date) || input.date <= utcToday())
+        if (!validDay(input.date) || input.date <= campaignToday())
           throw new ApiError(400, "Choose a future payment date.");
         schedule = input.date;
       } else if ((kind === "pay" && !state.scheduled_for) || automatic) {
         if (
           automatic &&
           (!state.scheduled_for ||
-            state.scheduled_for > utcToday() ||
+            state.scheduled_for > campaignToday() ||
             state.actor_id !== player.id ||
             me.owner !== player.id)
         )
@@ -482,7 +482,7 @@ export async function runScheduled(ctx: Context, accountId: string) {
  WHERE o.debtor=? AND w.player_id=? AND o.actor_id=? AND o.status='open' AND o.scheduled_for<=?
  ORDER BY ready DESC,o.scheduled_for,o.id LIMIT 6`,
       )
-      .bind(accountId, player.id, player.id, utcToday())
+      .bind(accountId, player.id, player.id, campaignToday())
       .all<{ id: string; revision: number; ready: number }>()
   ).results;
   let waiting = due.length > 5;

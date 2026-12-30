@@ -96,9 +96,9 @@ export function checkBalance(b: CoinBalances) {
 const treasuryDetails = `CASE WHEN x.permission='owner' THEN
  json_object('name',coalesce(json_extract(x.data,'$.name'),a.entity_id),'permission',x.permission,
    'revision',coalesce((SELECT max(seq) FROM account_access_events WHERE account_id=a.id),0),
-   'grants',(SELECT json_group_array(json_object(
+   'grants',json((SELECT json_group_array(json_object(
      'characterId',g.character_id,'name',coalesce(json_extract(c.data,'$.name'),g.character_id),'permission',g.permission))
-     FROM current_account_grants g JOIN characters c ON c.id=g.character_id WHERE g.account_id=a.id))
+     FROM current_account_grants g JOIN characters c ON c.id=g.character_id WHERE g.account_id=a.id)))
  WHEN x.permission IS NOT NULL THEN
  json_object('name',coalesce(json_extract(x.data,'$.name'),a.entity_id),'permission',x.permission)
  END`;

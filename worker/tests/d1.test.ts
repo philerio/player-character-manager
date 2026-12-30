@@ -12,6 +12,7 @@ import {
   deductCostPreservingCoins,
   type CoinBalances,
 } from "../../shared/coins";
+import { campaignDay } from "../../shared/worldClock";
 import { catalogById, catalogGear } from "../../shared/gear";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { DatabaseSync } from "node:sqlite";
@@ -163,11 +164,17 @@ async function call(
       : {}),
     ...input,
   };
+  const headers: Record<string, string> = {};
   if (read)
-    for (const [key, value] of Object.entries(body))
-      url.searchParams.set(key, String(value));
+    for (const [key, value] of Object.entries(body)) {
+      if (key === "sessionToken") {
+        if (value !== undefined && value !== "")
+          headers.Authorization = "Bearer " + String(value);
+      } else url.searchParams.set(key, String(value));
+    }
   const request = new Request(url, {
     method: read ? "GET" : "POST",
+    headers,
     ...(read ? {} : { body: JSON.stringify(body) }),
   });
   const response = await worker.fetch(request as any, env);
@@ -7297,7 +7304,8 @@ it("returns matching diagnostic references and sanitized server logs for unexpec
   };
   const response = await worker.fetch(
     new Request(
-      `http://localhost/?action=journal-status&characterId=player-character&sessionToken=${sessionToken}`,
+      "http://localhost/?action=journal-status&characterId=player-character",
+      { headers: { Authorization: "Bearer " + sessionToken } },
     ) as any,
     env,
   );
@@ -12976,7 +12984,7 @@ it("keeps manually scheduled charges in D1 and applies each occurrence once", as
   await a.post(0, "income");
   const result = await a.post(1, "schedule", {
     frequency: "monthly",
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: campaignDay(),
     amount: 2,
   });
   expect(result.status, JSON.stringify(result.data)).toBe(200);
@@ -14014,7 +14022,7 @@ it("credits the recipient without running their scheduled expenses on another pl
     coin: "gp",
     amount: 2,
     frequency: "monthly",
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: campaignDay(),
     label: "Fee",
   });
   expect(scheduled.data.unpaid).toBe(true);
@@ -17559,7 +17567,8 @@ it("05.6 cuts over once with an open balance, a pending request and no settled h
     SELECT NULL character_id,NULL release_ms,NULL available,NULL release_label WHERE 0;
     CREATE TEMP VIEW hospitality_rests AS SELECT NULL character_id,NULL ended_ms WHERE 0;
     CREATE TEMP VIEW hospitality_fatigue AS SELECT NULL character_id,NULL until_ms WHERE 0;
-    CREATE TEMP VIEW geo_travel_reservations AS SELECT NULL character_id WHERE 0;`);
+    CREATE TEMP VIEW geo_travel_reservations AS SELECT NULL character_id WHERE 0;
+    CREATE TEMP VIEW geo_paused_holdings(territory_id,character_id,hex_id,held_ms) AS SELECT NULL,NULL,NULL,NULL WHERE 0;`);
   const { debtor, creditor, create, decide, pay } = await debtSetup();
   await decide("approve", 0);
   expect((await pay(10)).status).toBe(200);
@@ -17587,7 +17596,7 @@ it("05.6 cuts over once with an open balance, a pending request and no settled h
     ).status,
   ).toBe(200);
   sqlite.exec(
-    "DROP VIEW temp.geo_transport_choices; DROP VIEW temp.geo_transport_wagons; DROP VIEW temp.geo_transport_here; DROP VIEW temp.geo_presence; DROP VIEW temp.geo_water_boats; DROP VIEW temp.geo_walks; DROP VIEW temp.adventure_availability; DROP VIEW temp.geo_travel_reservations; DROP VIEW temp.hospitality_rests; DROP VIEW temp.hospitality_fatigue;",
+    "DROP VIEW temp.geo_transport_choices; DROP VIEW temp.geo_transport_wagons; DROP VIEW temp.geo_transport_here; DROP VIEW temp.geo_presence; DROP VIEW temp.geo_water_boats; DROP VIEW temp.geo_walks; DROP VIEW temp.adventure_availability; DROP VIEW temp.geo_travel_reservations; DROP VIEW temp.hospitality_rests; DROP VIEW temp.hospitality_fatigue; DROP VIEW temp.geo_paused_holdings;",
   );
   for (const file of readdirSync("worker/migrations")
     .filter((file) => file.endsWith(".sql") && file > "0033_communications.sql")
@@ -18888,7 +18897,7 @@ it("keeps DM review and adjustments separate from owner-triggered expenses", asy
     dm = await walletSession("dm");
   const first = await player.post(0, "schedule", {
     frequency: "monthly",
-    startDate: new Date().toISOString().slice(0, 10),
+    startDate: campaignDay(),
     amount: 2,
   });
   expect(first.data.unpaid).toBe(true);
@@ -19361,7 +19370,7 @@ it("02.8 restores actual worker payments and reversals, retries safely and posts
 
 it("02.8 drains 1,000 distinct recurring expenses across refreshes without duplicates or skipped schedules", async () => {
   const a = await walletSession();
-  const startDate = new Date().toISOString().slice(0, 10);
+  const startDate = campaignDay();
   const schedules = Array.from({ length: 1000 }, (_, i) => ({
     characterId: a.base.characterId,
     scheduleId: "bill-" + i,
@@ -20790,13 +20799,21 @@ async function versioned(
 ) {
   const url = new URL("http://localhost:8787/");
   const body = { action, ...input };
+  const headers: Record<string, string> = {
+    [versionHeader]: version,
+    Origin: "http://localhost:5173",
+  };
   if (method === "GET")
-    for (const [key, value] of Object.entries(body))
-      url.searchParams.set(key, String(value));
+    for (const [key, value] of Object.entries(body)) {
+      if (key === "sessionToken") {
+        if (value !== undefined && value !== "")
+          headers.Authorization = "Bearer " + String(value);
+      } else url.searchParams.set(key, String(value));
+    }
   const response = await worker.fetch(
     new Request(url, {
       method,
-      headers: { [versionHeader]: version, Origin: "http://localhost:5173" },
+      headers,
       ...(method === "POST" ? { body: JSON.stringify(body) } : {}),
     }),
     env,
@@ -20891,6 +20908,9 @@ it("03.3 rejects incompatible versions, methods and incomplete writes before dis
   );
   expect(options.headers.get("Access-Control-Allow-Headers")).toContain(
     versionHeader,
+  );
+  expect(options.headers.get("Access-Control-Allow-Headers")).toContain(
+    "Authorization",
   );
   expect(options.headers.get("Access-Control-Expose-Headers")).toContain(
     actionHeader,

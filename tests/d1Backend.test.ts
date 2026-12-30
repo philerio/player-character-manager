@@ -36,7 +36,10 @@ it("uses the D1 endpoint and isolates sessions, caches and drafts from Sheets an
     new Headers(network.mock.calls[0][1]?.headers).get(versionHeader),
   ).toBe(apiVersion);
   expect(url.origin).toBe("https://staging.example.test");
-  expect(url.searchParams.get("sessionToken")).toBe("d1-session");
+  expect(url.searchParams.has("sessionToken")).toBe(false);
+  expect(
+    new Headers(network.mock.calls[0][1]?.headers).get("Authorization"),
+  ).toBe("Bearer d1-session");
   expect(url.searchParams.has("accessKey")).toBe(false);
   api.clearSession();
   expect(window.localStorage.getItem("pcm-session-token")).toBe(

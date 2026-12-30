@@ -139,13 +139,21 @@ export async function campaign(
     async function call(action, input = {}, read = false, expected = 200) {
       const url = new URL(app.origin + "/api");
       const payload = { action, ...input };
-      if (read) url.search = new URLSearchParams(payload);
+      const headers = {
+        "X-Campaign-API": "1",
+        "Content-Type": "application/json",
+        Origin: app.origin,
+      };
+      if (read) {
+        const query = { ...payload };
+        if (query.sessionToken) {
+          headers.Authorization = "Bearer " + query.sessionToken;
+          delete query.sessionToken;
+        }
+        url.search = new URLSearchParams(query);
+      }
       const response = await runtime.dispatchFetch(url.href, {
-        headers: {
-          "X-Campaign-API": "1",
-          "Content-Type": "application/json",
-          Origin: app.origin,
-        },
+        headers,
         method: read ? "GET" : "POST",
         body: read ? undefined : JSON.stringify(payload),
       });
